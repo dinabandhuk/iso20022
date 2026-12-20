@@ -1,8 +1,10 @@
 #!/bin/sh
-# Stop hook: appends Claude's technical narration (design/implementation/proof
-# explanations only — no user prompts, no tool/thinking noise) to journal.typ at
-# the repo root, converted to Typst via pandoc. Raw and unpolished on purpose —
-# meant to be edited and typeset by hand later.
+# Stop hook: appends Claude's technical narration (no user prompts, no
+# tool/thinking noise) to journal.typ at the repo root, converted to Typst
+# via pandoc. Unfiltered by topic on purpose — the user wants everything
+# from the session that could be useful material for a book later, not a
+# narrow ISO-20022-only cut. Raw and unpolished: meant to be edited and
+# typeset by hand once the implementation work is further along.
 set -eu
 
 REPO_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
@@ -25,20 +27,13 @@ case "$last" in '' | *[!0-9]*) last=0 ;; esac
 total=$(wc -l < "$transcript" | tr -d ' ')
 [ "$total" -le "$last" ] && exit 0
 
-# Off-topic noise for a book about ISO 20022 in Rattle: session tooling
-# (this hook, the HUD status line, GPG caching, agent-config bookkeeping)
-# rather than the message design/implementation/proof/optimization work.
-# Best-effort — a regex can't read intent, so some stragglers get through.
-DENY='\bhook\b|\btypst\b|\bpandoc\b|backfill|settings\.json|cache TTL|reload the agent|logical commits|agent config docs|pipe-test|retest|gitignore.{0,20}new location|claude-hud|status.?line|sparkline|extra-cmd|sysgraph|birth time|hard.?cap|gpg-agent|passphrase|gnupg|transcript_path|jq scoping|typst-cli|cargo install|\bcargo\b|AGENTS\.md|CLAUDE\.md|continuing to wait|keep waiting|keep polling|wait for this|background.?sleep|moved to background automatically|one action in flight|\.journal-state|inspect the transcript|output quality|blocks survive|eyeball|denylist|regex.{0,15}filter|keyword.?filter'
-
 # One record per line: "<timestamp>\t<base64 markdown text>", so a multi-line
 # text block survives the newline-delimited loop below intact.
-records=$(tail -n "+$((last + 1))" "$transcript" | jq -r --arg deny "$DENY" '
+records=$(tail -n "+$((last + 1))" "$transcript" | jq -r '
   select(.type == "assistant")
   | (.timestamp // "") as $ts
   | ((.message.content // []) | map(select(.type == "text") | .text) | join("\n\n")) as $t
   | select($t | length > 0)
-  | select($t | test($deny; "i") | not)
   | [$ts, ($t | @base64)] | @tsv
 ' 2>/dev/null) || records=""
 
@@ -70,10 +65,10 @@ IFS=$old_ifs
   flock -w 5 9 || exit 0
   if [ ! -f "$JOURNAL" ]; then
     {
-      echo '// Engineering journal: ISO 20022 in Rattle — design, implementation,'
-      echo '// proof and optimization notes, auto-appended by .claude/hooks/journal.sh'
-      echo '// on every Stop event. Raw and unpolished by design: reorganize, trim'
-      echo '// and typeset freely; nothing here depends on this exact structure.'
+      echo '// Journal: everything from this project'"'"'s Claude Code sessions that'
+      echo '// might be useful material for a book later, auto-appended by'
+      echo '// .claude/hooks/journal.sh on every Stop event. Unfiltered by topic on'
+      echo '// purpose. Raw and unpolished: reorganize, trim and typeset freely.'
       echo '#set page(numbering: "1")'
       echo '#set heading(numbering: "1.1")'
       echo
