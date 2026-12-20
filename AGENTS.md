@@ -27,42 +27,50 @@ no further pattern — reused across many ISO 20022 fields, not just
 proved `#[test]` vectors against real-world examples (the first four also
 have a `demo/`, from before demos were dropped as redundant — see
 "Trusting a proof" below). `messages/pain/pain.001/` is the first message
-crate, scoped to a first slice of `CustomerCreditTransferInitiationV13`:
-`EndToEndIdentification` (via `common/text`) + amount + currency +
-creditor IBAN + creditor BIC, plus one `PaymentInformation`-level field,
-`RequestedExecutionDate` (a `DateAndDateTime2Choice` — either form, via
-`common/date` or `common/datetime`, modeled as a boolean discriminant
-plus the one string it selects), plus all five `GroupHeader114` fields:
-`MessageIdentification` (via `common/text`), `CreationDateTime` (via
-`common/datetime`, so inheriting its local-time-only scope limit) and
-`NumberOfTransactions` (`Max15NumericText`, `[0-9]{1,15}` — a digit-only
-pattern inlined in `pain.001` itself rather than extracted to `common/`,
-since no second message needs it yet), `ControlSum` (optional —
-`minOccurs="0"`, modeled as a presence flag plus the byte string it
-selects, same shape as the `RequestedExecutionDate` choice; its type is
+crate, scoped to a first slice of `CustomerCreditTransferInitiationV13`.
+`GroupHeader114`: all five fields — `MessageIdentification` (via
+`common/text`), `CreationDateTime` (via `common/datetime`, so inheriting
+its local-time-only scope limit), `NumberOfTransactions`
+(`Max15NumericText`, `[0-9]{1,15}` — a digit-only pattern inlined in
+`pain.001` itself rather than extracted to `common/`, since no second
+message needs it yet), `ControlSum` (optional — `minOccurs="0"`, modeled
+as a presence flag plus the byte string it selects; its type is
 `DecimalNumber`, which unlike `common/amount`'s
 `ActiveOrHistoricCurrencyAndAmount` allows a leading `-` and up to 17
-fraction digits instead of 5 — scoped the same deliberate way
-`common/amount` is otherwise, inlined in `pain.001` rather than put in
-`common/` since nothing else needs it yet), and `InitiatingParty`, only
-partially: its `Name` field (`Max140Text` — same shape as
-`Max35Text`, different bound, also inlined rather than generalizing
-`common/text`) and its `CountryOfResidence` field (`CountryCode`, the
-eRepository's `[A-Z]{2,2}` `CodeSet` — the same fixed-width uppercase
-shape `common/bic`'s own country-code segment already checks inline,
-likewise inlined here rather than extracted, since it's a different
-`CodeSet` pattern from `common/currency`'s). `PartyIdentification272`'s
-other three fields
+fraction digits instead of 5), and `InitiatingParty`, only partially: its
+`Name` field (`Max140Text` — same shape as `Max35Text`, different bound,
+inlined rather than generalizing `common/text`) and its
+`CountryOfResidence` field (`CountryCode`, the eRepository's `[A-Z]{2,2}`
+`CodeSet` — the same fixed-width uppercase shape `common/bic`'s own
+country-code segment already checks inline, likewise inlined here rather
+than extracted, since it's a different `CodeSet` pattern from
+`common/currency`'s). `PartyIdentification272`'s other three fields
 (`PostalAddress`, `Identification`, `ContactDetails`) are all themselves
-optional, so a party with none of
-them present is already fully valid by the standard's own rules; they
-just aren't checked here when present — not the full message (no other
-`PaymentInformation`-level fields; no postal addresses; no remittance
-info; no grouping modes). `tests/smoke` still just checks that
-the Bazel/Rattle wiring resolves (`fn main() {}`) — it's not a template for
-real work; `common/bic`, `common/iban`, `common/currency`, `common/amount`,
-`common/date`, `common/datetime`, `common/text` and `messages/pain/pain.001`
-are.
+optional, so a party with none of them present is already fully valid by
+the standard's own rules; they just aren't checked here when present.
+`PaymentInformation` (`PaymentInstruction51`): `PaymentInformationIdentification`
+(`Max35Text`, via `common/text`) and one field,
+`RequestedExecutionDate` (a `DateAndDateTime2Choice` — either form, via
+`common/date` or `common/datetime`, modeled as a boolean discriminant
+plus the one string it selects); not yet covered: its own
+`NumberOfTransactions`/`ControlSum` (same types as `GroupHeader114`'s),
+`BatchBooking` (a plain indicator — no shape to formalize), `PoolingAdjustmentDate`,
+`InstructionForDebtorAgent`, `Debtor`/`UltimateDebtor` (same
+`PartyIdentification272` type as `InitiatingParty`), `DebtorAgent`,
+`RequestedAdviceType`, `PaymentTypeInformation`, `DebtorAccount`,
+`DebtorAgentAccount`, `ChargesAccount`, `ChargesAccountAgent`, and
+`PaymentMethod` (its `PaymentMethod3Code` enumeration's wire-format
+values aren't in the eRepository export this project uses, only the
+long-form code names, so not modeled without an authoritative source for
+the actual codes). `CreditTransferTransactionInformation` (per
+transaction, repeatable — repetition/grouping itself out of scope, one
+transaction modeled as a flat bag of fields): `EndToEndIdentification`
+(via `common/text`) + amount + currency + creditor IBAN + creditor BIC.
+No postal addresses, no remittance info anywhere. `tests/smoke` still
+just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) — it's
+not a template for real work; `common/bic`, `common/iban`,
+`common/currency`, `common/amount`, `common/date`, `common/datetime`,
+`common/text` and `messages/pain/pain.001` are.
 
 ## Toolchain
 

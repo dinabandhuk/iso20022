@@ -1,25 +1,40 @@
 //! First slice of `CustomerCreditTransferInitiationV13` (`pain.001.001.13`):
 //! the minimal set of fields that make one credit transfer instruction
-//! well-formed enough to route — `EndToEndIdentification`, the amount and
-//! its currency, the creditor's IBAN, and the creditor agent's BIC — plus
-//! one `PaymentInformation`-level field, `RequestedExecutionDate`, and
-//! all five `GroupHeader114` fields: `MessageIdentification`,
+//! well-formed enough to route.
+//!
+//! `GroupHeader114`: all five fields - `MessageIdentification`,
 //! `CreationDateTime`, `NumberOfTransactions`, `ControlSum`, and
-//! `InitiatingParty` — the last only partially, its `Name` and
-//! `CountryOfResidence` fields
-//! (`PartyIdentification272`'s other three fields — `PostalAddress`,
-//! `Identification`, `ContactDetails` — are all
+//! `InitiatingParty` (only partially: its `Name` and `CountryOfResidence`
+//! fields - `PartyIdentification272`'s other three fields,
+//! `PostalAddress`, `Identification`, `ContactDetails`, are all
 //! themselves optional, so a party with none of them present is already
-//! fully valid; they're simply not checked here when present). Not the
-//! full message: no other `PaymentInformation`-level fields, no postal
-//! addresses, no remittance information, no grouping/repetition modes.
-//! `EndToEndIdentification`'s own authoritative
-//! type is the eRepository's `Max35Text`, reused from `common::text`.
+//! fully valid; they're simply not checked here when present).
+//!
+//! `PaymentInformation` (`PaymentInstruction51`): `PaymentInformationIdentification`
+//! and `RequestedExecutionDate` so far. Not yet covered: its own
+//! `NumberOfTransactions`/`ControlSum` (same types as `GroupHeader114`'s),
+//! `BatchBooking` (a plain indicator with no shape to check - nothing to
+//! formalize), `PoolingAdjustmentDate`, `InstructionForDebtorAgent`,
+//! `Debtor`/`UltimateDebtor` (same `PartyIdentification272` type as
+//! `InitiatingParty`), `DebtorAgent`, `RequestedAdviceType`,
+//! `PaymentTypeInformation`, `DebtorAccount`, `DebtorAgentAccount`,
+//! `ChargesAccount`, `ChargesAccountAgent`, and `PaymentMethod` (its
+//! `PaymentMethod3Code` enumeration's actual wire-format values aren't in
+//! the eRepository export this project uses - only the long-form code
+//! names - so not modeled without an authoritative source for them).
+//!
+//! `CreditTransferTransactionInformation` (per-transaction, repeatable):
+//! `EndToEndIdentification` (`common::text`'s `Max35Text`), the amount and
+//! its currency, the creditor's IBAN, and the creditor agent's BIC.
+//! Repetition/grouping itself is out of scope - one transaction is
+//! modeled as a flat bag of fields, not as a repeated block.
+//!
+//! No postal addresses, no remittance information anywhere.
+//!
 //! `RequestedExecutionDate` is a `DateAndDateTime2Choice`: either an
 //! `ISODate` (`common::date`) or an `ISODateTime` (`common::datetime`),
-//! never both — represented here as
-//! a boolean discriminant plus the one byte string it selects, mirroring
-//! the XML schema's own `xs:choice`.
+//! never both - represented here as a boolean discriminant plus the one
+//! byte string it selects, mirroring the XML schema's own `xs:choice`.
 
 #[total]
 pub fn is_valid_credit_transfer(
@@ -240,8 +255,13 @@ pub fn is_valid_group_header(
         )
 }
 
+// `PaymentInformationIdentification` (`PaymentInformation`-level,
+// `minOccurs="1"`) is a `Max35Text`, same shape and bound as
+// `MessageIdentification` - reused directly via `common::text`.
+
 #[total]
 pub fn is_valid_payment_instruction(
+    payment_information_identification: &[u8],
     requested_execution_date_is_datetime: bool,
     requested_execution_date: &[u8],
     end_to_end_id: &[u8],
@@ -253,11 +273,13 @@ pub fn is_valid_payment_instruction(
     ensures {
         result
             ≡ specs.valid_payment_instruction
+                payment_information_identification.now
                 requested_execution_date_is_datetime requested_execution_date.now
                 end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
     }
 {
-    is_valid_requested_execution_date(requested_execution_date_is_datetime, requested_execution_date)
+    text::is_valid(payment_information_identification)
+        && is_valid_requested_execution_date(requested_execution_date_is_datetime, requested_execution_date)
         && is_valid_credit_transfer(end_to_end_id, amount, currency, creditor_iban, creditor_bic)
 }
 
@@ -272,6 +294,7 @@ pub fn is_valid_message(
     initiating_party_name: &[u8],
     initiating_party_country_of_residence_present: bool,
     initiating_party_country_of_residence: &[u8],
+    payment_information_identification: &[u8],
     requested_execution_date_is_datetime: bool,
     requested_execution_date: &[u8],
     end_to_end_id: &[u8],
@@ -288,6 +311,7 @@ pub fn is_valid_message(
                 initiating_party_name_present initiating_party_name.now
                 initiating_party_country_of_residence_present
                 initiating_party_country_of_residence.now
+                payment_information_identification.now
                 requested_execution_date_is_datetime requested_execution_date.now
                 end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
     }
@@ -298,6 +322,7 @@ pub fn is_valid_message(
         initiating_party_country_of_residence_present, initiating_party_country_of_residence,
     )
         && is_valid_payment_instruction(
+            payment_information_identification,
             requested_execution_date_is_datetime, requested_execution_date,
             end_to_end_id, amount, currency, creditor_iban, creditor_bic,
         )
@@ -378,6 +403,7 @@ fn date_form_execution_date_rejects_datetime_string() {
 #[total]
 fn real_payment_instruction_is_valid() {
     assert!(is_valid_payment_instruction(
+        b"PMTINF-REF-001",
         false,
         b"2023-06-15",
         b"MSG-REF-001",
@@ -392,8 +418,24 @@ fn real_payment_instruction_is_valid() {
 #[total]
 fn bad_execution_date_makes_payment_instruction_invalid() {
     assert!(!is_valid_payment_instruction(
+        b"PMTINF-REF-001",
         false,
         b"2023-02-29",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn empty_payment_information_identification_makes_payment_instruction_invalid() {
+    assert!(!is_valid_payment_instruction(
+        b"",
+        false,
+        b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
@@ -688,6 +730,7 @@ fn real_message_is_valid() {
         b"ACME Corp",
         true,
         b"DE",
+        b"PMTINF-REF-001",
         false,
         b"2023-06-15",
         b"MSG-REF-001",
@@ -710,6 +753,31 @@ fn bad_group_header_makes_message_invalid() {
         false,
         b"",
         false,
+        b"",
+        b"PMTINF-REF-001",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn empty_payment_information_identification_makes_message_invalid() {
+    assert!(!is_valid_message(
+        b"MSG-REF-001",
+        b"2023-06-15T09:30:00",
+        b"1",
+        true,
+        b"6284534.12",
+        true,
+        b"ACME Corp",
+        true,
+        b"DE",
         b"",
         false,
         b"2023-06-15",

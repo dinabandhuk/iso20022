@@ -91,11 +91,13 @@ valid_requested_execution_date is_datetime s =
     cond is_datetime (Rattle.datetime.specs.valid s) (Rattle.date.specs.valid s)
 
 abbrev pub valid_payment_instruction :
-    Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
+    List ℕ → Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
 valid_payment_instruction
+    payment_information_identification
     requested_execution_date_is_datetime requested_execution_date
     end_to_end_id amount currency creditor_iban creditor_bic =
-    valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
+    Rattle.text.specs.valid payment_information_identification
+        && valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
         && valid_credit_transfer end_to_end_id amount currency creditor_iban creditor_bic
 
 abbrev pub valid_group_header :
@@ -113,12 +115,13 @@ valid_group_header
             initiating_party_country_of_residence_present initiating_party_country_of_residence
 
 abbrev pub valid_message :
-    List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → List ℕ →
     Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
 valid_message
     message_id creation_date_time number_of_transactions control_sum_present control_sum
     initiating_party_name_present initiating_party_name
     initiating_party_country_of_residence_present initiating_party_country_of_residence
+    payment_information_identification
     requested_execution_date_is_datetime requested_execution_date
     end_to_end_id amount currency creditor_iban creditor_bic =
     valid_group_header
@@ -126,5 +129,6 @@ valid_message
         initiating_party_name_present initiating_party_name
         initiating_party_country_of_residence_present initiating_party_country_of_residence
         && valid_payment_instruction
+            payment_information_identification
             requested_execution_date_is_datetime requested_execution_date
             end_to_end_id amount currency creditor_iban creditor_bic
