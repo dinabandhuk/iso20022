@@ -1,0 +1,33 @@
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌+◌, ◌-◌, ◌∷◌, []
+from native.List use get_or, length
+
+abbrev pub is_digit : ℕ → Bool
+is_digit c = leb 48 c && leb c 57
+
+abbrev pub is_dot : ℕ → Bool
+is_dot c = eqb c 46
+
+-- Folding one character at a time: (dots seen, digits before the first dot,
+-- digits after it, and whether every character so far has been a digit or a
+-- dot). `step`/`fold` mirror `is_valid`'s loop exactly - the loop's own
+-- invariant (proofs/Invariants.antt) states this fold equivalence directly,
+-- so no separate lemma is needed.
+
+abbrev pub step : (ℕ × ℕ × ℕ × Bool) → ℕ → (ℕ × ℕ × ℕ × Bool)
+step st c =
+    cond (is_dot c) (st.0 + 1, st.1, st.2, st.3)
+        (cond (is_digit c)
+            (cond (eqb st.0 0) (st.0, st.1 + 1, st.2, st.3) (st.0, st.1, st.2 + 1, st.3))
+            (st.0, st.1, st.2, false))
+
+abbrev pub fold : (ℕ × ℕ × ℕ × Bool) → List ℕ → (ℕ × ℕ × ℕ × Bool)
+fold st [] = st
+fold st (c ∷ rest) = fold (step st c) rest
+
+abbrev pub valid : List ℕ → Bool
+valid s =
+    is_digit (get_or s 0 0)
+        && is_digit (get_or s (length s - 1) 0)
+        && (let final = fold (0, 0, 0, true) s in
+            final.3 && leb final.0 1 && leb (final.1 + final.2) 18 && leb final.2 5)

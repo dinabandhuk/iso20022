@@ -1,0 +1,135 @@
+//! `ActiveOrHistoricCurrencyAndAmount` structural validation: a
+//! non-negative decimal literal (XSD `decimal`'s lexical space, restricted
+//! to the subset actually emitted by ISO 20022 payment messages — a digit
+//! must appear immediately before and after any decimal point; no sign, no
+//! exponent) with at most 18 significant digits in total and at most 5
+//! after the point, per the eRepository's `ActiveOrHistoricCurrencyAndAmount`
+//! Amount type (`totalDigits="18"`, `fractionDigits="5"`, `minInclusive="0"`).
+//! The currency identifier that pairs with an amount is `common::currency`,
+//! not this crate.
+
+#[total]
+fn is_digit(c: u8) -> bool
+    ensures { result ≡ specs.is_digit c }
+{
+    c >= b'0' && c <= b'9'
+}
+
+#[total]
+fn is_dot(c: u8) -> bool
+    ensures { result ≡ specs.is_dot c }
+{
+    c == b'.'
+}
+
+#[total]
+pub fn is_valid(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid s.now }
+{
+    let n = s.len();
+    if n == 0 {
+        return false;
+    }
+    if !is_digit(s[0]) {
+        return false;
+    }
+    if !is_digit(s[n - 1]) {
+        return false;
+    }
+    let mut dots: usize = 0;
+    let mut int_digits: usize = 0;
+    let mut frac_digits: usize = 0;
+    let mut ok = true;
+    'scan: for &c in s {
+        if is_dot(c) {
+            dots += 1;
+        } else if is_digit(c) {
+            if dots == 0 {
+                int_digits += 1;
+            } else {
+                frac_digits += 1;
+            }
+        } else {
+            ok = false;
+        }
+    }
+    ok && dots <= 1 && (int_digits + frac_digits) <= 18 && frac_digits <= 5
+}
+
+// Proved, not just run: these assertions are a proof obligation under
+// #[total], so a false one fails the build itself. Values exercise the
+// eRepository's own stated example ("6284534.12", "6284534") and the
+// totalDigits/fractionDigits/minInclusive constraints directly (18 total
+// digits, 5 fraction digits, non-negative), not computed or invented here.
+
+#[test]
+#[total]
+fn example_decimal_with_fraction_is_valid() {
+    assert!(is_valid(b"6284534.12"));
+}
+
+#[test]
+#[total]
+fn example_decimal_integer_is_valid() {
+    assert!(is_valid(b"6284534"));
+}
+
+#[test]
+#[total]
+fn zero_is_valid() {
+    assert!(is_valid(b"0"));
+}
+
+#[test]
+#[total]
+fn eighteen_digits_is_valid() {
+    assert!(is_valid(b"123456789012345678"));
+}
+
+#[test]
+#[total]
+fn nineteen_digits_is_invalid() {
+    assert!(!is_valid(b"1234567890123456789"));
+}
+
+#[test]
+#[total]
+fn six_fraction_digits_is_invalid() {
+    assert!(!is_valid(b"1.123456"));
+}
+
+#[test]
+#[total]
+fn negative_amount_is_invalid() {
+    assert!(!is_valid(b"-1.00"));
+}
+
+#[test]
+#[total]
+fn leading_dot_is_invalid() {
+    assert!(!is_valid(b".5"));
+}
+
+#[test]
+#[total]
+fn trailing_dot_is_invalid() {
+    assert!(!is_valid(b"5."));
+}
+
+#[test]
+#[total]
+fn two_dots_is_invalid() {
+    assert!(!is_valid(b"1.2.3"));
+}
+
+#[test]
+#[total]
+fn letter_is_invalid() {
+    assert!(!is_valid(b"12a.34"));
+}
+
+#[test]
+#[total]
+fn empty_is_invalid() {
+    assert!(!is_valid(b""));
+}

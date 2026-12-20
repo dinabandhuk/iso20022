@@ -1,0 +1,22 @@
+//! Runs the verified amount validator against real and invalid examples.
+
+#![dialect(Rust)]
+
+fn check(code: &str, expected: bool) {
+    let got = amount::is_valid(code.as_bytes());
+    let mark = if got == expected { "ok" } else { "MISMATCH" };
+    println!("{} -> valid={} expected={} [{}]", code, got, expected, mark);
+}
+
+fn main() {
+    check("6284534.12", true); // eRepository's own worked example
+    check("6284534", true); // integer amount, no fraction
+    check("0", true); // zero
+    check("123456789012345678", true); // 18 total digits - the limit
+    check("1234567890123456789", false); // 19 digits - over the limit
+    check("1.123456", false); // 6 fraction digits - over the limit
+    check("-1.00", false); // negative - amounts are non-negative
+    check(".5", false); // leading dot
+    check("5.", false); // trailing dot
+    check("1.2.3", false); // two decimal points
+}

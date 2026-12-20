@@ -8,16 +8,21 @@ real-world use (see `README.md`).
 
 `common/bic` (BIC/ISO 9362 structural validation), `common/iban` (IBAN,
 including its ISO 7064 MOD 97-10 checksum, proved as an equivalence between
-an incremental fold and an independently-stated textbook definition), and
+an incremental fold and an independently-stated textbook definition),
 `common/currency` (ISO 4217 currency code structure, per the eRepository's
 own `[A-Z]{3,3}` `CodeSet` pattern — not membership in the externally
 maintained, time-varying list of currently valid codes, which ISO 20022's
-own dictionary doesn't embed either) are the first three proved crates,
-each with a `demo/` and proved `#[test]` vectors against real-world
-examples. Amount types (`ActiveOrHistoricCurrencyAndAmount` and kin) are
-the natural next `common/` crate. `tests/smoke` still just checks that the
-Bazel/Rattle wiring resolves (`fn main() {}`) — it's not a template for
-real work; `common/bic`, `common/iban` and `common/currency` are.
+own dictionary doesn't embed either), and `common/amount`
+(`ActiveOrHistoricCurrencyAndAmount`'s decimal-literal shape — non-negative,
+≤18 total digits, ≤5 fraction digits, per the eRepository's own
+`totalDigits`/`fractionDigits`/`minInclusive`) are the first four proved
+crates, each with a `demo/` and proved `#[test]` vectors against real-world
+examples. A first real message crate (`messages/pain/pain.001/`) is the
+natural next step, and deserves its own planning pass — it has many more
+fields than any `common/` primitive. `tests/smoke` still just checks that
+the Bazel/Rattle wiring resolves (`fn main() {}`) — it's not a template for
+real work; `common/bic`, `common/iban`, `common/currency` and
+`common/amount` are.
 
 ## Toolchain
 

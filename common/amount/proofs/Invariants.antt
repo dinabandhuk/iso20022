@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.amount.crate.given use is_valid-given
+from Rattle.amount.specs use fold
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, true, ◌≡◌, ◌≤◌, ◌+◌
+from native.List use length
+
+abbrev pub is_valid {𝓁} : is_valid-given {𝓁, _}
+is_valid = record {
+  scan = λ now.
+      now.dots + now.int_digits + now.frac_digits + length now.scan-iterator ≤ length now.s.now
+      × fold (now.dots, now.int_digits, now.frac_digits, now.ok) now.scan-iterator ≡ fold (0, 0, 0, true) now.s.now;
+}
