@@ -50,17 +50,26 @@ pub fn is_valid_requested_execution_date(is_datetime: bool, s: &[u8]) -> bool
 // `GroupHeader114` (the version linked to `CustomerCreditTransferInitiationV13`
 // in the eRepository) has five fields: `MessageIdentification`,
 // `CreationDateTime`, `NumberOfTransactions`, `ControlSum` and
-// `InitiatingParty`. Only the first three are covered here — not the full
-// header: no `ControlSum`, no `InitiatingParty` (a `PartyIdentification135`
-// choice, likely its own sub-crate). `CreationDateTime`'s authoritative
-// type is the full `ISODateTime` (UTC `Z`, explicit offsets and fractional
-// seconds all allowed); `common::datetime` covers only its local-time-only
-// subset, so this check is stricter than the standard allows, the same
-// documented limitation `common/datetime` already carries.
+// `InitiatingParty`. Only the first four are covered here — not the full
+// header: no `InitiatingParty` (a `PartyIdentification135` choice, likely
+// its own sub-crate). `CreationDateTime`'s authoritative type is the full
+// `ISODateTime` (UTC `Z`, explicit offsets and fractional seconds all
+// allowed); `common::datetime` covers only its local-time-only subset, so
+// this check is stricter than the standard allows, the same documented
+// limitation `common/datetime` already carries.
 // `NumberOfTransactions`'s authoritative type is `Max15NumericText`
 // (`[0-9]{1,15}`) — a digit-only pattern distinct from `Max35Text`, so not
 // something `common::text` covers; inlined here rather than extracted to
 // its own `common/` crate since no second message needs it yet.
+// `ControlSum` (`minOccurs="0"`, so optional — modeled as a presence flag
+// plus the byte string it selects when present, same shape as the
+// `RequestedExecutionDate` choice) is a `DecimalNumber`: `totalDigits="18"`,
+// `fractionDigits="17"`, with no `minInclusive`, so — unlike
+// `ActiveOrHistoricCurrencyAndAmount` in `common::amount` — a leading `-`
+// is part of its lexical space. Scoped the same deliberate way
+// `common::amount` is (a digit must appear immediately before and after
+// any decimal point; no exponent), just with an optional sign and 17
+// fraction digits instead of 5.
 
 #[total]
 fn is_digit(c: u8) -> bool
@@ -87,20 +96,77 @@ pub fn is_valid_number_of_transactions(s: &[u8]) -> bool
 }
 
 #[total]
+fn is_dot(c: u8) -> bool
+    ensures { result ≡ specs.is_dot c }
+{
+    c == b'.'
+}
+
+#[total]
+pub fn is_valid_decimal_number(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_decimal_number s.now }
+{
+    let n = s.len();
+    if n == 0 {
+        return false;
+    }
+    let start = if s[0] == b'-' { 1 } else { 0 };
+    if start >= n {
+        return false;
+    }
+    if !is_digit(s[start]) {
+        return false;
+    }
+    if !is_digit(s[n - 1]) {
+        return false;
+    }
+    let digits = &s[start..n];
+    let mut dots: usize = 0;
+    let mut int_digits: usize = 0;
+    let mut frac_digits: usize = 0;
+    let mut ok = true;
+    for &c in digits {
+        if is_dot(c) {
+            dots += 1;
+        } else if is_digit(c) {
+            if dots == 0 {
+                int_digits += 1;
+            } else {
+                frac_digits += 1;
+            }
+        } else {
+            ok = false;
+        }
+    }
+    ok && dots <= 1 && (int_digits + frac_digits) <= 18 && frac_digits <= 17
+}
+
+#[total]
+pub fn is_valid_control_sum(present: bool, s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_control_sum present s.now }
+{
+    if present { is_valid_decimal_number(s) } else { true }
+}
+
+#[total]
 pub fn is_valid_group_header(
     message_id: &[u8],
     creation_date_time: &[u8],
     number_of_transactions: &[u8],
+    control_sum_present: bool,
+    control_sum: &[u8],
 ) -> bool
     ensures {
         result
             ≡ specs.valid_group_header
                 message_id.now creation_date_time.now number_of_transactions.now
+                control_sum_present control_sum.now
     }
 {
     text::is_valid(message_id)
         && datetime::is_valid(creation_date_time)
         && is_valid_number_of_transactions(number_of_transactions)
+        && is_valid_control_sum(control_sum_present, control_sum)
 }
 
 #[total]
@@ -129,6 +195,8 @@ pub fn is_valid_message(
     message_id: &[u8],
     creation_date_time: &[u8],
     number_of_transactions: &[u8],
+    control_sum_present: bool,
+    control_sum: &[u8],
     requested_execution_date_is_datetime: bool,
     requested_execution_date: &[u8],
     end_to_end_id: &[u8],
@@ -141,11 +209,14 @@ pub fn is_valid_message(
         result
             ≡ specs.valid_message
                 message_id.now creation_date_time.now number_of_transactions.now
+                control_sum_present control_sum.now
                 requested_execution_date_is_datetime requested_execution_date.now
                 end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
     }
 {
-    is_valid_group_header(message_id, creation_date_time, number_of_transactions)
+    is_valid_group_header(
+        message_id, creation_date_time, number_of_transactions, control_sum_present, control_sum,
+    )
         && is_valid_payment_instruction(
             requested_execution_date_is_datetime, requested_execution_date,
             end_to_end_id, amount, currency, creditor_iban, creditor_bic,
@@ -283,26 +354,140 @@ fn non_digit_number_of_transactions_is_invalid() {
 
 #[test]
 #[total]
+fn positive_decimal_number_is_valid() {
+    assert!(is_valid_decimal_number(b"6284534.12"));
+}
+
+#[test]
+#[total]
+fn negative_decimal_number_is_valid() {
+    assert!(is_valid_decimal_number(b"-6284534.12"));
+}
+
+#[test]
+#[total]
+fn integer_decimal_number_is_valid() {
+    assert!(is_valid_decimal_number(b"0"));
+}
+
+#[test]
+#[total]
+fn seventeen_fraction_digits_is_valid() {
+    assert!(is_valid_decimal_number(b"1.23456789012345678"));
+}
+
+#[test]
+#[total]
+fn eighteen_fraction_digits_is_invalid() {
+    assert!(!is_valid_decimal_number(b"1.234567890123456789"));
+}
+
+#[test]
+#[total]
+fn lone_sign_is_invalid() {
+    assert!(!is_valid_decimal_number(b"-"));
+}
+
+#[test]
+#[total]
+fn empty_decimal_number_is_invalid() {
+    assert!(!is_valid_decimal_number(b""));
+}
+
+#[test]
+#[total]
+fn leading_dot_decimal_number_is_invalid() {
+    assert!(!is_valid_decimal_number(b".5"));
+}
+
+#[test]
+#[total]
+fn trailing_dot_decimal_number_is_invalid() {
+    assert!(!is_valid_decimal_number(b"5."));
+}
+
+#[test]
+#[total]
+fn two_dots_decimal_number_is_invalid() {
+    assert!(!is_valid_decimal_number(b"1.2.3"));
+}
+
+#[test]
+#[total]
+fn letter_in_decimal_number_is_invalid() {
+    assert!(!is_valid_decimal_number(b"12a.34"));
+}
+
+#[test]
+#[total]
+fn trailing_sign_decimal_number_is_invalid() {
+    assert!(!is_valid_decimal_number(b"5-"));
+}
+
+#[test]
+#[total]
+fn absent_control_sum_is_valid() {
+    assert!(is_valid_control_sum(false, b""));
+}
+
+#[test]
+#[total]
+fn present_valid_control_sum_is_valid() {
+    assert!(is_valid_control_sum(true, b"6284534.12"));
+}
+
+#[test]
+#[total]
+fn present_invalid_control_sum_is_invalid() {
+    assert!(!is_valid_control_sum(true, b""));
+}
+
+#[test]
+#[total]
 fn real_group_header_is_valid() {
-    assert!(is_valid_group_header(b"MSG-REF-001", b"2023-06-15T09:30:00", b"1"));
+    assert!(is_valid_group_header(
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"6284534.12",
+    ));
+}
+
+#[test]
+#[total]
+fn group_header_without_control_sum_is_valid() {
+    assert!(is_valid_group_header(
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"",
+    ));
 }
 
 #[test]
 #[total]
 fn empty_message_id_makes_group_header_invalid() {
-    assert!(!is_valid_group_header(b"", b"2023-06-15T09:30:00", b"1"));
+    assert!(!is_valid_group_header(
+        b"", b"2023-06-15T09:30:00", b"1", false, b"",
+    ));
 }
 
 #[test]
 #[total]
 fn bad_creation_date_time_makes_group_header_invalid() {
-    assert!(!is_valid_group_header(b"MSG-REF-001", b"2023-02-29T09:30:00", b"1"));
+    assert!(!is_valid_group_header(
+        b"MSG-REF-001", b"2023-02-29T09:30:00", b"1", false, b"",
+    ));
 }
 
 #[test]
 #[total]
 fn bad_number_of_transactions_makes_group_header_invalid() {
-    assert!(!is_valid_group_header(b"MSG-REF-001", b"2023-06-15T09:30:00", b""));
+    assert!(!is_valid_group_header(
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"", false, b"",
+    ));
+}
+
+#[test]
+#[total]
+fn present_bad_control_sum_makes_group_header_invalid() {
+    assert!(!is_valid_group_header(
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"",
+    ));
 }
 
 #[test]
@@ -312,6 +497,8 @@ fn real_message_is_valid() {
         b"MSG-REF-001",
         b"2023-06-15T09:30:00",
         b"1",
+        true,
+        b"6284534.12",
         false,
         b"2023-06-15",
         b"MSG-REF-001",
@@ -329,6 +516,8 @@ fn bad_group_header_makes_message_invalid() {
         b"",
         b"2023-06-15T09:30:00",
         b"1",
+        false,
+        b"",
         false,
         b"2023-06-15",
         b"MSG-REF-001",

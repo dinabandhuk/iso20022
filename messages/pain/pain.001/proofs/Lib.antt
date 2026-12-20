@@ -2,5 +2,16 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.pain001.crate.needs use
+    is_valid_decimal_number-returns-then-not-is_digit-2-goal, is_valid_decimal_number-returns-goal
+from Rattle.core.specs.Sequences.Slice use between
+from native.List use take-length, get_elem?-eq-get_or
 
 pub ruleset default_tactic = (auto)
+
+pub is_valid_decimal_number-returns-then-not-is_digit-2 : is_valid_decimal_number-returns-then-not-is_digit-2-goal {𝓁}
+is_valid_decimal_number-returns-then-not-is_digit-2 known = grind (between, take-length, get_elem?-eq-get_or)
+
+pub is_valid_decimal_number-returns : is_valid_decimal_number-returns-goal {𝓁}
+is_valid_decimal_number-returns known =
+    grind (known.loop-c.invariant.0, known.loop-c.invariant.1, between, take-length, get_elem?-eq-get_or)

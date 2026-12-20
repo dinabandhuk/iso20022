@@ -37,11 +37,17 @@ plus the one string it selects), plus three `GroupHeader114` fields,
 `common/datetime`, so inheriting its local-time-only scope limit) and
 `NumberOfTransactions` (`Max15NumericText`, `[0-9]{1,15}` — a digit-only
 pattern inlined in `pain.001` itself rather than extracted to `common/`,
-since no second message needs it yet) — not the full message (no
-`ControlSum`, a `DecimalNumber` that unlike `common/amount` allows a
-negative sign and up to 17 fraction digits; no `InitiatingParty`; no
-other `PaymentInformation`-level fields; no postal addresses; no
-remittance info; no grouping modes). `tests/smoke` still just checks that
+since no second message needs it yet) and `ControlSum` (optional —
+`minOccurs="0"`, modeled as a presence flag plus the byte string it
+selects, same shape as the `RequestedExecutionDate` choice; its type is
+`DecimalNumber`, which unlike `common/amount`'s
+`ActiveOrHistoricCurrencyAndAmount` allows a leading `-` and up to 17
+fraction digits instead of 5 — scoped the same deliberate way
+`common/amount` is otherwise, inlined in `pain.001` rather than put in
+`common/` since nothing else needs it yet) — not the full message (no
+`InitiatingParty`; no other `PaymentInformation`-level fields; no postal
+addresses; no remittance info; no grouping modes). `tests/smoke` still
+just checks that
 the Bazel/Rattle wiring resolves (`fn main() {}`) — it's not a template for
 real work; `common/bic`, `common/iban`, `common/currency`, `common/amount`,
 `common/date`, `common/datetime`, `common/text` and `messages/pain/pain.001`
