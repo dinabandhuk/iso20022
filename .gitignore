@@ -1,3 +1,10 @@
 *.pdf
 *.zip
 *.epub
+
+/bazel-*
+/MODULE.bazel.lock
+
+# Plaintext extracted from the gitignored PDFs/zips above, for agents and
+# future sessions to grep/read without re-extracting. See reference/README.md.
+/reference/

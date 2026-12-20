@@ -1,0 +1,8 @@
+"""ISO 20022 message types and validation, implemented and verified in Rattle."""
+
+bazel_dep(name = "rattle")
+
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",
+)
