@@ -1,0 +1,102 @@
+//! ISO 8601 local date-time validation (the eRepository's `ISODateTime`,
+//! local-time form only): `YYYY-MM-DDThh:mm:ss`, where the date part is
+//! `common::date`'s already-proved `ISODate` and the time part is bounded
+//! to a real time of day (00-23 hours, 00-59 minutes, 00-59 seconds). Out
+//! of scope: fractional seconds, the UTC `Z` suffix, explicit `+/-hh:mm`
+//! offsets, and the `24:00:00` end-of-calendar-day sentinel the eRepository
+//! also allows.
+
+#[total]
+fn is_digit(c: u8) -> bool
+    ensures { result ≡ specs.is_digit c }
+{
+    c >= b'0' && c <= b'9'
+}
+
+#[total]
+fn digit_value(c: u8) -> u32
+    requires { specs.is_digit c ≡ true }
+    ensures { result ≡ specs.digit_value c }
+{
+    (c - b'0') as u32
+}
+
+#[total]
+pub fn is_valid(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid s.now }
+{
+    if s.len() != 19 {
+        return false;
+    }
+    if !date::is_valid(&s[0..10]) {
+        return false;
+    }
+    if s[10] != b'T' {
+        return false;
+    }
+    if !(is_digit(s[11]) && is_digit(s[12])) {
+        return false;
+    }
+    if s[13] != b':' {
+        return false;
+    }
+    if !(is_digit(s[14]) && is_digit(s[15])) {
+        return false;
+    }
+    if s[16] != b':' {
+        return false;
+    }
+    if !(is_digit(s[17]) && is_digit(s[18])) {
+        return false;
+    }
+    let hour = digit_value(s[11]) * 10 + digit_value(s[12]);
+    let minute = digit_value(s[14]) * 10 + digit_value(s[15]);
+    let second = digit_value(s[17]) * 10 + digit_value(s[18]);
+    hour <= 23 && minute <= 59 && second <= 59
+}
+
+// Proved, not just run: a false assertion here fails the build itself.
+// Values are real, well-known timestamp shapes (midnight and a late-day
+// time), not computed or invented here.
+
+#[test]
+#[total]
+fn midnight_is_valid() {
+    assert!(is_valid(b"2023-06-15T00:00:00"));
+}
+
+#[test]
+#[total]
+fn late_evening_is_valid() {
+    assert!(is_valid(b"2023-06-15T23:59:59"));
+}
+
+#[test]
+#[total]
+fn hour_24_is_invalid() {
+    assert!(!is_valid(b"2023-06-15T24:00:00"));
+}
+
+#[test]
+#[total]
+fn minute_60_is_invalid() {
+    assert!(!is_valid(b"2023-06-15T10:60:00"));
+}
+
+#[test]
+#[total]
+fn invalid_date_part_is_invalid() {
+    assert!(!is_valid(b"2023-02-29T00:00:00"));
+}
+
+#[test]
+#[total]
+fn missing_t_separator_is_invalid() {
+    assert!(!is_valid(b"2023-06-15 00:00:00"));
+}
+
+#[test]
+#[total]
+fn wrong_length_is_invalid() {
+    assert!(!is_valid(b"2023-06-15T0:00:00"));
+}

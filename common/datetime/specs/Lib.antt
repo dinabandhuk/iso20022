@@ -1,0 +1,25 @@
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌+◌, ◌-◌, ◌*◌
+from native.List use get_or, length
+from Rattle.core.specs.Sequences.Slice use between
+
+abbrev pub is_digit : ℕ → Bool
+is_digit c = leb 48 c && leb c 57
+
+abbrev pub digit_value : ℕ → ℕ
+digit_value c = c - 48
+
+abbrev pub valid : List ℕ → Bool
+valid s =
+    eqb (length s) 19
+        && Rattle.date.specs.valid (between s 0 10)
+        && eqb (get_or s 10 0) 84
+        && is_digit (get_or s 11 0) && is_digit (get_or s 12 0)
+        && eqb (get_or s 13 0) 58
+        && is_digit (get_or s 14 0) && is_digit (get_or s 15 0)
+        && eqb (get_or s 16 0) 58
+        && is_digit (get_or s 17 0) && is_digit (get_or s 18 0)
+        && (let hour = digit_value (get_or s 11 0) * 10 + digit_value (get_or s 12 0) in
+            let minute = digit_value (get_or s 14 0) * 10 + digit_value (get_or s 15 0) in
+            let second = digit_value (get_or s 17 0) * 10 + digit_value (get_or s 18 0) in
+            leb hour 23 && leb minute 59 && leb second 59)

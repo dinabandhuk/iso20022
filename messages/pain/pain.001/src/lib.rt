@@ -1,12 +1,17 @@
 //! First slice of `CustomerCreditTransferInitiationV13` (`pain.001.001.13`):
 //! the minimal set of fields that make one credit transfer instruction
 //! well-formed enough to route — `EndToEndIdentification`, the amount and
-//! its currency, the creditor's IBAN, and the creditor agent's BIC. Not
-//! the full message: no `GroupHeader`, no `PaymentInformation`-level
+//! its currency, the creditor's IBAN, and the creditor agent's BIC — plus
+//! one `PaymentInformation`-level field, `RequestedExecutionDate`. Not the
+//! full message: no `GroupHeader`, no other `PaymentInformation`-level
 //! fields, no postal addresses, no remittance information, no
 //! grouping/repetition modes. `EndToEndIdentification`'s own authoritative
 //! type is the eRepository's `Max35Text`: a character string of 1 to 35
-//! characters, with no further pattern restriction.
+//! characters, with no further pattern restriction. `RequestedExecutionDate`
+//! is a `DateAndDateTime2Choice`: either an `ISODate` (`common::date`) or
+//! an `ISODateTime` (`common::datetime`), never both — represented here as
+//! a boolean discriminant plus the one byte string it selects, mirroring
+//! the XML schema's own `xs:choice`.
 
 #[total]
 pub fn is_valid_end_to_end_id(s: &[u8]) -> bool
@@ -35,6 +40,34 @@ pub fn is_valid_credit_transfer(
         && currency::is_valid(currency)
         && iban::is_valid(creditor_iban)
         && bic::is_valid(creditor_bic)
+}
+
+#[total]
+pub fn is_valid_requested_execution_date(is_datetime: bool, s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_requested_execution_date is_datetime s.now }
+{
+    if is_datetime { datetime::is_valid(s) } else { date::is_valid(s) }
+}
+
+#[total]
+pub fn is_valid_payment_instruction(
+    requested_execution_date_is_datetime: bool,
+    requested_execution_date: &[u8],
+    end_to_end_id: &[u8],
+    amount: &[u8],
+    currency: &[u8],
+    creditor_iban: &[u8],
+    creditor_bic: &[u8],
+) -> bool
+    ensures {
+        result
+            ≡ specs.valid_payment_instruction
+                requested_execution_date_is_datetime requested_execution_date.now
+                end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
+    }
+{
+    is_valid_requested_execution_date(requested_execution_date_is_datetime, requested_execution_date)
+        && is_valid_credit_transfer(end_to_end_id, amount, currency, creditor_iban, creditor_bic)
 }
 
 // Proved, not just run: a false assertion here fails the build itself.
@@ -85,6 +118,52 @@ fn bad_currency_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"eur",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn date_form_execution_date_is_valid() {
+    assert!(is_valid_requested_execution_date(false, b"2023-06-15"));
+}
+
+#[test]
+#[total]
+fn datetime_form_execution_date_is_valid() {
+    assert!(is_valid_requested_execution_date(true, b"2023-06-15T00:00:00"));
+}
+
+#[test]
+#[total]
+fn date_form_execution_date_rejects_datetime_string() {
+    assert!(!is_valid_requested_execution_date(false, b"2023-06-15T00:00:00"));
+}
+
+#[test]
+#[total]
+fn real_payment_instruction_is_valid() {
+    assert!(is_valid_payment_instruction(
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn bad_execution_date_makes_payment_instruction_invalid() {
+    assert!(!is_valid_payment_instruction(
+        false,
+        b"2023-02-29",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
     ));

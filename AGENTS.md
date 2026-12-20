@@ -15,21 +15,26 @@ maintained, time-varying list of currently valid codes, which ISO 20022's
 own dictionary doesn't embed either), `common/amount`
 (`ActiveOrHistoricCurrencyAndAmount`'s decimal-literal shape — non-negative,
 ≤18 total digits, ≤5 fraction digits, per the eRepository's own
-`totalDigits`/`fractionDigits`/`minInclusive`), and `common/date` (the
+`totalDigits`/`fractionDigits`/`minInclusive`), `common/date` (the
 eRepository's `ISODate`: `YYYY-MM-DD` with real Gregorian calendar bounds,
-leap years included — not `ISODateTime`'s time-of-day/UTC-offset forms) are
-the first five proved crates, each with proved `#[test]` vectors against
-real-world examples (the first four also have a `demo/`, from before
-demos were dropped as redundant — see "Trusting a proof" below). `messages/pain/pain.001/` is the first
-message crate, deliberately scoped to a first slice of
-`CustomerCreditTransferInitiationV13` (`EndToEndIdentification` + amount +
-currency + creditor IBAN + creditor BIC, reusing all four of those `common/`
-crates, not yet `common/date`) — not the full message (no `GroupHeader`, no
-`PaymentInformation`-level fields, no postal addresses, no remittance info,
-no grouping modes). `tests/smoke` still just checks that the Bazel/Rattle
-wiring resolves (`fn main() {}`) — it's not a template for real work;
-`common/bic`, `common/iban`, `common/currency`, `common/amount`,
-`common/date` and `messages/pain/pain.001` are.
+leap years included), and `common/datetime` (`ISODateTime`'s local-time
+form only, `YYYY-MM-DDThh:mm:ss` — reuses `common/date` for the date part;
+the UTC `Z` suffix, explicit `+/-hh:mm` offsets, fractional seconds and the
+`24:00:00` end-of-day sentinel are all out of scope) are the first six
+proved crates, each with proved `#[test]` vectors against real-world
+examples (the first four also have a `demo/`, from before demos were
+dropped as redundant — see "Trusting a proof" below). `messages/pain/pain.001/`
+is the first message crate, scoped to a first slice of
+`CustomerCreditTransferInitiationV13`: `EndToEndIdentification` + amount +
+currency + creditor IBAN + creditor BIC, plus one `PaymentInformation`-level
+field, `RequestedExecutionDate` (a `DateAndDateTime2Choice` — either form,
+via `common/date` or `common/datetime`, modeled as a boolean discriminant
+plus the one string it selects) — not the full message (no `GroupHeader`,
+no other `PaymentInformation`-level fields, no postal addresses, no
+remittance info, no grouping modes). `tests/smoke` still just checks that
+the Bazel/Rattle wiring resolves (`fn main() {}`) — it's not a template for
+real work; `common/bic`, `common/iban`, `common/currency`, `common/amount`,
+`common/date`, `common/datetime` and `messages/pain/pain.001` are.
 
 ## Toolchain
 

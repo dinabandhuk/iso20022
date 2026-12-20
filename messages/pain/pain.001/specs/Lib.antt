@@ -1,5 +1,5 @@
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Bool, List, true, false, leb, ◌&&◌
+from RattleGenerated.Prelude use Bool, List, true, false, leb, cond, ◌&&◌
 from native.List use length
 
 abbrev pub valid_end_to_end_id : List ℕ → Bool
@@ -15,3 +15,15 @@ valid_credit_transfer end_to_end_id amount currency creditor_iban creditor_bic =
         && Rattle.currency.specs.valid currency
         && Rattle.iban.specs.valid creditor_iban
         && Rattle.bic.specs.valid creditor_bic
+
+abbrev pub valid_requested_execution_date : Bool → List ℕ → Bool
+valid_requested_execution_date is_datetime s =
+    cond is_datetime (Rattle.datetime.specs.valid s) (Rattle.date.specs.valid s)
+
+abbrev pub valid_payment_instruction :
+    Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
+valid_payment_instruction
+    requested_execution_date_is_datetime requested_execution_date
+    end_to_end_id amount currency creditor_iban creditor_bic =
+    valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
+        && valid_credit_transfer end_to_end_id amount currency creditor_iban creditor_bic
