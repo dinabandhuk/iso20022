@@ -1,16 +1,17 @@
 #!/bin/sh
 # Stop hook: appends raw tool calls and their results (commands run, files
-# written/edited, build/proof output) to companion.log at the repo root.
-# This is the supporting technical detail journal.typ leaves out - kept
-# separately, gitignored, as raw reference material for writing the book
-# later (exact commands, diffs, proof verdicts, error messages).
+# written/edited, build/proof output) to journal/companion.log. This is
+# the supporting technical detail journal.typ leaves out - kept
+# separately, as raw reference material for writing the book later
+# (exact commands, diffs, proof verdicts, error messages). Tracked in
+# git - only the hook's own bookkeeping (state/lock files) is gitignored.
 set -eu
 
 REPO_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
-LOG="$REPO_DIR/companion.log"
+LOG="$REPO_DIR/journal/companion.log"
 STATE_DIR="$REPO_DIR/.claude/hooks/.companion-state"
 LOCK="$REPO_DIR/.claude/hooks/.companion.lock"
-mkdir -p "$STATE_DIR"
+mkdir -p "$STATE_DIR" "$REPO_DIR/journal"
 
 input=$(cat)
 transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')

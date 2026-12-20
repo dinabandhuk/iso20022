@@ -1,17 +1,19 @@
 #!/bin/sh
 # Stop hook: appends Claude's technical narration (no user prompts, no
-# tool/thinking noise) to journal.typ at the repo root, converted to Typst
-# via pandoc. Unfiltered by topic on purpose — the user wants everything
-# from the session that could be useful material for a book later, not a
+# tool/thinking noise) to journal/journal.typ, converted to Typst via
+# pandoc. Unfiltered by topic on purpose — the user wants everything from
+# the session that could be useful material for a book later, not a
 # narrow ISO-20022-only cut. Raw and unpolished: meant to be edited and
-# typeset by hand once the implementation work is further along.
+# typeset by hand once the implementation work is further along. Tracked
+# in git (it's project material, not a local artifact) - only the hook's
+# own bookkeeping (state/lock files) stays gitignored.
 set -eu
 
 REPO_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
-JOURNAL="$REPO_DIR/journal.typ"
+JOURNAL="$REPO_DIR/journal/journal.typ"
 STATE_DIR="$REPO_DIR/.claude/hooks/.journal-state"
 LOCK="$REPO_DIR/.claude/hooks/.journal.lock"
-mkdir -p "$STATE_DIR"
+mkdir -p "$STATE_DIR" "$REPO_DIR/journal"
 
 input=$(cat)
 transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
