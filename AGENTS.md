@@ -56,13 +56,18 @@ directly, no new predicate logic), `PoolingAdjustmentDate` (a plain
 `ISODate`, via `common/date`), `InstructionForDebtorAgent` (a
 `Max140Text` — the same eRepository type, not just shape, as
 `PartyIdentification272`'s `Name`, so reused via `is_valid_name`
-directly), and `RequestedExecutionDate` (a
+directly), `Debtor` and `UltimateDebtor` (both the same
+`PartyIdentification272` type as `InitiatingParty`, each reusing
+`is_valid_initiating_party` directly for their own `Name`/
+`CountryOfResidence` — same type, three different field names), and
+`DebtorAgent` (a `BranchAndFinancialInstitutionIdentification8`, only its
+required `BICFI` sub-field modeled, matching the precedent
+`CreditorAgent`'s own BICFI-only slice already set for the exact same
+complex type), and `RequestedExecutionDate` (a
 `DateAndDateTime2Choice` — either form, via `common/date` or
 `common/datetime`, modeled as a boolean discriminant plus the one string
 it selects); not yet covered: `BatchBooking` (a plain indicator — no
 shape to formalize),
-`Debtor`/`UltimateDebtor` (same
-`PartyIdentification272` type as `InitiatingParty`), `DebtorAgent`,
 `RequestedAdviceType`, `PaymentTypeInformation`, `DebtorAccount`,
 `DebtorAgentAccount`, `ChargesAccount`, `ChargesAccountAgent`, and
 `PaymentMethod` (its `PaymentMethod3Code` enumeration's wire-format
