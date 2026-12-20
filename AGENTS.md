@@ -6,11 +6,14 @@ real-world use (see `README.md`).
 
 ## Status
 
-`common/bic` — BIC (ISO 9362) structural validation — is the first proved
-crate, with a `demo/` showing it against real and invalid examples. `IBAN`
-(with its ISO 7064 MOD 97-10 checksum) is the natural next `common/` crate.
-`tests/smoke` still just checks that the Bazel/Rattle wiring resolves (`fn
-main() {}`) — it's not a template for real work; `common/bic` is.
+`common/bic` (BIC/ISO 9362 structural validation) and `common/iban` (IBAN,
+including its ISO 7064 MOD 97-10 checksum, proved as an equivalence between
+an incremental fold and an independently-stated textbook definition) are
+the first two proved crates, each with a `demo/` and proved `#[test]`
+vectors against real-world examples. Currency and amount types are the
+natural next `common/` crates. `tests/smoke` still just checks that the
+Bazel/Rattle wiring resolves (`fn main() {}`) — it's not a template for
+real work; `common/bic` and `common/iban` are.
 
 ## Toolchain
 

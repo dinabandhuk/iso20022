@@ -1,0 +1,154 @@
+//! IBAN (International Bank Account Number) structural format check.
+//!
+//! Matches the ISO 20022 eRepository's `IBAN2007Identifier` simple type:
+//! `[A-Z]{2,2}[0-9]{2,2}[a-zA-Z0-9]{1,30}` — a two-letter country code, two
+//! check digits, then 1 to 30 alphanumeric characters (lowercase allowed), so
+//! an IBAN is 4 to 34 bytes long. This is the structural check only; the
+//! MOD-97-10 checksum is not part of this crate.
+
+#[total]
+fn is_upper(c: u8) -> bool
+    ensures { result ≡ specs.is_upper c }
+{
+    c >= b'A' && c <= b'Z'
+}
+
+#[total]
+fn is_lower(c: u8) -> bool
+    ensures { result ≡ specs.is_lower c }
+{
+    c >= b'a' && c <= b'z'
+}
+
+#[total]
+fn is_digit(c: u8) -> bool
+    ensures { result ≡ specs.is_digit c }
+{
+    c >= b'0' && c <= b'9'
+}
+
+#[total]
+fn is_alnum(c: u8) -> bool
+    ensures { result ≡ specs.is_alnum c }
+{
+    is_upper(c) || is_lower(c) || is_digit(c)
+}
+
+#[total]
+pub fn is_valid_format(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_format s.now }
+{
+    let n = s.len();
+    if n < 4 || n > 34 {
+        return false;
+    }
+    if !(is_upper(s[0]) && is_upper(s[1]) && is_digit(s[2]) && is_digit(s[3])) {
+        return false;
+    }
+    let mut i = 4;
+    while i < n {
+        if !is_alnum(s[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+// ISO 7064 MOD 97-10: rearrange (country code + check digits moved to the
+// end), map each letter to two digits (A=10 .. Z=35) and each digit to
+// itself, and reduce the resulting number mod 97 - valid IBANs give 1. Folds
+// one character at a time instead of building the ~68-digit number outright.
+
+#[total]
+fn step(acc: u32, c: u8) -> u32
+    requires { acc < 97 }
+    ensures { result ≡ specs.step acc c × result < 97 }
+{
+    if is_digit(c) {
+        (acc * 10 + (c - b'0') as u32) % 97
+    } else if is_upper(c) {
+        (acc * 100 + (c - b'A') as u32 + 10) % 97
+    } else if is_lower(c) {
+        (acc * 100 + (c - b'a') as u32 + 10) % 97
+    } else {
+        0
+    }
+}
+
+#[total]
+pub fn checksum(s: &[u8]) -> u8
+    requires { specs.valid_format s.now ≡ true }
+    ensures { result ≡ specs.checksum_of s.now }
+{
+    let n = s.len();
+    let mut buf: Vec<u8> = Vec::new();
+    'tail: for &c in &s[4..n] {
+        buf.push(c);
+    }
+    'head: for &c in &s[0..4] {
+        buf.push(c);
+    }
+    let mut acc: u32 = 0;
+    'fold: for &c in &buf {
+        acc = step(acc, c);
+    }
+    acc as u8
+}
+
+#[total]
+pub fn checksum_valid(s: &[u8]) -> bool
+    requires { specs.valid_format s.now ≡ true }
+    ensures { result ≡ specs.checksum_valid_of s.now }
+{
+    checksum(s) == 1
+}
+
+#[total]
+pub fn is_valid(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid s.now }
+{
+    is_valid_format(s) && checksum_valid(s)
+}
+
+// Proved, not just run: these assertions are a proof obligation under
+// #[total], so a false one fails the build itself. Values are the
+// worked example IBANs widely published for GB, DE and FR (e.g. on
+// Wikipedia's "International Bank Account Number" page and bank
+// documentation), not computed or invented here.
+
+#[test]
+#[total]
+fn real_iban_gb_is_valid() {
+    assert!(is_valid(b"GB82WEST12345698765432"));
+}
+
+#[test]
+#[total]
+fn real_iban_de_is_valid() {
+    assert!(is_valid(b"DE89370400440532013000"));
+}
+
+#[test]
+#[total]
+fn real_iban_fr_is_valid() {
+    assert!(is_valid(b"FR1420041010050500013M02606"));
+}
+
+#[test]
+#[total]
+fn wrong_checksum_iban_is_invalid() {
+    assert!(!is_valid(b"GB82WEST12345698765433"));
+}
+
+#[test]
+#[total]
+fn lowercase_iban_is_invalid() {
+    assert!(!is_valid(b"gb82west12345698765432"));
+}
+
+#[test]
+#[total]
+fn too_short_iban_is_invalid() {
+    assert!(!is_valid(b"GB82WEST123"));
+}

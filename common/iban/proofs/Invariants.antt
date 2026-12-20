@@ -1,0 +1,22 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.iban.crate.given use is_valid_format-given, checksum-given
+from Rattle.iban.specs use is_alnum, step_fold
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], drop, eqb, false, leb, length, ltb, take, true, ℕ, ⊤, ◌++◌, ◌&&◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌<◌, ◌-◌, ◌+◌
+from native.List use get_elem?, get_or
+
+abbrev pub is_valid_format {𝓁} : is_valid_format-given {𝓁, _}
+is_valid_format = record {
+  loop-i = λ now. now.n ≡ length now.s.now × now.i ≤ now.n × ((j : ℕ) → 4 ≤ j → j < now.i → is_alnum (get_or now.s.now j 0) ≡ true);
+  loop-i-measure = λ now. now.n - now.i;
+}
+
+abbrev pub checksum {𝓁} : checksum-given {𝓁, _}
+checksum = record {
+  tail = λ now. now.buf ++ now.tail-iterator ≡ drop 4 now.s.now;
+  head = λ now. now.buf ++ now.head-iterator ≡ drop 4 now.s.now ++ take 4 now.s.now;
+  fold = λ now. now.acc < 97 × step_fold now.acc now.fold-iterator ≡ step_fold 0 now.buf;
+}

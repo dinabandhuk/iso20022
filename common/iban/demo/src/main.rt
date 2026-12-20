@@ -1,0 +1,18 @@
+//! Runs the verified IBAN validator against real and invalid examples.
+
+#![dialect(Rust)]
+
+fn check(code: &str, expected: bool) {
+    let got = iban::is_valid(code.as_bytes());
+    let mark = if got == expected { "ok" } else { "MISMATCH" };
+    println!("{} -> valid={} expected={} [{}]", code, got, expected, mark);
+}
+
+fn main() {
+    check("GB82WEST12345698765432", true); // worked example, United Kingdom
+    check("DE89370400440532013000", true); // worked example, Germany
+    check("FR1420041010050500013M02606", true); // worked example, France
+    check("GB82WEST12345698765433", false); // wrong check digit
+    check("gb82west12345698765432", false); // lowercase
+    check("GB82WEST123", false); // too short to be a real account
+}

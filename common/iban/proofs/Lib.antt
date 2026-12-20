@@ -1,0 +1,75 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.iban.crate.needs use
+    is_valid_format-returns-goal, is_valid_format-returns-then-not-is_alnum-goal, is_valid_format-loop-i-preserved-goal,
+    checksum-tail-init-goal, checksum-tail-preserved-goal, checksum-head-init-goal, checksum-head-preserved-goal, checksum-returns-goal
+from Rattle.iban.specs use is_alnum, is_upper, tail_ok, valid_format, combine, numeral_acc, step, step_fold, rearranged, checksum_of
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use Bool, List, false, true, refl, ℕ, ◌%◌, ◌∷◌, ◌≡◌, ◌<◌, ◌≤◌, ◌+◌, ◌-◌, ◌*◌, ◌&&◌, ◌||◌, ◌++◌, [], take
+from native.List use drop, get_elem?, get_elem?-eq-get_or, get_or, length, elements, lengths
+from std.Nat use add-mod, mul-mod-mod, mod-mod, mul_comm
+from std.Path use ap, ◌∙◌
+from Rattle.core.specs.Sequences.Slice use between
+from native.List use take-length
+from std.List use append-nil, append_assoc
+
+pub ruleset default_tactic = (auto)
+
+-- A list whose every byte is alphanumeric has a true tail check.
+pub tail-ok-of : (xs : List ℕ) → ((j : ℕ) → j < length xs → is_alnum (get_or xs j 0) ≡ true) → tail_ok xs ≡ true
+tail-ok-of std.List.[] _ = refl
+tail-ok-of (c ∷ rest) h =
+    let head : is_alnum c ≡ true = h zero (grind) in
+    let tail : tail_ok rest ≡ true = tail-ok-of rest (λ j p. h (suc j) (grind)) in
+    grind only (head, tail)
+
+-- A list with a non-alphanumeric byte at index j has a false tail check.
+pub tail-ok-bad : (xs : List ℕ) (j : ℕ) → j < length xs → is_alnum (get_or xs j 0) ≡ false → tail_ok xs ≡ false
+tail-ok-bad std.List.[] _ p _ = absurd (grind)
+tail-ok-bad (c ∷ rest) zero _ bad = grind (bad)
+tail-ok-bad (c ∷ rest) (suc j) p bad =
+    let rec : tail_ok rest ≡ false = tail-ok-bad rest j (grind) (grind) in
+    grind only (rec)
+
+pub tail-ok-drop-of : (s : List ℕ) → ((j : ℕ) → 4 ≤ j → j < length s → is_alnum (get_or s j 0) ≡ true) → tail_ok (drop 4 s) ≡ true
+tail-ok-drop-of s h = tail-ok-of (drop 4 s) (λ j p. let hj : is_alnum (get_or s (j + 4) 0) ≡ true = h (j + 4) (grind) (grind) in grind only (hj, elements))
+
+pub is_valid_format-returns : is_valid_format-returns-goal {𝓁}
+is_valid_format-returns known = grind (get_elem?-eq-get_or, tail-ok-drop-of known.args.s.now)
+
+pub is_valid_format-returns-then-not-is_alnum : is_valid_format-returns-then-not-is_alnum-goal {𝓁}
+is_valid_format-returns-then-not-is_alnum known = grind (get_elem?-eq-get_or, elements, tail-ok-bad (drop 4 known.args.s.now) (known.loop-i.i - 4))
+
+pub is_valid_format-loop-i-preserved : is_valid_format-loop-i-preserved-goal {𝓁}
+is_valid_format-loop-i-preserved known = grind (get_elem?-eq-get_or, known.loop-i.invariant)
+
+-- ISO 7064 MOD 97-10: the fast, incremental `step_fold` (every step reduced
+-- mod 97 immediately) equals the textbook `numeral_acc` (build the whole
+-- number first, then reduce mod 97 once) - by induction on the character
+-- list, using one fact about modular arithmetic per character.
+
+pub step-mod-combine : (acc c : ℕ) → step (acc % 97) c ≡ combine acc c % 97
+step-mod-combine acc c = grind (add-mod, mul-mod-mod, mod-mod, mul_comm)
+
+pub step_fold-eq-numeral_acc-mod : (acc : ℕ) (xs : List ℕ) → step_fold (acc % 97) xs ≡ numeral_acc acc xs % 97
+step_fold-eq-numeral_acc-mod acc std.List.[] = refl
+step_fold-eq-numeral_acc-mod acc (c ∷ rest) =
+    ap (λ (a : ℕ). step_fold a rest) (step-mod-combine acc c)
+    ∙ step_fold-eq-numeral_acc-mod (combine acc c) rest
+
+pub checksum-tail-init : checksum-tail-init-goal {𝓁}
+checksum-tail-init known = grind (between, take-length)
+
+pub checksum-tail-preserved : checksum-tail-preserved-goal {𝓁}
+checksum-tail-preserved known = grind (between, take-length, append_assoc)
+
+pub checksum-head-init : checksum-head-init-goal {𝓁}
+checksum-head-init known = grind (between, take-length, append-nil)
+
+pub checksum-head-preserved : checksum-head-preserved-goal {𝓁}
+checksum-head-preserved known = grind (between, take-length, append-nil, append_assoc)
+
+pub checksum-returns : checksum-returns-goal {𝓁}
+checksum-returns known = grind (rearranged, checksum_of, append-nil, known.head.invariant, known.fold.invariant)
