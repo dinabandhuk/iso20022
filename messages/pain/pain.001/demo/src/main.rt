@@ -1,0 +1,74 @@
+//! Runs the verified pain.001 credit-transfer validator against real and
+//! invalid examples.
+
+#![dialect(Rust)]
+
+fn check(
+    end_to_end_id: &str,
+    amount: &str,
+    currency: &str,
+    creditor_iban: &str,
+    creditor_bic: &str,
+    expected: bool,
+) {
+    let got = pain001::is_valid_credit_transfer(
+        end_to_end_id.as_bytes(),
+        amount.as_bytes(),
+        currency.as_bytes(),
+        creditor_iban.as_bytes(),
+        creditor_bic.as_bytes(),
+    );
+    let mark = if got == expected { "ok" } else { "MISMATCH" };
+    println!(
+        "{} {} {} {} {} -> valid={} expected={} [{}]",
+        end_to_end_id, amount, currency, creditor_iban, creditor_bic, got, expected, mark
+    );
+}
+
+fn main() {
+    // A well-formed instruction: real worked IBAN/BIC/amount examples.
+    check(
+        "MSG-REF-001",
+        "6284534.12",
+        "EUR",
+        "DE89370400440532013000",
+        "DEUTDEFF",
+        true,
+    );
+    // Bad IBAN checksum.
+    check(
+        "MSG-REF-001",
+        "6284534.12",
+        "EUR",
+        "DE89370400440532013001",
+        "DEUTDEFF",
+        false,
+    );
+    // Lowercase currency code.
+    check(
+        "MSG-REF-001",
+        "6284534.12",
+        "eur",
+        "DE89370400440532013000",
+        "DEUTDEFF",
+        false,
+    );
+    // Empty end-to-end identification.
+    check(
+        "",
+        "6284534.12",
+        "EUR",
+        "DE89370400440532013000",
+        "DEUTDEFF",
+        false,
+    );
+    // Amount with too many fraction digits.
+    check(
+        "MSG-REF-001",
+        "1.123456",
+        "EUR",
+        "DE89370400440532013000",
+        "DEUTDEFF",
+        false,
+    );
+}

@@ -22,7 +22,7 @@ scoped to a first slice of `CustomerCreditTransferInitiationV13`
 (`EndToEndIdentification` + amount + currency + creditor IBAN + creditor
 BIC, reusing all four `common/` crates) — not the full message (no
 `GroupHeader`, no `PaymentInformation`-level fields, no postal addresses,
-no remittance info, no grouping modes); it has no `demo/` yet. `tests/smoke`
+no remittance info, no grouping modes). `tests/smoke`
 still just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) —
 it's not a template for real work; `common/bic`, `common/iban`,
 `common/currency`, `common/amount` and `messages/pain/pain.001` are.
