@@ -33,3 +33,45 @@ pub fn is_valid(s: &[u8]) -> bool
         && is_upper_alnum(s[6]) && is_upper_alnum(s[7])
         && (n == 8 || (is_upper_alnum(s[8]) && is_upper_alnum(s[9]) && is_upper_alnum(s[10])))
 }
+
+// Proved, not just run: these assertions are a proof obligation under
+// #[total], so a false one fails the build itself, not a test run someone
+// might forget to check. Values are real, externally published BICs
+// (Deutsche Bank Frankfurt; Nedbank South Africa with its primary-office
+// branch code), not computed or invented here.
+
+#[test]
+#[total]
+fn real_bic_deutdeff_is_valid() {
+    assert!(is_valid(b"DEUTDEFF"));
+}
+
+#[test]
+#[total]
+fn real_bic_deutdeff500_is_valid() {
+    assert!(is_valid(b"DEUTDEFF500"));
+}
+
+#[test]
+#[total]
+fn real_bic_nedszajjxxx_is_valid() {
+    assert!(is_valid(b"NEDSZAJJXXX"));
+}
+
+#[test]
+#[total]
+fn lowercase_bic_is_invalid() {
+    assert!(!is_valid(b"deutdeff"));
+}
+
+#[test]
+#[total]
+fn wrong_length_bic_is_invalid() {
+    assert!(!is_valid(b"DEUTDEFF5"));
+}
+
+#[test]
+#[total]
+fn digit_in_country_code_is_invalid() {
+    assert!(!is_valid(b"DEUT1EFF"));
+}

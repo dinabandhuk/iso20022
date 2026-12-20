@@ -57,6 +57,33 @@ a complete brief (objective, exact scope boundaries, what not to touch, the
 verification loop, concrete templates) rather than a terse one; a vague
 brief causes duplicate work or missed scope.
 
+## Trusting a proof, not just getting one
+
+A Rattle proof only checks code against its contract - nothing checks the
+contract against the real standard it claims to formalize. Three things
+guard against a contract that's wrong, vacuous, or gamed:
+
+- **External test vectors, proved not printed.** Every crate needs a few
+  `#[test]` functions (checked by the same kernel as the crate itself, per
+  `../rattle/rattle/tests/runner/README.md` — "Tests and their helpers are
+  proved like any function"; mark them `#[total]` so a false `assert!` is a
+  build failure, not just a run someone might not check) asserting
+  known-correct and known-bad values from an authoritative external source
+  (a standard's own worked examples, well-known real-world values) — never
+  a value computed or invented by whoever wrote the crate. An unproved
+  `demo/` is for eyeballing; these are for the kernel to check.
+- **Mutate it before calling it done.** Flip a comparison, change a
+  constant, swap two similar branches, confirm `bazel build` refuses both
+  the crate and its `.tests` target, then revert. A contract (or test)
+  that still passes after a real mutation is vacuous or has a gap, whatever
+  its proof looks like.
+- **Periodic independent review.** The `formalization-audit` skill
+  (`.claude/skills/formalization-audit/`) re-derives a crate's spec from
+  the cited standard text with a fresh, full-strength agent that never
+  sees the existing spec, then diffs the two. Not routine — call it before
+  trusting a crate you didn't write this session, before a release, or
+  whenever a result feels too convenient.
+
 ## Reference data
 
 `reference/` (gitignored; see `reference/README.md`) holds the eRepository
