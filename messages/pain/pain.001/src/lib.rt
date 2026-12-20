@@ -12,9 +12,10 @@
 //!
 //! `PaymentInformation` (`PaymentInstruction51`): `PaymentInformationIdentification`,
 //! its own `NumberOfTransactions`/`ControlSum` (same types, so the same
-//! functions, as `GroupHeader114`'s own), and `RequestedExecutionDate`.
+//! functions, as `GroupHeader114`'s own), `PoolingAdjustmentDate` (a
+//! plain `ISODate`, via `common::date`), and `RequestedExecutionDate`.
 //! Not yet covered: `BatchBooking` (a plain indicator with no shape to
-//! check - nothing to formalize), `PoolingAdjustmentDate`, `InstructionForDebtorAgent`,
+//! check - nothing to formalize), `InstructionForDebtorAgent`,
 //! `Debtor`/`UltimateDebtor` (same `PartyIdentification272` type as
 //! `InitiatingParty`), `DebtorAgent`, `RequestedAdviceType`,
 //! `PaymentTypeInformation`, `DebtorAccount`, `DebtorAgentAccount`,
@@ -264,6 +265,9 @@ pub fn is_valid_group_header(
 // `Max15NumericText` and `DecimalNumber` respectively - just counting/
 // summing only this `PaymentInformation` group's own transactions rather
 // than the whole message's. Reused directly: no new predicate logic.
+// `PoolingAdjustmentDate` (`minOccurs="0"`) is a plain `ISODate`, reused
+// directly via `common::date` - the same type `RequestedExecutionDate`'s
+// non-`ISODateTime` choice already uses.
 
 #[total]
 pub fn is_valid_payment_instruction(
@@ -272,6 +276,8 @@ pub fn is_valid_payment_instruction(
     payment_information_number_of_transactions: &[u8],
     payment_information_control_sum_present: bool,
     payment_information_control_sum: &[u8],
+    pooling_adjustment_date_present: bool,
+    pooling_adjustment_date: &[u8],
     requested_execution_date_is_datetime: bool,
     requested_execution_date: &[u8],
     end_to_end_id: &[u8],
@@ -287,6 +293,7 @@ pub fn is_valid_payment_instruction(
                 payment_information_number_of_transactions_present
                 payment_information_number_of_transactions.now
                 payment_information_control_sum_present payment_information_control_sum.now
+                pooling_adjustment_date_present pooling_adjustment_date.now
                 requested_execution_date_is_datetime requested_execution_date.now
                 end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
     }
@@ -298,6 +305,7 @@ pub fn is_valid_payment_instruction(
             true
         })
         && is_valid_control_sum(payment_information_control_sum_present, payment_information_control_sum)
+        && (if pooling_adjustment_date_present { date::is_valid(pooling_adjustment_date) } else { true })
         && is_valid_requested_execution_date(requested_execution_date_is_datetime, requested_execution_date)
         && is_valid_credit_transfer(end_to_end_id, amount, currency, creditor_iban, creditor_bic)
 }
@@ -318,6 +326,8 @@ pub fn is_valid_message(
     payment_information_number_of_transactions: &[u8],
     payment_information_control_sum_present: bool,
     payment_information_control_sum: &[u8],
+    pooling_adjustment_date_present: bool,
+    pooling_adjustment_date: &[u8],
     requested_execution_date_is_datetime: bool,
     requested_execution_date: &[u8],
     end_to_end_id: &[u8],
@@ -338,6 +348,7 @@ pub fn is_valid_message(
                 payment_information_number_of_transactions_present
                 payment_information_number_of_transactions.now
                 payment_information_control_sum_present payment_information_control_sum.now
+                pooling_adjustment_date_present pooling_adjustment_date.now
                 requested_execution_date_is_datetime requested_execution_date.now
                 end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
     }
@@ -352,6 +363,7 @@ pub fn is_valid_message(
             payment_information_number_of_transactions_present,
             payment_information_number_of_transactions,
             payment_information_control_sum_present, payment_information_control_sum,
+            pooling_adjustment_date_present, pooling_adjustment_date,
             requested_execution_date_is_datetime, requested_execution_date,
             end_to_end_id, amount, currency, creditor_iban, creditor_bic,
         )
@@ -437,6 +449,8 @@ fn real_payment_instruction_is_valid() {
         b"5",
         true,
         b"6284534.12",
+        true,
+        b"2023-05-01",
         false,
         b"2023-06-15",
         b"MSG-REF-001",
@@ -452,6 +466,8 @@ fn real_payment_instruction_is_valid() {
 fn payment_instruction_without_optional_payment_information_fields_is_valid() {
     assert!(is_valid_payment_instruction(
         b"PMTINF-REF-001",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -476,6 +492,8 @@ fn present_bad_payment_information_number_of_transactions_makes_payment_instruct
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -494,6 +512,29 @@ fn present_bad_payment_information_control_sum_makes_payment_instruction_invalid
         b"",
         true,
         b"",
+        false,
+        b"",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn present_bad_pooling_adjustment_date_makes_payment_instruction_invalid() {
+    assert!(!is_valid_payment_instruction(
+        b"PMTINF-REF-001",
+        false,
+        b"",
+        false,
+        b"",
+        true,
+        b"2023-02-29",
         false,
         b"2023-06-15",
         b"MSG-REF-001",
@@ -514,6 +555,8 @@ fn bad_execution_date_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-02-29",
         b"MSG-REF-001",
         b"6284534.12",
@@ -527,6 +570,8 @@ fn bad_execution_date_makes_payment_instruction_invalid() {
 #[total]
 fn empty_payment_information_identification_makes_payment_instruction_invalid() {
     assert!(!is_valid_payment_instruction(
+        b"",
+        false,
         b"",
         false,
         b"",
@@ -833,6 +878,8 @@ fn real_message_is_valid() {
         b"5",
         true,
         b"6284534.12",
+        true,
+        b"2023-05-01",
         false,
         b"2023-06-15",
         b"MSG-REF-001",
@@ -862,6 +909,8 @@ fn bad_group_header_makes_message_invalid() {
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -884,6 +933,8 @@ fn empty_payment_information_identification_makes_message_invalid() {
         b"ACME Corp",
         true,
         b"DE",
+        b"",
+        false,
         b"",
         false,
         b"",
@@ -918,6 +969,8 @@ fn present_bad_payment_information_number_of_transactions_makes_message_invalid(
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -945,6 +998,38 @@ fn present_bad_payment_information_control_sum_makes_message_invalid() {
         b"",
         true,
         b"",
+        false,
+        b"",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn present_bad_pooling_adjustment_date_makes_message_invalid() {
+    assert!(!is_valid_message(
+        b"MSG-REF-001",
+        b"2023-06-15T09:30:00",
+        b"1",
+        true,
+        b"6284534.12",
+        true,
+        b"ACME Corp",
+        true,
+        b"DE",
+        b"PMTINF-REF-001",
+        false,
+        b"",
+        false,
+        b"",
+        true,
+        b"2023-02-29",
         false,
         b"2023-06-15",
         b"MSG-REF-001",

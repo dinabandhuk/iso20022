@@ -52,11 +52,12 @@ the standard's own rules; they just aren't checked here when present.
 (`Max35Text`, via `common/text`), its own `NumberOfTransactions`/`ControlSum`
 (same types, and so the same `is_valid_number_of_transactions`/
 `is_valid_control_sum` functions, as `GroupHeader114`'s own — reused
-directly, no new predicate logic), and `RequestedExecutionDate` (a
+directly, no new predicate logic), `PoolingAdjustmentDate` (a plain
+`ISODate`, via `common/date`), and `RequestedExecutionDate` (a
 `DateAndDateTime2Choice` — either form, via `common/date` or
 `common/datetime`, modeled as a boolean discriminant plus the one string
 it selects); not yet covered: `BatchBooking` (a plain indicator — no
-shape to formalize), `PoolingAdjustmentDate`,
+shape to formalize),
 `InstructionForDebtorAgent`, `Debtor`/`UltimateDebtor` (same
 `PartyIdentification272` type as `InitiatingParty`), `DebtorAgent`,
 `RequestedAdviceType`, `PaymentTypeInformation`, `DebtorAccount`,
