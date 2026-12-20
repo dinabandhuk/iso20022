@@ -1,0 +1,19 @@
+//! Runs the verified currency code validator against real and invalid examples.
+
+#![dialect(Rust)]
+
+fn check(code: &str, expected: bool) {
+    let got = currency::is_valid(code.as_bytes());
+    let mark = if got == expected { "ok" } else { "MISMATCH" };
+    println!("{} -> valid={} expected={} [{}]", code, got, expected, mark);
+}
+
+fn main() {
+    check("USD", true); // US Dollar
+    check("EUR", true); // Euro
+    check("GBP", true); // Pound Sterling
+    check("JPY", true); // Japanese Yen
+    check("usd", false); // lowercase
+    check("US", false); // wrong length
+    check("US1", false); // digit in place of a letter
+}

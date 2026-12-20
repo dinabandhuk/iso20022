@@ -1,0 +1,70 @@
+//! ISO 4217 currency code structural validation.
+//!
+//! Matches the ISO 20022 eRepository's `ActiveOrHistoricCurrencyCode` /
+//! `ActiveCurrencyCode` `CodeSet` pattern: `[A-Z]{3,3}` — three contiguous
+//! uppercase letters. ISO 20022 itself defers the actual list of currently
+//! valid (not-yet-withdrawn) currency codes to the externally maintained
+//! ISO 4217 Maintenance Agency registry, outside this dictionary; this
+//! crate checks the pattern ISO 20022's own CodeSet defines, not
+//! membership in that external, time-varying list.
+
+#[total]
+fn is_upper(c: u8) -> bool
+    ensures { result ≡ specs.is_upper c }
+{
+    c >= b'A' && c <= b'Z'
+}
+
+#[total]
+pub fn is_valid(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid s.now }
+{
+    s.len() == 3 && is_upper(s[0]) && is_upper(s[1]) && is_upper(s[2])
+}
+
+// Proved, not just run: these assertions are a proof obligation under
+// #[total], so a false one fails the build itself. Values are real ISO
+// 4217 currency codes (US Dollar, Euro, Pound Sterling, Japanese Yen),
+// not computed or invented here.
+
+#[test]
+#[total]
+fn real_currency_usd_is_valid() {
+    assert!(is_valid(b"USD"));
+}
+
+#[test]
+#[total]
+fn real_currency_eur_is_valid() {
+    assert!(is_valid(b"EUR"));
+}
+
+#[test]
+#[total]
+fn real_currency_gbp_is_valid() {
+    assert!(is_valid(b"GBP"));
+}
+
+#[test]
+#[total]
+fn real_currency_jpy_is_valid() {
+    assert!(is_valid(b"JPY"));
+}
+
+#[test]
+#[total]
+fn lowercase_currency_is_invalid() {
+    assert!(!is_valid(b"usd"));
+}
+
+#[test]
+#[total]
+fn wrong_length_currency_is_invalid() {
+    assert!(!is_valid(b"US"));
+}
+
+#[test]
+#[total]
+fn digit_in_currency_is_invalid() {
+    assert!(!is_valid(b"US1"));
+}
