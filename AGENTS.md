@@ -41,6 +41,22 @@ One crate per ISO 20022 message, under `messages/<area>/<message-id>/` (e.g.
 naming. Shared types (BIC, IBAN, currency, amounts) belong in a `common/`
 crate once more than one message needs them, not copied per-message.
 
+## Delegating to subagents
+
+Default to doing the work directly. Only hand a chunk to a subagent (a
+fresh, zero-context agent especially) when it's large, mechanical,
+well-templated and self-contained enough that paying the fixed cost of
+restating context once is worth it — e.g. "write and prove this whole
+sibling crate, following this exact worked crate as a template." Never
+delegate something small (a demo file, a one-line fix) — restating context
+costs more than it saves. Never fan out several agents in parallel for
+sequential/dependent work, such as an iterative proof loop where each step
+needs the previous step's actual compiler error — there's no parallelism to
+gain, only duplicated context cost. When delegation is the right call, give
+a complete brief (objective, exact scope boundaries, what not to touch, the
+verification loop, concrete templates) rather than a terse one; a vague
+brief causes duplicate work or missed scope.
+
 ## Reference data
 
 `reference/` (gitignored; see `reference/README.md`) holds the eRepository
