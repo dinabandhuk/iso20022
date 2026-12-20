@@ -65,8 +65,17 @@ valid_name s =
     let n = length s in
     leb 1 n && leb n 140
 
-abbrev pub valid_initiating_party : Bool → List ℕ → Bool
-valid_initiating_party name_present name = cond name_present (valid_name name) true
+abbrev pub is_upper : ℕ → Bool
+is_upper c = leb 65 c && leb c 90
+
+abbrev pub valid_country_code : List ℕ → Bool
+valid_country_code s =
+    eqb (length s) 2 && is_upper (get_or s 0 0) && is_upper (get_or s 1 0)
+
+abbrev pub valid_initiating_party : Bool → List ℕ → Bool → List ℕ → Bool
+valid_initiating_party name_present name country_of_residence_present country_of_residence =
+    cond name_present (valid_name name) true
+        && cond country_of_residence_present (valid_country_code country_of_residence) true
 
 abbrev pub valid_credit_transfer :
     List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
@@ -90,27 +99,32 @@ valid_payment_instruction
         && valid_credit_transfer end_to_end_id amount currency creditor_iban creditor_bic
 
 abbrev pub valid_group_header :
-    List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
+    List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
 valid_group_header
     message_id creation_date_time number_of_transactions control_sum_present control_sum
-    initiating_party_name_present initiating_party_name =
+    initiating_party_name_present initiating_party_name
+    initiating_party_country_of_residence_present initiating_party_country_of_residence =
     Rattle.text.specs.valid message_id
         && Rattle.datetime.specs.valid creation_date_time
         && valid_number_of_transactions number_of_transactions
         && valid_control_sum control_sum_present control_sum
-        && valid_initiating_party initiating_party_name_present initiating_party_name
+        && valid_initiating_party
+            initiating_party_name_present initiating_party_name
+            initiating_party_country_of_residence_present initiating_party_country_of_residence
 
 abbrev pub valid_message :
-    List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
 valid_message
     message_id creation_date_time number_of_transactions control_sum_present control_sum
     initiating_party_name_present initiating_party_name
+    initiating_party_country_of_residence_present initiating_party_country_of_residence
     requested_execution_date_is_datetime requested_execution_date
     end_to_end_id amount currency creditor_iban creditor_bic =
     valid_group_header
         message_id creation_date_time number_of_transactions control_sum_present control_sum
         initiating_party_name_present initiating_party_name
+        initiating_party_country_of_residence_present initiating_party_country_of_residence
         && valid_payment_instruction
             requested_execution_date_is_datetime requested_execution_date
             end_to_end_id amount currency creditor_iban creditor_bic

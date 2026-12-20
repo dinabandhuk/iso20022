@@ -5,9 +5,10 @@
 //! one `PaymentInformation`-level field, `RequestedExecutionDate`, and
 //! all five `GroupHeader114` fields: `MessageIdentification`,
 //! `CreationDateTime`, `NumberOfTransactions`, `ControlSum`, and
-//! `InitiatingParty` — the last only partially, its `Name` field alone
-//! (`PartyIdentification272`'s other four fields — `PostalAddress`,
-//! `Identification`, `CountryOfResidence`, `ContactDetails` — are all
+//! `InitiatingParty` — the last only partially, its `Name` and
+//! `CountryOfResidence` fields
+//! (`PartyIdentification272`'s other three fields — `PostalAddress`,
+//! `Identification`, `ContactDetails` — are all
 //! themselves optional, so a party with none of them present is already
 //! fully valid; they're simply not checked here when present). Not the
 //! full message: no other `PaymentInformation`-level fields, no postal
@@ -169,11 +170,42 @@ pub fn is_valid_name(s: &[u8]) -> bool
     n >= 1 && n <= 140
 }
 
+// `CountryOfResidence` is a `CountryCode`: the eRepository's
+// `[A-Z]{2,2}` `CodeSet` (ISO 3166 alpha-2), the same fixed 2-letter
+// shape `common::bic`'s own country-code segment already checks inline -
+// not extracted to `common/` for the same reason `common::currency`
+// wasn't reused for it either: a different `CodeSet` pattern, however
+// similar in shape.
+
 #[total]
-pub fn is_valid_initiating_party(name_present: bool, name: &[u8]) -> bool
-    ensures { result ≡ specs.valid_initiating_party name_present name.now }
+fn is_upper(c: u8) -> bool
+    ensures { result ≡ specs.is_upper c }
 {
-    if name_present { is_valid_name(name) } else { true }
+    c >= b'A' && c <= b'Z'
+}
+
+#[total]
+pub fn is_valid_country_code(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_country_code s.now }
+{
+    s.len() == 2 && is_upper(s[0]) && is_upper(s[1])
+}
+
+#[total]
+pub fn is_valid_initiating_party(
+    name_present: bool,
+    name: &[u8],
+    country_of_residence_present: bool,
+    country_of_residence: &[u8],
+) -> bool
+    ensures {
+        result
+            ≡ specs.valid_initiating_party
+                name_present name.now country_of_residence_present country_of_residence.now
+    }
+{
+    (if name_present { is_valid_name(name) } else { true })
+        && (if country_of_residence_present { is_valid_country_code(country_of_residence) } else { true })
 }
 
 #[total]
@@ -185,6 +217,8 @@ pub fn is_valid_group_header(
     control_sum: &[u8],
     initiating_party_name_present: bool,
     initiating_party_name: &[u8],
+    initiating_party_country_of_residence_present: bool,
+    initiating_party_country_of_residence: &[u8],
 ) -> bool
     ensures {
         result
@@ -192,13 +226,18 @@ pub fn is_valid_group_header(
                 message_id.now creation_date_time.now number_of_transactions.now
                 control_sum_present control_sum.now
                 initiating_party_name_present initiating_party_name.now
+                initiating_party_country_of_residence_present
+                initiating_party_country_of_residence.now
     }
 {
     text::is_valid(message_id)
         && datetime::is_valid(creation_date_time)
         && is_valid_number_of_transactions(number_of_transactions)
         && is_valid_control_sum(control_sum_present, control_sum)
-        && is_valid_initiating_party(initiating_party_name_present, initiating_party_name)
+        && is_valid_initiating_party(
+            initiating_party_name_present, initiating_party_name,
+            initiating_party_country_of_residence_present, initiating_party_country_of_residence,
+        )
 }
 
 #[total]
@@ -231,6 +270,8 @@ pub fn is_valid_message(
     control_sum: &[u8],
     initiating_party_name_present: bool,
     initiating_party_name: &[u8],
+    initiating_party_country_of_residence_present: bool,
+    initiating_party_country_of_residence: &[u8],
     requested_execution_date_is_datetime: bool,
     requested_execution_date: &[u8],
     end_to_end_id: &[u8],
@@ -245,6 +286,8 @@ pub fn is_valid_message(
                 message_id.now creation_date_time.now number_of_transactions.now
                 control_sum_present control_sum.now
                 initiating_party_name_present initiating_party_name.now
+                initiating_party_country_of_residence_present
+                initiating_party_country_of_residence.now
                 requested_execution_date_is_datetime requested_execution_date.now
                 end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
     }
@@ -252,6 +295,7 @@ pub fn is_valid_message(
     is_valid_group_header(
         message_id, creation_date_time, number_of_transactions, control_sum_present, control_sum,
         initiating_party_name_present, initiating_party_name,
+        initiating_party_country_of_residence_present, initiating_party_country_of_residence,
     )
         && is_valid_payment_instruction(
             requested_execution_date_is_datetime, requested_execution_date,
@@ -509,34 +553,77 @@ fn hundred_forty_one_byte_name_is_invalid() {
 #[test]
 #[total]
 fn absent_initiating_party_name_is_valid() {
-    assert!(is_valid_initiating_party(false, b""));
+    assert!(is_valid_initiating_party(false, b"", false, b""));
 }
 
 #[test]
 #[total]
 fn present_valid_initiating_party_name_is_valid() {
-    assert!(is_valid_initiating_party(true, b"ACME Corp"));
+    assert!(is_valid_initiating_party(true, b"ACME Corp", false, b""));
 }
 
 #[test]
 #[total]
 fn present_invalid_initiating_party_name_is_invalid() {
-    assert!(!is_valid_initiating_party(true, b""));
+    assert!(!is_valid_initiating_party(true, b"", false, b""));
+}
+
+#[test]
+#[total]
+fn one_byte_country_code_pair_is_valid() {
+    assert!(is_valid_country_code(b"DE"));
+}
+
+#[test]
+#[total]
+fn lowercase_country_code_is_invalid() {
+    assert!(!is_valid_country_code(b"de"));
+}
+
+#[test]
+#[total]
+fn one_letter_country_code_is_invalid() {
+    assert!(!is_valid_country_code(b"D"));
+}
+
+#[test]
+#[total]
+fn three_letter_country_code_is_invalid() {
+    assert!(!is_valid_country_code(b"DEU"));
+}
+
+#[test]
+#[total]
+fn absent_country_of_residence_is_valid() {
+    assert!(is_valid_initiating_party(false, b"", false, b""));
+}
+
+#[test]
+#[total]
+fn present_valid_country_of_residence_is_valid() {
+    assert!(is_valid_initiating_party(false, b"", true, b"DE"));
+}
+
+#[test]
+#[total]
+fn present_invalid_country_of_residence_is_invalid() {
+    assert!(!is_valid_initiating_party(false, b"", true, b"de"));
 }
 
 #[test]
 #[total]
 fn real_group_header_is_valid() {
     assert!(is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"6284534.12", true, b"ACME Corp",
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"6284534.12",
+        true, b"ACME Corp", true, b"DE",
     ));
 }
 
 #[test]
 #[total]
-fn group_header_without_control_sum_or_party_name_is_valid() {
+fn group_header_without_control_sum_or_party_fields_is_valid() {
     assert!(is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", false, b"",
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", false, b"", false, b"",
     ));
 }
 
@@ -544,7 +631,7 @@ fn group_header_without_control_sum_or_party_name_is_valid() {
 #[total]
 fn empty_message_id_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"", b"2023-06-15T09:30:00", b"1", false, b"", false, b"",
+        b"", b"2023-06-15T09:30:00", b"1", false, b"", false, b"", false, b"",
     ));
 }
 
@@ -552,7 +639,7 @@ fn empty_message_id_makes_group_header_invalid() {
 #[total]
 fn bad_creation_date_time_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"MSG-REF-001", b"2023-02-29T09:30:00", b"1", false, b"", false, b"",
+        b"MSG-REF-001", b"2023-02-29T09:30:00", b"1", false, b"", false, b"", false, b"",
     ));
 }
 
@@ -560,7 +647,7 @@ fn bad_creation_date_time_makes_group_header_invalid() {
 #[total]
 fn bad_number_of_transactions_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"", false, b"", false, b"",
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"", false, b"", false, b"", false, b"",
     ));
 }
 
@@ -568,7 +655,7 @@ fn bad_number_of_transactions_makes_group_header_invalid() {
 #[total]
 fn present_bad_control_sum_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"", false, b"",
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"", false, b"", false, b"",
     ));
 }
 
@@ -576,7 +663,15 @@ fn present_bad_control_sum_makes_group_header_invalid() {
 #[total]
 fn present_bad_initiating_party_name_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", true, b"",
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", true, b"", false, b"",
+    ));
+}
+
+#[test]
+#[total]
+fn present_bad_country_of_residence_makes_group_header_invalid() {
+    assert!(!is_valid_group_header(
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", false, b"", true, b"de",
     ));
 }
 
@@ -591,6 +686,8 @@ fn real_message_is_valid() {
         b"6284534.12",
         true,
         b"ACME Corp",
+        true,
+        b"DE",
         false,
         b"2023-06-15",
         b"MSG-REF-001",
@@ -608,6 +705,8 @@ fn bad_group_header_makes_message_invalid() {
         b"",
         b"2023-06-15T09:30:00",
         b"1",
+        false,
+        b"",
         false,
         b"",
         false,
