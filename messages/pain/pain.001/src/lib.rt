@@ -3,15 +3,16 @@
 //! well-formed enough to route — `EndToEndIdentification`, the amount and
 //! its currency, the creditor's IBAN, and the creditor agent's BIC — plus
 //! one `PaymentInformation`-level field, `RequestedExecutionDate`, and
-//! three `GroupHeader` fields, `MessageIdentification`, `CreationDateTime`
-//! and `NumberOfTransactions`. Not the full message: no `ControlSum` (a
-//! `DecimalNumber` that, unlike the amounts covered by `common::amount`,
-//! allows a negative sign and up to 17 fraction digits — a genuinely
-//! different numeric shape, deferred rather than reusing `common::amount`
-//! for it), no `InitiatingParty` (a `PartyIdentification135` choice,
-//! likely its own sub-crate), no other `PaymentInformation`-level fields,
-//! no postal addresses, no remittance information, no grouping/repetition
-//! modes. `EndToEndIdentification`'s own authoritative
+//! all five `GroupHeader114` fields: `MessageIdentification`,
+//! `CreationDateTime`, `NumberOfTransactions`, `ControlSum`, and
+//! `InitiatingParty` — the last only partially, its `Name` field alone
+//! (`PartyIdentification272`'s other four fields — `PostalAddress`,
+//! `Identification`, `CountryOfResidence`, `ContactDetails` — are all
+//! themselves optional, so a party with none of them present is already
+//! fully valid; they're simply not checked here when present). Not the
+//! full message: no other `PaymentInformation`-level fields, no postal
+//! addresses, no remittance information, no grouping/repetition modes.
+//! `EndToEndIdentification`'s own authoritative
 //! type is the eRepository's `Max35Text`, reused from `common::text`.
 //! `RequestedExecutionDate` is a `DateAndDateTime2Choice`: either an
 //! `ISODate` (`common::date`) or an `ISODateTime` (`common::datetime`),
@@ -50,9 +51,8 @@ pub fn is_valid_requested_execution_date(is_datetime: bool, s: &[u8]) -> bool
 // `GroupHeader114` (the version linked to `CustomerCreditTransferInitiationV13`
 // in the eRepository) has five fields: `MessageIdentification`,
 // `CreationDateTime`, `NumberOfTransactions`, `ControlSum` and
-// `InitiatingParty`. Only the first four are covered here — not the full
-// header: no `InitiatingParty` (a `PartyIdentification135` choice, likely
-// its own sub-crate). `CreationDateTime`'s authoritative type is the full
+// `InitiatingParty`; all five are covered, the last only partially (see
+// below). `CreationDateTime`'s authoritative type is the full
 // `ISODateTime` (UTC `Z`, explicit offsets and fractional seconds all
 // allowed); `common::datetime` covers only its local-time-only subset, so
 // this check is stricter than the standard allows, the same documented
@@ -154,6 +154,28 @@ pub fn is_valid_control_sum(present: bool, s: &[u8]) -> bool
     if present { is_valid_decimal_number(s) } else { true }
 }
 
+// `PartyIdentification272`'s `Name` is a `Max140Text`: 1 to 140
+// characters, no further pattern — the same eRepository "MaxNText" shape
+// as `Max35Text`, just a different bound. Inlined here rather than
+// generalizing `common::text`, since this is still the only crate that
+// needs any such bound, and it's a different bound at that; revisit if a
+// third one shows up.
+
+#[total]
+pub fn is_valid_name(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_name s.now }
+{
+    let n = s.len();
+    n >= 1 && n <= 140
+}
+
+#[total]
+pub fn is_valid_initiating_party(name_present: bool, name: &[u8]) -> bool
+    ensures { result ≡ specs.valid_initiating_party name_present name.now }
+{
+    if name_present { is_valid_name(name) } else { true }
+}
+
 #[total]
 pub fn is_valid_group_header(
     message_id: &[u8],
@@ -161,18 +183,22 @@ pub fn is_valid_group_header(
     number_of_transactions: &[u8],
     control_sum_present: bool,
     control_sum: &[u8],
+    initiating_party_name_present: bool,
+    initiating_party_name: &[u8],
 ) -> bool
     ensures {
         result
             ≡ specs.valid_group_header
                 message_id.now creation_date_time.now number_of_transactions.now
                 control_sum_present control_sum.now
+                initiating_party_name_present initiating_party_name.now
     }
 {
     text::is_valid(message_id)
         && datetime::is_valid(creation_date_time)
         && is_valid_number_of_transactions(number_of_transactions)
         && is_valid_control_sum(control_sum_present, control_sum)
+        && is_valid_initiating_party(initiating_party_name_present, initiating_party_name)
 }
 
 #[total]
@@ -203,6 +229,8 @@ pub fn is_valid_message(
     number_of_transactions: &[u8],
     control_sum_present: bool,
     control_sum: &[u8],
+    initiating_party_name_present: bool,
+    initiating_party_name: &[u8],
     requested_execution_date_is_datetime: bool,
     requested_execution_date: &[u8],
     end_to_end_id: &[u8],
@@ -216,12 +244,14 @@ pub fn is_valid_message(
             ≡ specs.valid_message
                 message_id.now creation_date_time.now number_of_transactions.now
                 control_sum_present control_sum.now
+                initiating_party_name_present initiating_party_name.now
                 requested_execution_date_is_datetime requested_execution_date.now
                 end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
     }
 {
     is_valid_group_header(
         message_id, creation_date_time, number_of_transactions, control_sum_present, control_sum,
+        initiating_party_name_present, initiating_party_name,
     )
         && is_valid_payment_instruction(
             requested_execution_date_is_datetime, requested_execution_date,
@@ -450,17 +480,63 @@ fn present_invalid_control_sum_is_invalid() {
 
 #[test]
 #[total]
-fn real_group_header_is_valid() {
-    assert!(is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"6284534.12",
+fn one_byte_name_is_valid() {
+    assert!(is_valid_name(b"A"));
+}
+
+#[test]
+#[total]
+fn hundred_forty_byte_name_is_valid() {
+    assert!(is_valid_name(
+        b"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
     ));
 }
 
 #[test]
 #[total]
-fn group_header_without_control_sum_is_valid() {
+fn empty_name_is_invalid() {
+    assert!(!is_valid_name(b""));
+}
+
+#[test]
+#[total]
+fn hundred_forty_one_byte_name_is_invalid() {
+    assert!(!is_valid_name(
+        b"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    ));
+}
+
+#[test]
+#[total]
+fn absent_initiating_party_name_is_valid() {
+    assert!(is_valid_initiating_party(false, b""));
+}
+
+#[test]
+#[total]
+fn present_valid_initiating_party_name_is_valid() {
+    assert!(is_valid_initiating_party(true, b"ACME Corp"));
+}
+
+#[test]
+#[total]
+fn present_invalid_initiating_party_name_is_invalid() {
+    assert!(!is_valid_initiating_party(true, b""));
+}
+
+#[test]
+#[total]
+fn real_group_header_is_valid() {
     assert!(is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"",
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"6284534.12", true, b"ACME Corp",
+    ));
+}
+
+#[test]
+#[total]
+fn group_header_without_control_sum_or_party_name_is_valid() {
+    assert!(is_valid_group_header(
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", false, b"",
     ));
 }
 
@@ -468,7 +544,7 @@ fn group_header_without_control_sum_is_valid() {
 #[total]
 fn empty_message_id_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"", b"2023-06-15T09:30:00", b"1", false, b"",
+        b"", b"2023-06-15T09:30:00", b"1", false, b"", false, b"",
     ));
 }
 
@@ -476,7 +552,7 @@ fn empty_message_id_makes_group_header_invalid() {
 #[total]
 fn bad_creation_date_time_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"MSG-REF-001", b"2023-02-29T09:30:00", b"1", false, b"",
+        b"MSG-REF-001", b"2023-02-29T09:30:00", b"1", false, b"", false, b"",
     ));
 }
 
@@ -484,7 +560,7 @@ fn bad_creation_date_time_makes_group_header_invalid() {
 #[total]
 fn bad_number_of_transactions_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"", false, b"",
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"", false, b"", false, b"",
     ));
 }
 
@@ -492,7 +568,15 @@ fn bad_number_of_transactions_makes_group_header_invalid() {
 #[total]
 fn present_bad_control_sum_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"",
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"", false, b"",
+    ));
+}
+
+#[test]
+#[total]
+fn present_bad_initiating_party_name_makes_group_header_invalid() {
+    assert!(!is_valid_group_header(
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", true, b"",
     ));
 }
 
@@ -505,6 +589,8 @@ fn real_message_is_valid() {
         b"1",
         true,
         b"6284534.12",
+        true,
+        b"ACME Corp",
         false,
         b"2023-06-15",
         b"MSG-REF-001",
@@ -522,6 +608,8 @@ fn bad_group_header_makes_message_invalid() {
         b"",
         b"2023-06-15T09:30:00",
         b"1",
+        false,
+        b"",
         false,
         b"",
         false,

@@ -32,22 +32,28 @@ crate, scoped to a first slice of `CustomerCreditTransferInitiationV13`:
 creditor IBAN + creditor BIC, plus one `PaymentInformation`-level field,
 `RequestedExecutionDate` (a `DateAndDateTime2Choice` — either form, via
 `common/date` or `common/datetime`, modeled as a boolean discriminant
-plus the one string it selects), plus three `GroupHeader114` fields,
+plus the one string it selects), plus all five `GroupHeader114` fields:
 `MessageIdentification` (via `common/text`), `CreationDateTime` (via
 `common/datetime`, so inheriting its local-time-only scope limit) and
 `NumberOfTransactions` (`Max15NumericText`, `[0-9]{1,15}` — a digit-only
 pattern inlined in `pain.001` itself rather than extracted to `common/`,
-since no second message needs it yet) and `ControlSum` (optional —
+since no second message needs it yet), `ControlSum` (optional —
 `minOccurs="0"`, modeled as a presence flag plus the byte string it
 selects, same shape as the `RequestedExecutionDate` choice; its type is
 `DecimalNumber`, which unlike `common/amount`'s
 `ActiveOrHistoricCurrencyAndAmount` allows a leading `-` and up to 17
 fraction digits instead of 5 — scoped the same deliberate way
 `common/amount` is otherwise, inlined in `pain.001` rather than put in
-`common/` since nothing else needs it yet) — not the full message (no
-`InitiatingParty`; no other `PaymentInformation`-level fields; no postal
-addresses; no remittance info; no grouping modes). `tests/smoke` still
-just checks that
+`common/` since nothing else needs it yet), and `InitiatingParty`, only
+partially: its `Name` field alone (`Max140Text` — same shape as
+`Max35Text`, different bound, also inlined rather than generalizing
+`common/text`). `PartyIdentification272`'s other four fields
+(`PostalAddress`, `Identification`, `CountryOfResidence`,
+`ContactDetails`) are all themselves optional, so a party with none of
+them present is already fully valid by the standard's own rules; they
+just aren't checked here when present — not the full message (no other
+`PaymentInformation`-level fields; no postal addresses; no remittance
+info; no grouping modes). `tests/smoke` still just checks that
 the Bazel/Rattle wiring resolves (`fn main() {}`) — it's not a template for
 real work; `common/bic`, `common/iban`, `common/currency`, `common/amount`,
 `common/date`, `common/datetime`, `common/text` and `messages/pain/pain.001`
