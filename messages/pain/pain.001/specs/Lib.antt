@@ -21,3 +21,19 @@ valid_payment_instruction
     end_to_end_id amount currency creditor_iban creditor_bic =
     valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
         && valid_credit_transfer end_to_end_id amount currency creditor_iban creditor_bic
+
+abbrev pub valid_group_header : List ℕ → List ℕ → Bool
+valid_group_header message_id creation_date_time =
+    Rattle.text.specs.valid message_id
+        && Rattle.datetime.specs.valid creation_date_time
+
+abbrev pub valid_message :
+    List ℕ → List ℕ → Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
+valid_message
+    message_id creation_date_time
+    requested_execution_date_is_datetime requested_execution_date
+    end_to_end_id amount currency creditor_iban creditor_bic =
+    valid_group_header message_id creation_date_time
+        && valid_payment_instruction
+            requested_execution_date_is_datetime requested_execution_date
+            end_to_end_id amount currency creditor_iban creditor_bic

@@ -32,9 +32,13 @@ crate, scoped to a first slice of `CustomerCreditTransferInitiationV13`:
 creditor IBAN + creditor BIC, plus one `PaymentInformation`-level field,
 `RequestedExecutionDate` (a `DateAndDateTime2Choice` — either form, via
 `common/date` or `common/datetime`, modeled as a boolean discriminant
-plus the one string it selects) — not the full message (no `GroupHeader`,
-no other `PaymentInformation`-level fields, no postal addresses, no
-remittance info, no grouping modes). `tests/smoke` still just checks that
+plus the one string it selects), plus two `GroupHeader114` fields,
+`MessageIdentification` (via `common/text`) and `CreationDateTime` (via
+`common/datetime`, so inheriting its local-time-only scope limit) — not
+the full message (no `NumberOfTransactions`, no `ControlSum`, no
+`InitiatingParty`, no other `PaymentInformation`-level fields, no postal
+addresses, no remittance info, no grouping modes). `tests/smoke` still
+just checks that
 the Bazel/Rattle wiring resolves (`fn main() {}`) — it's not a template for
 real work; `common/bic`, `common/iban`, `common/currency`, `common/amount`,
 `common/date`, `common/datetime`, `common/text` and `messages/pain/pain.001`
