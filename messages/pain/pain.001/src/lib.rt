@@ -69,7 +69,13 @@ pub fn is_valid_requested_execution_date(is_datetime: bool, s: &[u8]) -> bool
 // is part of its lexical space. Scoped the same deliberate way
 // `common::amount` is (a digit must appear immediately before and after
 // any decimal point; no exponent), just with an optional sign and 17
-// fraction digits instead of 5.
+// fraction digits instead of 5. The explicit `fractionDigits<=17` check
+// is actually unreachable here: requiring a digit immediately before any
+// dot already forces at least 1 integer digit, so `fraction <= 17` is
+// implied by `total <= 18` whenever there's a dot at all (and 0 when
+// there isn't) — kept anyway for direct correspondence to the
+// eRepository's own facet, same as `common::amount` does for its tighter
+// (non-redundant) `fractionDigits<=5` bound.
 
 #[total]
 fn is_digit(c: u8) -> bool
