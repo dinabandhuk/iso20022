@@ -1,4 +1,3 @@
-swift-iso20022fordummies-6thedition-2022.pdf
-Eclipse_plugin_tip.pdf
-20260904_ISO20022_2013_eRepository.zip
-ISO20022_2013_ecore_metamodel.zip
+*.pdf
+*.zip
+*.epub
