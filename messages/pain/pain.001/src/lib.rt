@@ -19,12 +19,13 @@
 //! directly), `Debtor` and `UltimateDebtor` (both the same
 //! `PartyIdentification272` type as `InitiatingParty` - only partially,
 //! same two sub-fields), `DebtorAgent` (only its `BICFI`, same precedent
-//! as `CreditorAgent`), and `RequestedExecutionDate`.
+//! as `CreditorAgent`), `ChargesAccountAgent` (the exact same type as
+//! `DebtorAgent`, just optional), and `RequestedExecutionDate`.
 //! Not yet covered: `BatchBooking` (a plain indicator with no shape to
 //! check - nothing to formalize),
 //! `RequestedAdviceType`,
 //! `PaymentTypeInformation`, `DebtorAccount`, `DebtorAgentAccount`,
-//! `ChargesAccount`, `ChargesAccountAgent`, and `PaymentMethod` (its
+//! `ChargesAccount`, and `PaymentMethod` (its
 //! `PaymentMethod3Code` enumeration's actual wire-format values aren't in
 //! the eRepository export this project uses - only the long-form code
 //! names - so not modeled without an authoritative source for them).
@@ -291,6 +292,10 @@ pub fn is_valid_group_header(
 // precedent `CreditorAgent`'s `creditor_bic` already set for the exact
 // same complex type - `common::bic` reused directly, required (not
 // gated by a presence flag), same as `creditor_bic`.
+// `ChargesAccountAgent` (`minOccurs="0"`) is the exact same
+// `BranchAndFinancialInstitutionIdentification8` type as `DebtorAgent`,
+// just optional here - same `bic::is_valid` reuse, gated by a presence
+// flag like every other optional field.
 
 #[total]
 pub fn is_valid_payment_instruction(
@@ -312,6 +317,8 @@ pub fn is_valid_payment_instruction(
     ultimate_debtor_name: &[u8],
     ultimate_debtor_country_of_residence_present: bool,
     ultimate_debtor_country_of_residence: &[u8],
+    charges_account_agent_bic_present: bool,
+    charges_account_agent_bic: &[u8],
     requested_execution_date_is_datetime: bool,
     requested_execution_date: &[u8],
     end_to_end_id: &[u8],
@@ -334,6 +341,7 @@ pub fn is_valid_payment_instruction(
                 debtor_agent_bic.now
                 ultimate_debtor_name_present ultimate_debtor_name.now
                 ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence.now
+                charges_account_agent_bic_present charges_account_agent_bic.now
                 requested_execution_date_is_datetime requested_execution_date.now
                 end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
     }
@@ -360,6 +368,7 @@ pub fn is_valid_payment_instruction(
             ultimate_debtor_name_present, ultimate_debtor_name,
             ultimate_debtor_country_of_residence_present, ultimate_debtor_country_of_residence,
         )
+        && (if charges_account_agent_bic_present { bic::is_valid(charges_account_agent_bic) } else { true })
         && is_valid_requested_execution_date(requested_execution_date_is_datetime, requested_execution_date)
         && is_valid_credit_transfer(end_to_end_id, amount, currency, creditor_iban, creditor_bic)
 }
@@ -393,6 +402,8 @@ pub fn is_valid_message(
     ultimate_debtor_name: &[u8],
     ultimate_debtor_country_of_residence_present: bool,
     ultimate_debtor_country_of_residence: &[u8],
+    charges_account_agent_bic_present: bool,
+    charges_account_agent_bic: &[u8],
     requested_execution_date_is_datetime: bool,
     requested_execution_date: &[u8],
     end_to_end_id: &[u8],
@@ -420,6 +431,7 @@ pub fn is_valid_message(
                 debtor_agent_bic.now
                 ultimate_debtor_name_present ultimate_debtor_name.now
                 ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence.now
+                charges_account_agent_bic_present charges_account_agent_bic.now
                 requested_execution_date_is_datetime requested_execution_date.now
                 end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
     }
@@ -441,6 +453,7 @@ pub fn is_valid_message(
             debtor_agent_bic,
             ultimate_debtor_name_present, ultimate_debtor_name,
             ultimate_debtor_country_of_residence_present, ultimate_debtor_country_of_residence,
+            charges_account_agent_bic_present, charges_account_agent_bic,
             requested_execution_date_is_datetime, requested_execution_date,
             end_to_end_id, amount, currency, creditor_iban, creditor_bic,
         )
@@ -540,6 +553,8 @@ fn real_payment_instruction_is_valid() {
         true,
         b"GB",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -567,6 +582,8 @@ fn payment_instruction_without_optional_payment_information_fields_is_valid() {
         false,
         b"",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -604,6 +621,8 @@ fn present_bad_payment_information_number_of_transactions_makes_payment_instruct
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -631,6 +650,8 @@ fn present_bad_payment_information_control_sum_makes_payment_instruction_invalid
         false,
         b"",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -668,6 +689,8 @@ fn present_bad_pooling_adjustment_date_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -695,6 +718,8 @@ fn present_bad_instruction_for_debtor_agent_makes_payment_instruction_invalid() 
         false,
         b"",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -732,6 +757,8 @@ fn bad_execution_date_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-02-29",
         b"MSG-REF-001",
         b"6284534.12",
@@ -759,6 +786,8 @@ fn empty_payment_information_identification_makes_payment_instruction_invalid() 
         false,
         b"",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -796,6 +825,8 @@ fn present_bad_debtor_name_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -823,6 +854,8 @@ fn present_bad_debtor_country_of_residence_makes_payment_instruction_invalid() {
         true,
         b"D",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -860,6 +893,8 @@ fn bad_debtor_agent_bic_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -888,6 +923,8 @@ fn present_bad_ultimate_debtor_name_makes_payment_instruction_invalid() {
         b"",
         b"DEUTDEFF",
         true,
+        b"",
+        false,
         b"",
         false,
         b"",
@@ -923,6 +960,42 @@ fn present_bad_ultimate_debtor_country_of_residence_makes_payment_instruction_in
         b"",
         true,
         b"D",
+        false,
+        b"",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn present_bad_charges_account_agent_bic_makes_payment_instruction_invalid() {
+    assert!(!is_valid_payment_instruction(
+        b"PMTINF-REF-001",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        b"DEUTDEFF",
+        false,
+        b"",
+        false,
+        b"",
+        true,
+        b"DEUTDEFF5",
         false,
         b"2023-06-15",
         b"MSG-REF-001",
@@ -1238,6 +1311,8 @@ fn real_message_is_valid() {
         true,
         b"GB",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -1274,6 +1349,8 @@ fn bad_group_header_makes_message_invalid() {
         false,
         b"",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -1320,6 +1397,8 @@ fn empty_payment_information_identification_makes_message_invalid() {
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -1356,6 +1435,8 @@ fn present_bad_payment_information_number_of_transactions_makes_message_invalid(
         false,
         b"",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -1402,6 +1483,8 @@ fn present_bad_payment_information_control_sum_makes_message_invalid() {
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -1438,6 +1521,8 @@ fn present_bad_pooling_adjustment_date_makes_message_invalid() {
         false,
         b"",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -1484,6 +1569,8 @@ fn present_bad_instruction_for_debtor_agent_makes_message_invalid() {
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -1520,6 +1607,8 @@ fn present_bad_debtor_name_makes_message_invalid() {
         false,
         b"",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -1566,6 +1655,8 @@ fn bad_debtor_agent_bic_makes_message_invalid() {
         false,
         b"",
         false,
+        b"",
+        false,
         b"2023-06-15",
         b"MSG-REF-001",
         b"6284534.12",
@@ -1606,6 +1697,51 @@ fn present_bad_ultimate_debtor_name_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn present_bad_charges_account_agent_bic_makes_message_invalid() {
+    assert!(!is_valid_message(
+        b"MSG-REF-001",
+        b"2023-06-15T09:30:00",
+        b"1",
+        true,
+        b"6284534.12",
+        true,
+        b"ACME Corp",
+        true,
+        b"DE",
+        b"PMTINF-REF-001",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        b"DEUTDEFF",
+        false,
+        b"",
+        false,
+        b"",
+        true,
+        b"DEUTDEFF5",
         false,
         b"2023-06-15",
         b"MSG-REF-001",

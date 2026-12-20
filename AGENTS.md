@@ -63,13 +63,19 @@ directly), `Debtor` and `UltimateDebtor` (both the same
 `DebtorAgent` (a `BranchAndFinancialInstitutionIdentification8`, only its
 required `BICFI` sub-field modeled, matching the precedent
 `CreditorAgent`'s own BICFI-only slice already set for the exact same
-complex type), and `RequestedExecutionDate` (a
+complex type), `ChargesAccountAgent` (the exact same complex type as
+`DebtorAgent`, just optional — same `bic` reuse, gated by a presence
+flag), and `RequestedExecutionDate` (a
 `DateAndDateTime2Choice` — either form, via `common/date` or
 `common/datetime`, modeled as a boolean discriminant plus the one string
 it selects); not yet covered: `BatchBooking` (a plain indicator — no
 shape to formalize),
 `RequestedAdviceType`, `PaymentTypeInformation`, `DebtorAccount`,
-`DebtorAgentAccount`, `ChargesAccount`, `ChargesAccountAgent`, and
+`DebtorAgentAccount`, `ChargesAccount` (both `CashAccount40` — a choice
+between an IBAN and an `Other` generic identifier, plus optional
+type/currency/name/proxy sub-fields — genuinely a new choice-type design
+decision, not a direct reuse, so left for deliberate review rather than
+unattended work), and
 `PaymentMethod` (its `PaymentMethod3Code` enumeration's wire-format
 values aren't in the eRepository export this project uses, only the
 long-form code names, so not modeled without an authoritative source for
