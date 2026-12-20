@@ -1,0 +1,37 @@
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌*◌, ◌%◌
+from native.List use get_or, length
+
+abbrev pub is_digit : ℕ → Bool
+is_digit c = leb 48 c && leb c 57
+
+abbrev pub digit_value : ℕ → ℕ
+digit_value c = c - 48
+
+abbrev pub is_leap_year : ℕ → Bool
+is_leap_year year =
+    cond (eqb (year % 4) 0)
+        (cond (eqb (year % 100) 0) (eqb (year % 400) 0) true)
+        false
+
+abbrev pub days_in_month : ℕ → ℕ → ℕ
+days_in_month year month =
+    cond (eqb month 1 || eqb month 3 || eqb month 5 || eqb month 7 || eqb month 8 || eqb month 10 || eqb month 12) 31
+        (cond (eqb month 4 || eqb month 6 || eqb month 9 || eqb month 11) 30
+            (cond (is_leap_year year) 29 28))
+
+abbrev pub valid : List ℕ → Bool
+valid s =
+    eqb (length s) 10
+        && is_digit (get_or s 0 0) && is_digit (get_or s 1 0)
+        && is_digit (get_or s 2 0) && is_digit (get_or s 3 0)
+        && eqb (get_or s 4 0) 45
+        && is_digit (get_or s 5 0) && is_digit (get_or s 6 0)
+        && eqb (get_or s 7 0) 45
+        && is_digit (get_or s 8 0) && is_digit (get_or s 9 0)
+        && (let month = digit_value (get_or s 5 0) * 10 + digit_value (get_or s 6 0) in
+            let year =
+                digit_value (get_or s 0 0) * 1000 + digit_value (get_or s 1 0) * 100
+                    + digit_value (get_or s 2 0) * 10 + digit_value (get_or s 3 0) in
+            let day = digit_value (get_or s 8 0) * 10 + digit_value (get_or s 9 0) in
+            leb 1 month && leb month 12 && leb 1 day && leb day (days_in_month year month))

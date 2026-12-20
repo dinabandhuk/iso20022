@@ -12,20 +12,23 @@ an incremental fold and an independently-stated textbook definition),
 `common/currency` (ISO 4217 currency code structure, per the eRepository's
 own `[A-Z]{3,3}` `CodeSet` pattern — not membership in the externally
 maintained, time-varying list of currently valid codes, which ISO 20022's
-own dictionary doesn't embed either), and `common/amount`
+own dictionary doesn't embed either), `common/amount`
 (`ActiveOrHistoricCurrencyAndAmount`'s decimal-literal shape — non-negative,
 ≤18 total digits, ≤5 fraction digits, per the eRepository's own
-`totalDigits`/`fractionDigits`/`minInclusive`) are the first four proved
-crates, each with a `demo/` and proved `#[test]` vectors against real-world
-examples. `messages/pain/pain.001/` is the first message crate, deliberately
-scoped to a first slice of `CustomerCreditTransferInitiationV13`
-(`EndToEndIdentification` + amount + currency + creditor IBAN + creditor
-BIC, reusing all four `common/` crates) — not the full message (no
-`GroupHeader`, no `PaymentInformation`-level fields, no postal addresses,
-no remittance info, no grouping modes). `tests/smoke`
-still just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) —
-it's not a template for real work; `common/bic`, `common/iban`,
-`common/currency`, `common/amount` and `messages/pain/pain.001` are.
+`totalDigits`/`fractionDigits`/`minInclusive`), and `common/date` (the
+eRepository's `ISODate`: `YYYY-MM-DD` with real Gregorian calendar bounds,
+leap years included — not `ISODateTime`'s time-of-day/UTC-offset forms) are
+the first five proved crates, each with a `demo/` and proved `#[test]`
+vectors against real-world examples. `messages/pain/pain.001/` is the first
+message crate, deliberately scoped to a first slice of
+`CustomerCreditTransferInitiationV13` (`EndToEndIdentification` + amount +
+currency + creditor IBAN + creditor BIC, reusing all four of those `common/`
+crates, not yet `common/date`) — not the full message (no `GroupHeader`, no
+`PaymentInformation`-level fields, no postal addresses, no remittance info,
+no grouping modes). `tests/smoke` still just checks that the Bazel/Rattle
+wiring resolves (`fn main() {}`) — it's not a template for real work;
+`common/bic`, `common/iban`, `common/currency`, `common/amount`,
+`common/date` and `messages/pain/pain.001` are.
 
 ## Toolchain
 
