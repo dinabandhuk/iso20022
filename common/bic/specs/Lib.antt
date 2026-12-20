@@ -1,0 +1,21 @@
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, ◌&&◌, ◌||◌
+from native.List use get_or, length
+
+abbrev pub is_upper : ℕ → Bool
+is_upper c = leb 65 c && leb c 90
+
+abbrev pub is_upper_alnum : ℕ → Bool
+is_upper_alnum c = is_upper c || (leb 48 c && leb c 57)
+
+abbrev pub valid : List ℕ → Bool
+valid s =
+    let n = length s in
+    (eqb n 8 || eqb n 11)
+        && is_upper_alnum (get_or s 0 0) && is_upper_alnum (get_or s 1 0)
+        && is_upper_alnum (get_or s 2 0) && is_upper_alnum (get_or s 3 0)
+        && is_upper (get_or s 4 0) && is_upper (get_or s 5 0)
+        && is_upper_alnum (get_or s 6 0) && is_upper_alnum (get_or s 7 0)
+        && (eqb n 8
+            || (is_upper_alnum (get_or s 8 0) && is_upper_alnum (get_or s 9 0)
+                && is_upper_alnum (get_or s 10 0)))

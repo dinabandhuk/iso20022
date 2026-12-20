@@ -1,0 +1,18 @@
+//! Runs the verified BIC validator against real and invalid examples.
+
+#![dialect(Rust)]
+
+fn check(code: &str, expected: bool) {
+    let got = bic::is_valid(code.as_bytes());
+    let mark = if got == expected { "ok" } else { "MISMATCH" };
+    println!("{} -> valid={} expected={} [{}]", code, got, expected, mark);
+}
+
+fn main() {
+    check("DEUTDEFF", true); // Deutsche Bank, Frankfurt - 8-char BIC
+    check("DEUTDEFF500", true); // same bank, explicit branch - 11-char BIC
+    check("NEDSZAJJXXX", true); // Nedbank, South Africa - 11-char with XXX branch
+    check("deutdeff", false); // lowercase
+    check("DEUTDEFF5", false); // wrong length (9)
+    check("DEUT1EFF", false); // digit in the country-code position
+}

@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.bic.crate.needs use is_valid-returns-goal
+from native.List use get_elem?-eq-get_or
+
+pub ruleset default_tactic = (auto)
+
+pub is_valid-returns : is_valid-returns-goal {𝓁}
+is_valid-returns known = grind (get_elem?-eq-get_or)

@@ -6,8 +6,11 @@ real-world use (see `README.md`).
 
 ## Status
 
-Nothing modeled yet. `tests/smoke` only checks that the Bazel/Rattle wiring
-resolves (`fn main() {}`) — it's not a template for real work.
+`common/bic` — BIC (ISO 9362) structural validation — is the first proved
+crate, with a `demo/` showing it against real and invalid examples. `IBAN`
+(with its ISO 7064 MOD 97-10 checksum) is the natural next `common/` crate.
+`tests/smoke` still just checks that the Bazel/Rattle wiring resolves (`fn
+main() {}`) — it's not a template for real work; `common/bic` is.
 
 ## Toolchain
 
@@ -24,8 +27,9 @@ and compiler binary hash this repo is built against; re-pin if it changes.
 ## Writing Rattle/AnTT code
 
 Before touching a `.rt` file or anything under `specs/`, `proofs/` or
-`lemmas/`, read `../rattle/rattle/skills/rattle/SKILL.md`
-(`.../skills/antt/SKILL.md` for `.antt`). Rattle looks like Rust; contracts
+`lemmas/`, read `../rattle/skills/rattle/SKILL.md`
+(`.../skills/antt/SKILL.md` for `.antt`) — one level above the `../rattle/rattle`
+Bazel module itself, which has no `skills/` of its own. Rattle looks like Rust; contracts
 and proofs are AnTT, a separate proof assistant — don't improvise either from
 memory of Rust/Lean/Agda. Iterate with `bazel run //PACKAGE:NAME.dev`
 (incremental, no verdict) before a full `bazel build`.
