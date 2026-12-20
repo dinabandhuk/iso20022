@@ -91,13 +91,14 @@ valid_requested_execution_date is_datetime s =
     cond is_datetime (Rattle.datetime.specs.valid s) (Rattle.date.specs.valid s)
 
 abbrev pub valid_payment_instruction :
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
 valid_payment_instruction
     payment_information_identification
     payment_information_number_of_transactions_present payment_information_number_of_transactions
     payment_information_control_sum_present payment_information_control_sum
     pooling_adjustment_date_present pooling_adjustment_date
+    instruction_for_debtor_agent_present instruction_for_debtor_agent
     requested_execution_date_is_datetime requested_execution_date
     end_to_end_id amount currency creditor_iban creditor_bic =
     Rattle.text.specs.valid payment_information_identification
@@ -105,6 +106,7 @@ valid_payment_instruction
             (valid_number_of_transactions payment_information_number_of_transactions) true
         && valid_control_sum payment_information_control_sum_present payment_information_control_sum
         && cond pooling_adjustment_date_present (Rattle.date.specs.valid pooling_adjustment_date) true
+        && cond instruction_for_debtor_agent_present (valid_name instruction_for_debtor_agent) true
         && valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
         && valid_credit_transfer end_to_end_id amount currency creditor_iban creditor_bic
 
@@ -124,7 +126,7 @@ valid_group_header
 
 abbrev pub valid_message :
     List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
 valid_message
     message_id creation_date_time number_of_transactions control_sum_present control_sum
@@ -134,6 +136,7 @@ valid_message
     payment_information_number_of_transactions_present payment_information_number_of_transactions
     payment_information_control_sum_present payment_information_control_sum
     pooling_adjustment_date_present pooling_adjustment_date
+    instruction_for_debtor_agent_present instruction_for_debtor_agent
     requested_execution_date_is_datetime requested_execution_date
     end_to_end_id amount currency creditor_iban creditor_bic =
     valid_group_header
@@ -145,5 +148,6 @@ valid_message
             payment_information_number_of_transactions_present payment_information_number_of_transactions
             payment_information_control_sum_present payment_information_control_sum
             pooling_adjustment_date_present pooling_adjustment_date
+            instruction_for_debtor_agent_present instruction_for_debtor_agent
             requested_execution_date_is_datetime requested_execution_date
             end_to_end_id amount currency creditor_iban creditor_bic

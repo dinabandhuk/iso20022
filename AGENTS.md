@@ -53,12 +53,15 @@ the standard's own rules; they just aren't checked here when present.
 (same types, and so the same `is_valid_number_of_transactions`/
 `is_valid_control_sum` functions, as `GroupHeader114`'s own — reused
 directly, no new predicate logic), `PoolingAdjustmentDate` (a plain
-`ISODate`, via `common/date`), and `RequestedExecutionDate` (a
+`ISODate`, via `common/date`), `InstructionForDebtorAgent` (a
+`Max140Text` — the same eRepository type, not just shape, as
+`PartyIdentification272`'s `Name`, so reused via `is_valid_name`
+directly), and `RequestedExecutionDate` (a
 `DateAndDateTime2Choice` — either form, via `common/date` or
 `common/datetime`, modeled as a boolean discriminant plus the one string
 it selects); not yet covered: `BatchBooking` (a plain indicator — no
 shape to formalize),
-`InstructionForDebtorAgent`, `Debtor`/`UltimateDebtor` (same
+`Debtor`/`UltimateDebtor` (same
 `PartyIdentification272` type as `InitiatingParty`), `DebtorAgent`,
 `RequestedAdviceType`, `PaymentTypeInformation`, `DebtorAccount`,
 `DebtorAgentAccount`, `ChargesAccount`, `ChargesAccountAgent`, and
