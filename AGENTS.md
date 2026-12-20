@@ -18,8 +18,9 @@ own dictionary doesn't embed either), `common/amount`
 `totalDigits`/`fractionDigits`/`minInclusive`), and `common/date` (the
 eRepository's `ISODate`: `YYYY-MM-DD` with real Gregorian calendar bounds,
 leap years included — not `ISODateTime`'s time-of-day/UTC-offset forms) are
-the first five proved crates, each with a `demo/` and proved `#[test]`
-vectors against real-world examples. `messages/pain/pain.001/` is the first
+the first five proved crates, each with proved `#[test]` vectors against
+real-world examples (the first four also have a `demo/`, from before
+demos were dropped as redundant — see "Trusting a proof" below). `messages/pain/pain.001/` is the first
 message crate, deliberately scoped to a first slice of
 `CustomerCreditTransferInitiationV13` (`EndToEndIdentification` + amount +
 currency + creditor IBAN + creditor BIC, reusing all four of those `common/`
@@ -88,8 +89,11 @@ guard against a contract that's wrong, vacuous, or gamed:
   build failure, not just a run someone might not check) asserting
   known-correct and known-bad values from an authoritative external source
   (a standard's own worked examples, well-known real-world values) — never
-  a value computed or invented by whoever wrote the crate. An unproved
-  `demo/` is for eyeballing; these are for the kernel to check.
+  a value computed or invented by whoever wrote the crate. These proved
+  vectors are the trust mechanism; don't also write an unproved `demo/`
+  binary alongside them — it adds nothing a proved test doesn't already
+  cover (earlier crates in this repo have one anyway, from before this was
+  settled; no need to go back and remove them).
 - **Mutate it before calling it done.** Flip a comparison, change a
   constant, swap two similar branches, confirm `bazel build` refuses both
   the crate and its `.tests` target, then revert. A contract (or test)
