@@ -1,16 +1,10 @@
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Bool, List, true, false, leb, cond, ◌&&◌
-from native.List use length
-
-abbrev pub valid_end_to_end_id : List ℕ → Bool
-valid_end_to_end_id s =
-    let n = length s in
-    leb 1 n && leb n 35
+from RattleGenerated.Prelude use Bool, List, true, false, cond, ◌&&◌
 
 abbrev pub valid_credit_transfer :
     List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
 valid_credit_transfer end_to_end_id amount currency creditor_iban creditor_bic =
-    valid_end_to_end_id end_to_end_id
+    Rattle.text.specs.valid end_to_end_id
         && Rattle.amount.specs.valid amount
         && Rattle.currency.specs.valid currency
         && Rattle.iban.specs.valid creditor_iban

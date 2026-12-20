@@ -1,0 +1,40 @@
+//! `Max35Text`: the eRepository's generic bounded character string — 1 to
+//! 35 characters, with no further pattern restriction. Reused across many
+//! ISO 20022 fields (`EndToEndIdentification`, `MessageIdentification`,
+//! `PaymentInformationIdentification`, `InstructionIdentification`, ...).
+
+#[total]
+pub fn is_valid(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid s.now }
+{
+    let n = s.len();
+    n >= 1 && n <= 35
+}
+
+// Proved, not just run: a false assertion here fails the build itself.
+// Boundary values taken directly from the eRepository's own stated bounds
+// for Max35Text (minLength=1, maxLength=35), not invented here.
+
+#[test]
+#[total]
+fn one_byte_string_is_valid() {
+    assert!(is_valid(b"A"));
+}
+
+#[test]
+#[total]
+fn thirty_five_byte_string_is_valid() {
+    assert!(is_valid(b"12345678901234567890123456789012345"));
+}
+
+#[test]
+#[total]
+fn empty_string_is_invalid() {
+    assert!(!is_valid(b""));
+}
+
+#[test]
+#[total]
+fn thirty_six_byte_string_is_invalid() {
+    assert!(!is_valid(b"123456789012345678901234567890123456"));
+}

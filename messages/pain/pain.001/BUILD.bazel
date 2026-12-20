@@ -9,5 +9,6 @@ rattle_library(
         "//common/amount",
         "//common/date",
         "//common/datetime",
+        "//common/text",
     ],
 )

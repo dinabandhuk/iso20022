@@ -1,0 +1,8 @@
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, List, true, false, leb, ◌&&◌
+from native.List use length
+
+abbrev pub valid : List ℕ → Bool
+valid s =
+    let n = length s in
+    leb 1 n && leb n 35

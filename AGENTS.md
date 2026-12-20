@@ -20,21 +20,25 @@ eRepository's `ISODate`: `YYYY-MM-DD` with real Gregorian calendar bounds,
 leap years included), and `common/datetime` (`ISODateTime`'s local-time
 form only, `YYYY-MM-DDThh:mm:ss` — reuses `common/date` for the date part;
 the UTC `Z` suffix, explicit `+/-hh:mm` offsets, fractional seconds and the
-`24:00:00` end-of-day sentinel are all out of scope) are the first six
-proved crates, each with proved `#[test]` vectors against real-world
-examples (the first four also have a `demo/`, from before demos were
-dropped as redundant — see "Trusting a proof" below). `messages/pain/pain.001/`
-is the first message crate, scoped to a first slice of
-`CustomerCreditTransferInitiationV13`: `EndToEndIdentification` + amount +
-currency + creditor IBAN + creditor BIC, plus one `PaymentInformation`-level
-field, `RequestedExecutionDate` (a `DateAndDateTime2Choice` — either form,
-via `common/date` or `common/datetime`, modeled as a boolean discriminant
+`24:00:00` end-of-day sentinel are all out of scope), and `common/text`
+(the eRepository's `Max35Text`: a character string of 1 to 35 characters,
+no further pattern — reused across many ISO 20022 fields, not just
+`EndToEndIdentification`) are the first seven proved crates, each with
+proved `#[test]` vectors against real-world examples (the first four also
+have a `demo/`, from before demos were dropped as redundant — see
+"Trusting a proof" below). `messages/pain/pain.001/` is the first message
+crate, scoped to a first slice of `CustomerCreditTransferInitiationV13`:
+`EndToEndIdentification` (via `common/text`) + amount + currency +
+creditor IBAN + creditor BIC, plus one `PaymentInformation`-level field,
+`RequestedExecutionDate` (a `DateAndDateTime2Choice` — either form, via
+`common/date` or `common/datetime`, modeled as a boolean discriminant
 plus the one string it selects) — not the full message (no `GroupHeader`,
 no other `PaymentInformation`-level fields, no postal addresses, no
 remittance info, no grouping modes). `tests/smoke` still just checks that
 the Bazel/Rattle wiring resolves (`fn main() {}`) — it's not a template for
 real work; `common/bic`, `common/iban`, `common/currency`, `common/amount`,
-`common/date`, `common/datetime` and `messages/pain/pain.001` are.
+`common/date`, `common/datetime`, `common/text` and `messages/pain/pain.001`
+are.
 
 ## Toolchain
 
