@@ -2,11 +2,15 @@
 //! the minimal set of fields that make one credit transfer instruction
 //! well-formed enough to route — `EndToEndIdentification`, the amount and
 //! its currency, the creditor's IBAN, and the creditor agent's BIC — plus
-//! one `PaymentInformation`-level field, `RequestedExecutionDate`, and two
-//! `GroupHeader` fields, `MessageIdentification` and `CreationDateTime`.
-//! Not the full message: no `NumberOfTransactions`, no `ControlSum`, no
-//! `InitiatingParty`, no other `PaymentInformation`-level fields, no
-//! postal addresses, no remittance information, no grouping/repetition
+//! one `PaymentInformation`-level field, `RequestedExecutionDate`, and
+//! three `GroupHeader` fields, `MessageIdentification`, `CreationDateTime`
+//! and `NumberOfTransactions`. Not the full message: no `ControlSum` (a
+//! `DecimalNumber` that, unlike the amounts covered by `common::amount`,
+//! allows a negative sign and up to 17 fraction digits — a genuinely
+//! different numeric shape, deferred rather than reusing `common::amount`
+//! for it), no `InitiatingParty` (a `PartyIdentification135` choice,
+//! likely its own sub-crate), no other `PaymentInformation`-level fields,
+//! no postal addresses, no remittance information, no grouping/repetition
 //! modes. `EndToEndIdentification`'s own authoritative
 //! type is the eRepository's `Max35Text`, reused from `common::text`.
 //! `RequestedExecutionDate` is a `DateAndDateTime2Choice`: either an
@@ -46,21 +50,57 @@ pub fn is_valid_requested_execution_date(is_datetime: bool, s: &[u8]) -> bool
 // `GroupHeader114` (the version linked to `CustomerCreditTransferInitiationV13`
 // in the eRepository) has five fields: `MessageIdentification`,
 // `CreationDateTime`, `NumberOfTransactions`, `ControlSum` and
-// `InitiatingParty`. Only the first two are covered here — a `Max35Text`
-// and an `ISODateTime` respectively, both already-proved types — not the
-// full header: no `NumberOfTransactions`, no `ControlSum`, no
-// `InitiatingParty` (a `PartyIdentification135` choice, likely its own
-// sub-crate). `CreationDateTime`'s authoritative type is the full
-// `ISODateTime` (UTC `Z`, explicit offsets and fractional seconds all
-// allowed); `common::datetime` covers only its local-time-only subset, so
-// this check is stricter than the standard allows, the same documented
-// limitation `common/datetime` already carries.
+// `InitiatingParty`. Only the first three are covered here — not the full
+// header: no `ControlSum`, no `InitiatingParty` (a `PartyIdentification135`
+// choice, likely its own sub-crate). `CreationDateTime`'s authoritative
+// type is the full `ISODateTime` (UTC `Z`, explicit offsets and fractional
+// seconds all allowed); `common::datetime` covers only its local-time-only
+// subset, so this check is stricter than the standard allows, the same
+// documented limitation `common/datetime` already carries.
+// `NumberOfTransactions`'s authoritative type is `Max15NumericText`
+// (`[0-9]{1,15}`) — a digit-only pattern distinct from `Max35Text`, so not
+// something `common::text` covers; inlined here rather than extracted to
+// its own `common/` crate since no second message needs it yet.
 
 #[total]
-pub fn is_valid_group_header(message_id: &[u8], creation_date_time: &[u8]) -> bool
-    ensures { result ≡ specs.valid_group_header message_id.now creation_date_time.now }
+fn is_digit(c: u8) -> bool
+    ensures { result ≡ specs.is_digit c }
 {
-    text::is_valid(message_id) && datetime::is_valid(creation_date_time)
+    c >= b'0' && c <= b'9'
+}
+
+#[total]
+pub fn is_valid_number_of_transactions(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_number_of_transactions s.now }
+{
+    let n = s.len();
+    if n < 1 || n > 15 {
+        return false;
+    }
+    let mut ok = true;
+    for &c in s {
+        if !is_digit(c) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+pub fn is_valid_group_header(
+    message_id: &[u8],
+    creation_date_time: &[u8],
+    number_of_transactions: &[u8],
+) -> bool
+    ensures {
+        result
+            ≡ specs.valid_group_header
+                message_id.now creation_date_time.now number_of_transactions.now
+    }
+{
+    text::is_valid(message_id)
+        && datetime::is_valid(creation_date_time)
+        && is_valid_number_of_transactions(number_of_transactions)
 }
 
 #[total]
@@ -88,6 +128,7 @@ pub fn is_valid_payment_instruction(
 pub fn is_valid_message(
     message_id: &[u8],
     creation_date_time: &[u8],
+    number_of_transactions: &[u8],
     requested_execution_date_is_datetime: bool,
     requested_execution_date: &[u8],
     end_to_end_id: &[u8],
@@ -99,12 +140,12 @@ pub fn is_valid_message(
     ensures {
         result
             ≡ specs.valid_message
-                message_id.now creation_date_time.now
+                message_id.now creation_date_time.now number_of_transactions.now
                 requested_execution_date_is_datetime requested_execution_date.now
                 end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
     }
 {
-    is_valid_group_header(message_id, creation_date_time)
+    is_valid_group_header(message_id, creation_date_time, number_of_transactions)
         && is_valid_payment_instruction(
             requested_execution_date_is_datetime, requested_execution_date,
             end_to_end_id, amount, currency, creditor_iban, creditor_bic,
@@ -212,20 +253,56 @@ fn bad_execution_date_makes_payment_instruction_invalid() {
 
 #[test]
 #[total]
+fn one_digit_number_of_transactions_is_valid() {
+    assert!(is_valid_number_of_transactions(b"1"));
+}
+
+#[test]
+#[total]
+fn fifteen_digit_number_of_transactions_is_valid() {
+    assert!(is_valid_number_of_transactions(b"123456789012345"));
+}
+
+#[test]
+#[total]
+fn empty_number_of_transactions_is_invalid() {
+    assert!(!is_valid_number_of_transactions(b""));
+}
+
+#[test]
+#[total]
+fn sixteen_digit_number_of_transactions_is_invalid() {
+    assert!(!is_valid_number_of_transactions(b"1234567890123456"));
+}
+
+#[test]
+#[total]
+fn non_digit_number_of_transactions_is_invalid() {
+    assert!(!is_valid_number_of_transactions(b"12a"));
+}
+
+#[test]
+#[total]
 fn real_group_header_is_valid() {
-    assert!(is_valid_group_header(b"MSG-REF-001", b"2023-06-15T09:30:00"));
+    assert!(is_valid_group_header(b"MSG-REF-001", b"2023-06-15T09:30:00", b"1"));
 }
 
 #[test]
 #[total]
 fn empty_message_id_makes_group_header_invalid() {
-    assert!(!is_valid_group_header(b"", b"2023-06-15T09:30:00"));
+    assert!(!is_valid_group_header(b"", b"2023-06-15T09:30:00", b"1"));
 }
 
 #[test]
 #[total]
 fn bad_creation_date_time_makes_group_header_invalid() {
-    assert!(!is_valid_group_header(b"MSG-REF-001", b"2023-02-29T09:30:00"));
+    assert!(!is_valid_group_header(b"MSG-REF-001", b"2023-02-29T09:30:00", b"1"));
+}
+
+#[test]
+#[total]
+fn bad_number_of_transactions_makes_group_header_invalid() {
+    assert!(!is_valid_group_header(b"MSG-REF-001", b"2023-06-15T09:30:00", b""));
 }
 
 #[test]
@@ -234,6 +311,7 @@ fn real_message_is_valid() {
     assert!(is_valid_message(
         b"MSG-REF-001",
         b"2023-06-15T09:30:00",
+        b"1",
         false,
         b"2023-06-15",
         b"MSG-REF-001",
@@ -250,6 +328,7 @@ fn bad_group_header_makes_message_invalid() {
     assert!(!is_valid_message(
         b"",
         b"2023-06-15T09:30:00",
+        b"1",
         false,
         b"2023-06-15",
         b"MSG-REF-001",

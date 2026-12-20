@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.pain001.crate.given use is_valid_number_of_transactions-given
+from Rattle.pain001.specs use fold
+from RattleGenerated.Prelude use true, ◌≡◌
+
+abbrev pub is_valid_number_of_transactions {𝓁} : is_valid_number_of_transactions-given {𝓁, _}
+is_valid_number_of_transactions = record {
+  loop-c = λ now. fold now.ok now.c-iterator ≡ fold true now.s.now;
+}

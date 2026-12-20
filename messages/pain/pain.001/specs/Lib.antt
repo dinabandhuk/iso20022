@@ -1,5 +1,26 @@
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Bool, List, true, false, cond, ◌&&◌
+from RattleGenerated.Prelude use Bool, List, true, false, leb, cond, ◌&&◌, ◌∷◌, []
+from native.List use length
+
+abbrev pub is_digit : ℕ → Bool
+is_digit c = leb 48 c && leb c 57
+
+-- Folding one character at a time: whether every character so far has
+-- been a digit. Mirrors is_valid_number_of_transactions's loop exactly -
+-- the loop's own invariant (proofs/Invariants.antt) states this fold
+-- equivalence directly, so no separate lemma is needed.
+
+abbrev pub step : Bool → ℕ → Bool
+step ok c = ok && is_digit c
+
+abbrev pub fold : Bool → List ℕ → Bool
+fold ok [] = ok
+fold ok (c ∷ rest) = fold (step ok c) rest
+
+abbrev pub valid_number_of_transactions : List ℕ → Bool
+valid_number_of_transactions s =
+    let n = length s in
+    leb 1 n && leb n 15 && fold true s
 
 abbrev pub valid_credit_transfer :
     List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
@@ -22,18 +43,19 @@ valid_payment_instruction
     valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
         && valid_credit_transfer end_to_end_id amount currency creditor_iban creditor_bic
 
-abbrev pub valid_group_header : List ℕ → List ℕ → Bool
-valid_group_header message_id creation_date_time =
+abbrev pub valid_group_header : List ℕ → List ℕ → List ℕ → Bool
+valid_group_header message_id creation_date_time number_of_transactions =
     Rattle.text.specs.valid message_id
         && Rattle.datetime.specs.valid creation_date_time
+        && valid_number_of_transactions number_of_transactions
 
 abbrev pub valid_message :
-    List ℕ → List ℕ → Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
+    List ℕ → List ℕ → List ℕ → Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
 valid_message
-    message_id creation_date_time
+    message_id creation_date_time number_of_transactions
     requested_execution_date_is_datetime requested_execution_date
     end_to_end_id amount currency creditor_iban creditor_bic =
-    valid_group_header message_id creation_date_time
+    valid_group_header message_id creation_date_time number_of_transactions
         && valid_payment_instruction
             requested_execution_date_is_datetime requested_execution_date
             end_to_end_id amount currency creditor_iban creditor_bic
