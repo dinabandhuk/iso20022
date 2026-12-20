@@ -17,12 +17,15 @@ own dictionary doesn't embed either), and `common/amount`
 ≤18 total digits, ≤5 fraction digits, per the eRepository's own
 `totalDigits`/`fractionDigits`/`minInclusive`) are the first four proved
 crates, each with a `demo/` and proved `#[test]` vectors against real-world
-examples. A first real message crate (`messages/pain/pain.001/`) is the
-natural next step, and deserves its own planning pass — it has many more
-fields than any `common/` primitive. `tests/smoke` still just checks that
-the Bazel/Rattle wiring resolves (`fn main() {}`) — it's not a template for
-real work; `common/bic`, `common/iban`, `common/currency` and
-`common/amount` are.
+examples. `messages/pain/pain.001/` is the first message crate, deliberately
+scoped to a first slice of `CustomerCreditTransferInitiationV13`
+(`EndToEndIdentification` + amount + currency + creditor IBAN + creditor
+BIC, reusing all four `common/` crates) — not the full message (no
+`GroupHeader`, no `PaymentInformation`-level fields, no postal addresses,
+no remittance info, no grouping modes); it has no `demo/` yet. `tests/smoke`
+still just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) —
+it's not a template for real work; `common/bic`, `common/iban`,
+`common/currency`, `common/amount` and `messages/pain/pain.001` are.
 
 ## Toolchain
 

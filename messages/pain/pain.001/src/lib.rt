@@ -1,0 +1,91 @@
+//! First slice of `CustomerCreditTransferInitiationV13` (`pain.001.001.13`):
+//! the minimal set of fields that make one credit transfer instruction
+//! well-formed enough to route — `EndToEndIdentification`, the amount and
+//! its currency, the creditor's IBAN, and the creditor agent's BIC. Not
+//! the full message: no `GroupHeader`, no `PaymentInformation`-level
+//! fields, no postal addresses, no remittance information, no
+//! grouping/repetition modes. `EndToEndIdentification`'s own authoritative
+//! type is the eRepository's `Max35Text`: a character string of 1 to 35
+//! characters, with no further pattern restriction.
+
+#[total]
+pub fn is_valid_end_to_end_id(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_end_to_end_id s.now }
+{
+    let n = s.len();
+    n >= 1 && n <= 35
+}
+
+#[total]
+pub fn is_valid_credit_transfer(
+    end_to_end_id: &[u8],
+    amount: &[u8],
+    currency: &[u8],
+    creditor_iban: &[u8],
+    creditor_bic: &[u8],
+) -> bool
+    ensures {
+        result
+            ≡ specs.valid_credit_transfer
+                end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
+    }
+{
+    is_valid_end_to_end_id(end_to_end_id)
+        && amount::is_valid(amount)
+        && currency::is_valid(currency)
+        && iban::is_valid(creditor_iban)
+        && bic::is_valid(creditor_bic)
+}
+
+// Proved, not just run: a false assertion here fails the build itself.
+// Values shaped like a real pain.001 instruction (worked IBAN/BIC/amount
+// examples already proved in their own crates, combined into one
+// instruction), not computed or invented here.
+
+#[test]
+#[total]
+fn real_credit_transfer_is_valid() {
+    assert!(is_valid_credit_transfer(
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn bad_iban_makes_credit_transfer_invalid() {
+    assert!(!is_valid_credit_transfer(
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013001",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn empty_end_to_end_id_is_invalid() {
+    assert!(!is_valid_credit_transfer(
+        b"",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
+
+#[test]
+#[total]
+fn bad_currency_makes_credit_transfer_invalid() {
+    assert!(!is_valid_credit_transfer(
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"eur",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+    ));
+}
