@@ -227,6 +227,8 @@ valid_credit_transfer
         && cond intermediary_agent_1_bic_present (Rattle.bic.specs.valid intermediary_agent_1_bic) true
         && cond intermediary_agent_2_bic_present (Rattle.bic.specs.valid intermediary_agent_2_bic) true
         && cond intermediary_agent_3_bic_present (Rattle.bic.specs.valid intermediary_agent_3_bic) true
+        && cond intermediary_agent_2_bic_present intermediary_agent_1_bic_present true
+        && cond intermediary_agent_3_bic_present intermediary_agent_2_bic_present true
         && valid_initiating_party
             creditor_name_present creditor_name
             creditor_country_of_residence_present creditor_country_of_residence

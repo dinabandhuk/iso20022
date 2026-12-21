@@ -88,8 +88,15 @@ amount + currency + creditor IBAN (a pre-existing simplification —
 choice type left open for `DebtorAccount`/`ChargesAccount`, not revisited
 here) + creditor BIC, plus `IntermediaryAgent1`/`2`/`3` (each the exact
 same `BranchAndFinancialInstitutionIdentification8` type as
-`CreditorAgent`, a separate optional BICFI-only slice per agent) and
-`Creditor`/`UltimateCreditor` (both the same `PartyIdentification272`
+`CreditorAgent`, a separate optional BICFI-only slice per agent, now also
+cross-checked against each other: `IntermediaryAgent2Rule`/
+`IntermediaryAgent3Rule` require `IntermediaryAgent2` only if
+`IntermediaryAgent1` is present, and `IntermediaryAgent3` only if
+`IntermediaryAgent2` is present — a formalization gap caught after these
+three fields had already been modeled independently in an earlier
+increment, fixed by adding the two ordering checks directly to
+`is_valid_credit_transfer`'s own conjunction, no new parameters needed
+since the three presence flags already existed) and `Creditor`/`UltimateCreditor` (both the same `PartyIdentification272`
 type as `Debtor`/`UltimateDebtor`, reusing `is_valid_initiating_party`
 directly), and `InstructionForCreditorAgent` (`InstructionForCreditorAgent3`
 — only its `InstructionInformation` sub-field, the exact same `Max140Text`
