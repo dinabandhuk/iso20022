@@ -25,3 +25,6 @@
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# rattlegraph's local index cache (../rattlegraph), never committed
+/.rattlegraph/

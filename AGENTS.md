@@ -134,8 +134,12 @@ correcting an initial assumption of `Max35Text`, caught by direct
 eRepository lookup before coding), `TotalTaxableBaseAmount`/
 `TotalTaxAmount` (`common/amount`'s `ActiveOrHistoricCurrencyAndAmount`),
 and `Date` (`common/date`'s `ISODate`); `SequenceNumber` (a plain
-`Number` — `totalDigits="18" fractionDigits="0"`, an integer-only facet
-no existing predicate covers) and `Record` (a composite) are left out.
+`Number` — `totalDigits="18" fractionDigits="0"`, checked by
+`is_valid_sequence_number`: digits-only, 1 to 18 characters, no sign or
+fraction, per the project's non-negative reading — the facets alone would
+also admit a leading `-`) and `Record` (`TaxRecord3`, a single optional
+composite, not repeated) are left out: its four nested composites plus a
+required `Reference` are a composite-tree design call for deliberate review.
 Grouped into its own `is_valid_tax`/`is_valid_tax_party` pair from the
 start — the same pattern as `is_valid_mandate_related_information`,
 applied proactively this time to avoid repeating that proof-tactic

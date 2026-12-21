@@ -22,6 +22,11 @@ valid_number_of_transactions s =
     let n = length s in
     leb 1 n && leb n 15 && fold true s
 
+abbrev pub valid_sequence_number : List ℕ → Bool
+valid_sequence_number s =
+    let n = length s in
+    leb 1 n && leb n 18 && fold true s
+
 abbrev pub is_dot : ℕ → Bool
 is_dot c = eqb c 46
 
@@ -114,7 +119,7 @@ abbrev pub valid_tax :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
 valid_tax
     creditor_tax_identification_present creditor_tax_identification
     creditor_registration_identification_present creditor_registration_identification
@@ -130,7 +135,8 @@ valid_tax
     method_present method
     total_taxable_base_amount_present total_taxable_base_amount
     total_tax_amount_present total_tax_amount
-    date_present date =
+    date_present date
+    sequence_number_present sequence_number =
     valid_tax_party
         creditor_tax_identification_present creditor_tax_identification
         creditor_registration_identification_present creditor_registration_identification
@@ -149,6 +155,7 @@ valid_tax
         && cond total_taxable_base_amount_present (Rattle.amount.specs.valid total_taxable_base_amount) true
         && cond total_tax_amount_present (Rattle.amount.specs.valid total_tax_amount) true
         && cond date_present (Rattle.date.specs.valid date) true
+        && cond sequence_number_present (valid_sequence_number sequence_number) true
 
 abbrev pub valid_cheque_instruction :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
@@ -179,7 +186,7 @@ abbrev pub valid_credit_transfer :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ →
-    Bool
+    Bool → List ℕ → Bool
 valid_credit_transfer
     end_to_end_id amount currency creditor_iban creditor_bic
     intermediary_agent_1_bic_present intermediary_agent_1_bic
@@ -213,6 +220,7 @@ valid_credit_transfer
     tax_total_taxable_base_amount_present tax_total_taxable_base_amount
     tax_total_tax_amount_present tax_total_tax_amount
     tax_date_present tax_date
+    tax_sequence_number_present tax_sequence_number
     cheque_number_present cheque_number
     forms_code_present forms_code
     regional_clearing_zone_present regional_clearing_zone
@@ -263,6 +271,7 @@ valid_credit_transfer
             tax_total_taxable_base_amount_present tax_total_taxable_base_amount
             tax_total_tax_amount_present tax_total_tax_amount
             tax_date_present tax_date
+            tax_sequence_number_present tax_sequence_number
         && valid_cheque_instruction
             cheque_number_present cheque_number
             forms_code_present forms_code
@@ -292,8 +301,8 @@ abbrev pub valid_payment_instruction :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → Bool → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → Bool → Bool →
     Bool
 valid_payment_instruction
     payment_information_identification
@@ -340,6 +349,7 @@ valid_payment_instruction
     tax_total_taxable_base_amount_present tax_total_taxable_base_amount
     tax_total_tax_amount_present tax_total_tax_amount
     tax_date_present tax_date
+    tax_sequence_number_present tax_sequence_number
     cheque_number_present cheque_number
     forms_code_present forms_code
     regional_clearing_zone_present regional_clearing_zone
@@ -400,6 +410,7 @@ valid_payment_instruction
             tax_total_taxable_base_amount_present tax_total_taxable_base_amount
             tax_total_tax_amount_present tax_total_tax_amount
             tax_date_present tax_date
+            tax_sequence_number_present tax_sequence_number
             cheque_number_present cheque_number
             forms_code_present forms_code
             regional_clearing_zone_present regional_clearing_zone
@@ -440,8 +451,8 @@ abbrev pub valid_message :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ →
-    Bool → Bool → Bool →
+    Bool → List ℕ → Bool → List ℕ → Bool → Bool →
+    Bool →
     Bool
 valid_message
     message_id creation_date_time number_of_transactions control_sum_present control_sum
@@ -491,6 +502,7 @@ valid_message
     tax_total_taxable_base_amount_present tax_total_taxable_base_amount
     tax_total_tax_amount_present tax_total_tax_amount
     tax_date_present tax_date
+    tax_sequence_number_present tax_sequence_number
     cheque_number_present cheque_number
     forms_code_present forms_code
     regional_clearing_zone_present regional_clearing_zone
@@ -549,6 +561,7 @@ valid_message
             tax_total_taxable_base_amount_present tax_total_taxable_base_amount
             tax_total_tax_amount_present tax_total_tax_amount
             tax_date_present tax_date
+            tax_sequence_number_present tax_sequence_number
             cheque_number_present cheque_number
             forms_code_present forms_code
             regional_clearing_zone_present regional_clearing_zone
