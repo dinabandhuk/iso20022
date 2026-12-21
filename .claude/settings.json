@@ -1,17 +1,28 @@
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "bd prime --hook-json",
+            "type": "command"
+          }
+        ],
+        "matcher": ""
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
-            "type": "command",
             "command": "sh .claude/hooks/journal.sh",
-            "timeout": 15
+            "timeout": 15,
+            "type": "command"
           },
           {
-            "type": "command",
             "command": "sh .claude/hooks/companion.sh",
-            "timeout": 15
+            "timeout": 15,
+            "type": "command"
           }
         ]
       }

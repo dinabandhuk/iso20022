@@ -18,3 +18,10 @@
 /.claude/hooks/.journal.lock
 /.claude/hooks/.companion-state/
 /.claude/hooks/.companion.lock
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
