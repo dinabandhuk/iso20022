@@ -184,6 +184,8 @@ pub fn is_valid_credit_transfer(
     instruction_for_creditor_agent: &[u8],
     exchange_rate_unit_currency_present: bool,
     exchange_rate_unit_currency: &[u8],
+    exchange_rate_present: bool,
+    exchange_rate: &[u8],
     exchange_rate_contract_identification_present: bool,
     exchange_rate_contract_identification: &[u8],
     mandate_identification_present: bool,
@@ -256,6 +258,7 @@ pub fn is_valid_credit_transfer(
                 ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence.now
                 instruction_for_creditor_agent_present instruction_for_creditor_agent.now
                 exchange_rate_unit_currency_present exchange_rate_unit_currency.now
+                exchange_rate_present exchange_rate.now
                 exchange_rate_contract_identification_present exchange_rate_contract_identification.now
                 mandate_identification_present mandate_identification.now
                 mandate_date_of_signature_present mandate_date_of_signature.now
@@ -312,6 +315,7 @@ pub fn is_valid_credit_transfer(
             true
         })
         && (if exchange_rate_unit_currency_present { currency::is_valid(exchange_rate_unit_currency) } else { true })
+        && is_valid_exchange_rate(exchange_rate_present, exchange_rate)
         && (if exchange_rate_contract_identification_present {
             text::is_valid(exchange_rate_contract_identification)
         } else {
@@ -493,6 +497,56 @@ pub fn is_valid_control_sum(present: bool, s: &[u8]) -> bool
     ensures { result ≡ specs.valid_control_sum present s.now }
 {
     if present { is_valid_decimal_number(s) } else { true }
+}
+
+// `ExchangeRateInformation`'s `ExchangeRate` is a `BaseOneRate`: totalDigits=11,
+// fractionDigits=10, no minInclusive (so, unlike amount, a leading sign is
+// allowed). Mirrors is_valid_decimal_number's body exactly, just with the
+// different (11, 10) bounds - not reusing is_valid_decimal_number directly
+// since its bounds (18, 17) are hardcoded, same reasoning as is_valid_name
+// vs is_valid_electronic_signature already inlining rather than sharing a
+// differently-bounded shape.
+
+#[total]
+pub fn is_valid_exchange_rate(present: bool, s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_exchange_rate present s.now }
+{
+    if !present {
+        return true;
+    }
+    let n = s.len();
+    if n == 0 {
+        return false;
+    }
+    let start = if s[0] == b'-' { 1 } else { 0 };
+    if start >= n {
+        return false;
+    }
+    if !is_digit(s[start]) {
+        return false;
+    }
+    if !is_digit(s[n - 1]) {
+        return false;
+    }
+    let digits = &s[start..n];
+    let mut dots: usize = 0;
+    let mut int_digits: usize = 0;
+    let mut frac_digits: usize = 0;
+    let mut ok = true;
+    for &c in digits {
+        if is_dot(c) {
+            dots += 1;
+        } else if is_digit(c) {
+            if dots == 0 {
+                int_digits += 1;
+            } else {
+                frac_digits += 1;
+            }
+        } else {
+            ok = false;
+        }
+    }
+    ok && dots <= 1 && (int_digits + frac_digits) <= 11 && frac_digits <= 10
 }
 
 // `PartyIdentification272`'s `Name` is a `Max140Text`: 1 to 140
@@ -886,6 +940,8 @@ pub fn is_valid_payment_instruction(
     instruction_for_creditor_agent: &[u8],
     exchange_rate_unit_currency_present: bool,
     exchange_rate_unit_currency: &[u8],
+    exchange_rate_present: bool,
+    exchange_rate: &[u8],
     exchange_rate_contract_identification_present: bool,
     exchange_rate_contract_identification: &[u8],
     mandate_identification_present: bool,
@@ -974,6 +1030,7 @@ pub fn is_valid_payment_instruction(
                 ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence.now
                 instruction_for_creditor_agent_present instruction_for_creditor_agent.now
                 exchange_rate_unit_currency_present exchange_rate_unit_currency.now
+                exchange_rate_present exchange_rate.now
                 exchange_rate_contract_identification_present exchange_rate_contract_identification.now
                 mandate_identification_present mandate_identification.now
                 mandate_date_of_signature_present mandate_date_of_signature.now
@@ -1048,7 +1105,7 @@ pub fn is_valid_payment_instruction(
             ultimate_creditor_name_present, ultimate_creditor_name,
             ultimate_creditor_country_of_residence_present, ultimate_creditor_country_of_residence,
             instruction_for_creditor_agent_present, instruction_for_creditor_agent,
-            exchange_rate_unit_currency_present, exchange_rate_unit_currency,
+            exchange_rate_unit_currency_present, exchange_rate_unit_currency, exchange_rate_present, exchange_rate,
             exchange_rate_contract_identification_present, exchange_rate_contract_identification,
             mandate_identification_present, mandate_identification,
             mandate_date_of_signature_present, mandate_date_of_signature,
@@ -1138,6 +1195,8 @@ pub fn is_valid_message(
     instruction_for_creditor_agent: &[u8],
     exchange_rate_unit_currency_present: bool,
     exchange_rate_unit_currency: &[u8],
+    exchange_rate_present: bool,
+    exchange_rate: &[u8],
     exchange_rate_contract_identification_present: bool,
     exchange_rate_contract_identification: &[u8],
     mandate_identification_present: bool,
@@ -1231,6 +1290,7 @@ pub fn is_valid_message(
                 ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence.now
                 instruction_for_creditor_agent_present instruction_for_creditor_agent.now
                 exchange_rate_unit_currency_present exchange_rate_unit_currency.now
+                exchange_rate_present exchange_rate.now
                 exchange_rate_contract_identification_present exchange_rate_contract_identification.now
                 mandate_identification_present mandate_identification.now
                 mandate_date_of_signature_present mandate_date_of_signature.now
@@ -1293,7 +1353,7 @@ pub fn is_valid_message(
             ultimate_creditor_name_present, ultimate_creditor_name,
             ultimate_creditor_country_of_residence_present, ultimate_creditor_country_of_residence,
             instruction_for_creditor_agent_present, instruction_for_creditor_agent,
-            exchange_rate_unit_currency_present, exchange_rate_unit_currency,
+            exchange_rate_unit_currency_present, exchange_rate_unit_currency, exchange_rate_present, exchange_rate,
             exchange_rate_contract_identification_present, exchange_rate_contract_identification,
             mandate_identification_present, mandate_identification,
             mandate_date_of_signature_present, mandate_date_of_signature,
@@ -1360,7 +1420,7 @@ fn real_credit_transfer_is_valid() {
         true,
         b"Please advise by phone",
         true,
-        b"EUR",
+        b"EUR", false, b"",
         true,
         b"CONTRACT-REF-001",
         true,
@@ -1447,7 +1507,7 @@ fn present_bad_tax_creditor_tax_identification_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -1534,7 +1594,7 @@ fn present_bad_tax_total_taxable_base_amount_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -1621,7 +1681,7 @@ fn present_bad_remittance_information_unstructured_makes_credit_transfer_invalid
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -1708,7 +1768,7 @@ fn present_bad_cheque_maturity_date_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -1795,7 +1855,7 @@ fn present_bad_tax_date_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -1882,7 +1942,7 @@ fn present_bad_mandate_identification_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         true,
@@ -1969,7 +2029,7 @@ fn present_bad_mandate_date_of_verification_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -2056,7 +2116,7 @@ fn present_bad_mandate_electronic_signature_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -2143,7 +2203,7 @@ fn present_bad_exchange_rate_unit_currency_makes_credit_transfer_invalid() {
         false,
         b"",
         true,
-        b"eur",
+        b"eur", false, b"",
         false,
         b"",
         false,
@@ -2230,7 +2290,7 @@ fn present_bad_exchange_rate_contract_identification_makes_credit_transfer_inval
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         true,
         b"",
         false,
@@ -2317,7 +2377,7 @@ fn present_bad_instruction_for_creditor_agent_makes_credit_transfer_invalid() {
         true,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -2404,7 +2464,7 @@ fn present_bad_creditor_name_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -2491,7 +2551,7 @@ fn present_bad_creditor_country_of_residence_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -2578,7 +2638,7 @@ fn present_bad_ultimate_creditor_name_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -2665,7 +2725,7 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_credit_transfer_inva
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -2752,7 +2812,7 @@ fn present_bad_intermediary_agent_1_bic_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -2839,7 +2899,7 @@ fn present_bad_intermediary_agent_2_bic_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -2926,7 +2986,7 @@ fn present_bad_intermediary_agent_3_bic_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -3013,7 +3073,7 @@ fn intermediary_agent_2_present_without_intermediary_agent_1_makes_credit_transf
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -3100,7 +3160,7 @@ fn intermediary_agent_3_present_without_intermediary_agent_2_makes_credit_transf
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -3187,7 +3247,7 @@ fn bad_iban_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -3274,7 +3334,7 @@ fn empty_end_to_end_id_is_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -3361,7 +3421,7 @@ fn bad_currency_makes_credit_transfer_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -3488,7 +3548,7 @@ fn real_payment_instruction_is_valid() {
         true,
         b"Please advise by phone",
         true,
-        b"EUR",
+        b"EUR", false, b"",
         true,
         b"CONTRACT-REF-001",
         true,
@@ -3600,7 +3660,7 @@ fn present_bad_mandate_date_of_signature_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -3712,7 +3772,7 @@ fn present_bad_exchange_rate_unit_currency_makes_payment_instruction_invalid() {
         false,
         b"",
         true,
-        b"eur",
+        b"eur", false, b"",
         false,
         b"",
         false,
@@ -3824,7 +3884,7 @@ fn present_bad_instruction_for_creditor_agent_makes_payment_instruction_invalid(
         true,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -3936,7 +3996,7 @@ fn payment_instruction_without_optional_payment_information_fields_is_valid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -4048,7 +4108,7 @@ fn present_bad_payment_information_number_of_transactions_makes_payment_instruct
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -4160,7 +4220,7 @@ fn present_bad_payment_information_control_sum_makes_payment_instruction_invalid
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -4272,7 +4332,7 @@ fn present_bad_pooling_adjustment_date_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -4384,7 +4444,7 @@ fn present_bad_instruction_for_debtor_agent_makes_payment_instruction_invalid() 
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -4496,7 +4556,7 @@ fn bad_execution_date_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -4608,7 +4668,7 @@ fn empty_payment_information_identification_makes_payment_instruction_invalid() 
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -4720,7 +4780,7 @@ fn present_bad_debtor_name_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -4832,7 +4892,7 @@ fn present_bad_debtor_country_of_residence_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -4944,7 +5004,7 @@ fn bad_debtor_agent_bic_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -5056,7 +5116,7 @@ fn present_bad_ultimate_debtor_name_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -5168,7 +5228,7 @@ fn present_bad_ultimate_debtor_country_of_residence_makes_payment_instruction_in
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -5280,7 +5340,7 @@ fn present_bad_charges_account_agent_bic_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -5392,7 +5452,7 @@ fn present_bad_creditor_name_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -5504,7 +5564,7 @@ fn present_bad_intermediary_agent_2_bic_makes_payment_instruction_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -5616,7 +5676,7 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_payment_instruction_
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -5798,6 +5858,63 @@ fn present_valid_control_sum_is_valid() {
 #[total]
 fn present_invalid_control_sum_is_invalid() {
     assert!(!is_valid_control_sum(true, b""));
+}
+
+#[test]
+#[total]
+fn absent_exchange_rate_is_valid() {
+    assert!(is_valid_exchange_rate(false, b""));
+}
+
+// BaseOneRate's own eRepository-given example.
+#[test]
+#[total]
+fn present_erepository_example_exchange_rate_is_valid() {
+    assert!(is_valid_exchange_rate(true, b"0.60"));
+}
+
+// No minInclusive on BaseOneRate, unlike ActiveOrHistoricCurrencyAndAmount -
+// a leading sign is allowed.
+#[test]
+#[total]
+fn present_negative_exchange_rate_is_valid() {
+    assert!(is_valid_exchange_rate(true, b"-0.5"));
+}
+
+#[test]
+#[total]
+fn present_eleven_total_digits_no_dot_exchange_rate_is_valid() {
+    assert!(is_valid_exchange_rate(true, b"12345678901"));
+}
+
+#[test]
+#[total]
+fn present_twelve_total_digits_no_dot_exchange_rate_is_invalid() {
+    assert!(!is_valid_exchange_rate(true, b"123456789012"));
+}
+
+#[test]
+#[total]
+fn present_ten_fraction_digits_exchange_rate_is_valid() {
+    assert!(is_valid_exchange_rate(true, b"1.1234567890"));
+}
+
+#[test]
+#[total]
+fn present_eleven_fraction_digits_exchange_rate_is_invalid() {
+    assert!(!is_valid_exchange_rate(true, b"1.12345678901"));
+}
+
+#[test]
+#[total]
+fn present_trailing_dot_exchange_rate_is_invalid() {
+    assert!(!is_valid_exchange_rate(true, b"5."));
+}
+
+#[test]
+#[total]
+fn present_empty_exchange_rate_is_invalid() {
+    assert!(!is_valid_exchange_rate(true, b""));
 }
 
 #[test]
@@ -6010,7 +6127,7 @@ fn real_message_is_valid() {
         true,
         b"Please advise by phone",
         true,
-        b"EUR",
+        b"EUR", false, b"",
         true,
         b"CONTRACT-REF-001",
         true,
@@ -6131,7 +6248,7 @@ fn present_bad_mandate_final_payment_date_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -6252,7 +6369,7 @@ fn present_bad_exchange_rate_contract_identification_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         true,
         b"",
         false,
@@ -6373,7 +6490,7 @@ fn present_bad_instruction_for_creditor_agent_makes_message_invalid() {
         true,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -6494,7 +6611,7 @@ fn bad_group_header_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -6615,7 +6732,7 @@ fn empty_payment_information_identification_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -6736,7 +6853,7 @@ fn present_bad_payment_information_number_of_transactions_makes_message_invalid(
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -6857,7 +6974,7 @@ fn present_bad_payment_information_control_sum_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -6978,7 +7095,7 @@ fn present_bad_pooling_adjustment_date_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -7099,7 +7216,7 @@ fn present_bad_instruction_for_debtor_agent_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -7220,7 +7337,7 @@ fn present_bad_debtor_name_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -7341,7 +7458,7 @@ fn bad_debtor_agent_bic_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -7462,7 +7579,7 @@ fn present_bad_ultimate_debtor_name_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -7583,7 +7700,7 @@ fn present_bad_charges_account_agent_bic_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -7704,7 +7821,7 @@ fn present_bad_creditor_name_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -7825,7 +7942,7 @@ fn present_bad_intermediary_agent_3_bic_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -7946,7 +8063,7 @@ fn present_bad_ultimate_creditor_name_makes_message_invalid() {
         false,
         b"",
         false,
-        b"",
+        b"", false, b"",
         false,
         b"",
         false,
@@ -8067,7 +8184,7 @@ fn ultimate_debtor_at_both_levels_makes_message_invalid() {
         true,
         b"Please advise by phone",
         true,
-        b"EUR",
+        b"EUR", false, b"",
         true,
         b"CONTRACT-REF-001",
         true,
@@ -8188,7 +8305,7 @@ fn instruction_for_debtor_agent_at_both_levels_makes_message_invalid() {
         true,
         b"Please advise by phone",
         true,
-        b"EUR",
+        b"EUR", false, b"",
         true,
         b"CONTRACT-REF-001",
         true,
@@ -8309,7 +8426,7 @@ fn ultimate_debtor_at_payment_level_only_makes_message_valid() {
         true,
         b"Please advise by phone",
         true,
-        b"EUR",
+        b"EUR", false, b"",
         true,
         b"CONTRACT-REF-001",
         true,
@@ -8430,7 +8547,7 @@ fn ultimate_debtor_at_credit_transfer_level_only_makes_message_valid() {
         true,
         b"Please advise by phone",
         true,
-        b"EUR",
+        b"EUR", false, b"",
         true,
         b"CONTRACT-REF-001",
         true,
@@ -8551,7 +8668,7 @@ fn instruction_for_debtor_agent_at_credit_transfer_level_only_makes_message_vali
         true,
         b"Please advise by phone",
         true,
-        b"EUR",
+        b"EUR", false, b"",
         true,
         b"CONTRACT-REF-001",
         true,
@@ -8641,7 +8758,7 @@ fn present_bad_tax_sequence_number_makes_credit_transfer_invalid() {
         true,
         b"Please advise by phone",
         true,
-        b"EUR",
+        b"EUR", false, b"",
         true,
         b"CONTRACT-REF-001",
         true,

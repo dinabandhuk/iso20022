@@ -104,12 +104,20 @@ type as `PaymentInstruction51`-level `InstructionForDebtorAgent`, reused
 via `is_valid_name`; its `Code` sub-field is an unconfirmed external
 codelist, skipped, and unlike `InstructionForDebtorAgent` no eRepository
 rule entangles this field with anything else), and `ExchangeRateInformation`
-(`ExchangeRate1`'s `UnitCurrency` and `ContractIdentification` sub-fields
-only — the same `ActiveOrHistoricCurrencyCode`/`Max35Text` types
-`common/currency`/`common/text` already check; its other two sub-fields,
-`ExchangeRate` (a `BaseOneRate` — 11 total digits, 10 fraction digits, a
-facet no existing predicate covers) and `RateType` (an unconfirmed
-external codelist), are left out), and `MandateRelatedInformation`
+(`ExchangeRate1`'s `UnitCurrency`, `ExchangeRate` and `ContractIdentification`
+sub-fields: `UnitCurrency`/`ContractIdentification` via the same
+`ActiveOrHistoricCurrencyCode`/`Max35Text` types `common/currency`/
+`common/text` already check, and `ExchangeRate` (a `BaseOneRate` —
+`totalDigits="11" fractionDigits="10"`, no `minInclusive`, so unlike
+`common/amount`'s amount type a leading sign is allowed) via a new
+`is_valid_exchange_rate`, mirroring `is_valid_decimal_number`'s own
+sign/digit/dot-counting body and its `specs.valid_decimal_number`'s
+`decimal_fold`/`has_sign`/`sign_offset` machinery exactly, just with the
+(11, 10) bounds instead of (18, 17) — the same "inline a new bound rather
+than parameterize the existing one" precedent `is_valid_name`/
+`is_valid_electronic_signature` already set. `RateType` (an unconfirmed
+external codelist) is the only sub-field still left out), and
+`MandateRelatedInformation`
 (`CreditTransferMandateData1`'s 6 of 9 sub-fields: `MandateIdentification`
 (`common/text`'s `Max35Text`), `DateOfSignature`/`FirstPaymentDate`/
 `FinalPaymentDate` (`common/date`'s `ISODate`), `DateOfVerification`
@@ -174,7 +182,7 @@ level: `PaymentTypeInformation`, `UltimateDebtor` and
 mutual-exclusion rule against the `PaymentInstruction51`-level field of
 the same name, and `InstructionForDebtorAgent` here is a composite, not
 the plain `Max140Text` the `PaymentInstruction51`-level field is),
-`ExchangeRateInformation`'s own `ExchangeRate`/`RateType` sub-fields (see
+`ExchangeRateInformation`'s own `RateType` sub-field (see
 above), `MandateRelatedInformation`'s own `Type`/`Frequency`/`Reason`
 sub-fields (see above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
 (see above), `ChequeInstruction`'s own `ChequeType`/`InstructionPriority`/
