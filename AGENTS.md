@@ -23,7 +23,15 @@ the UTC `Z` suffix, explicit `+/-hh:mm` offsets, fractional seconds and the
 `24:00:00` end-of-day sentinel are all out of scope), and `common/text`
 (the eRepository's `Max35Text`: a character string of 1 to 35 characters,
 no further pattern — reused across many ISO 20022 fields, not just
-`EndToEndIdentification`) are the first seven proved crates, each with
+`EndToEndIdentification`; counts raw bytes, not Unicode scalar values, so
+a 35-character string containing any multi-byte UTF-8 character is
+wrongly rejected once it exceeds 35 *bytes* even while still at or under
+35 real characters — an undocumented-until-a-formalization-audit-caught-it
+gap, over-restrictive rather than unsafe, not yet fixed since fixing it
+means adding a scalar-value-counting primitive this project doesn't have
+yet and changing a function every dependent crate already reuses; see
+`is_valid_name`'s own note below, which shares the exact same gap) are
+the first seven proved crates, each with
 proved `#[test]` vectors against real-world examples (the first four also
 have a `demo/`, from before demos were dropped as redundant — see
 "Trusting a proof" below). `messages/pain/pain.001/` is the first message
@@ -39,7 +47,8 @@ as a presence flag plus the byte string it selects; its type is
 `ActiveOrHistoricCurrencyAndAmount` allows a leading `-` and up to 17
 fraction digits instead of 5), and `InitiatingParty`, only partially: its
 `Name` field (`Max140Text` — same shape as `Max35Text`, different bound,
-inlined rather than generalizing `common/text`) and its
+inlined rather than generalizing `common/text`; shares `Max35Text`'s own
+byte-vs-Unicode-scalar-value gap noted above) and its
 `CountryOfResidence` field (`CountryCode`, the eRepository's `[A-Z]{2,2}`
 `CodeSet` — the same fixed-width uppercase shape `common/bic`'s own
 country-code segment already checks inline, likewise inlined here rather
