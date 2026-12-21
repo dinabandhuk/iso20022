@@ -33,6 +33,10 @@ fn check(
         b"",
         false,
         b"",
+        false,
+        b"",
+        false,
+        b"",
     );
     let mark = if got == expected { "ok" } else { "MISMATCH" };
     println!(

@@ -96,13 +96,20 @@ directly), and `InstructionForCreditorAgent` (`InstructionForCreditorAgent3`
 type as `PaymentInstruction51`-level `InstructionForDebtorAgent`, reused
 via `is_valid_name`; its `Code` sub-field is an unconfirmed external
 codelist, skipped, and unlike `InstructionForDebtorAgent` no eRepository
-rule entangles this field with anything else). Not yet covered at this
+rule entangles this field with anything else), and `ExchangeRateInformation`
+(`ExchangeRate1`'s `UnitCurrency` and `ContractIdentification` sub-fields
+only — the same `ActiveOrHistoricCurrencyCode`/`Max35Text` types
+`common/currency`/`common/text` already check; its other two sub-fields,
+`ExchangeRate` (a `BaseOneRate` — 11 total digits, 10 fraction digits, a
+facet no existing predicate covers) and `RateType` (an unconfirmed
+external codelist), are left out). Not yet covered at this
 level: `PaymentTypeInformation`, `UltimateDebtor` and
 `InstructionForDebtorAgent` (both have their own eRepository cross-field
 mutual-exclusion rule against the `PaymentInstruction51`-level field of
 the same name, and `InstructionForDebtorAgent` here is a composite, not
 the plain `Max140Text` the `PaymentInstruction51`-level field is),
-`ExchangeRateInformation`, `MandateRelatedInformation`,
+`ExchangeRateInformation`'s own `ExchangeRate`/`RateType` sub-fields (see
+above), `MandateRelatedInformation`,
 `ChequeInstruction`, `CreditorAgentAccount` and the three
 `IntermediaryAgent` accounts (all `CashAccount40`), `Purpose`,
 `RegulatoryReporting`, `Tax`, `RelatedRemittanceInformation`, and

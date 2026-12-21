@@ -82,7 +82,7 @@ abbrev pub valid_credit_transfer :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
 valid_credit_transfer
     end_to_end_id amount currency creditor_iban creditor_bic
     intermediary_agent_1_bic_present intermediary_agent_1_bic
@@ -92,7 +92,9 @@ valid_credit_transfer
     creditor_country_of_residence_present creditor_country_of_residence
     ultimate_creditor_name_present ultimate_creditor_name
     ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
-    instruction_for_creditor_agent_present instruction_for_creditor_agent =
+    instruction_for_creditor_agent_present instruction_for_creditor_agent
+    exchange_rate_unit_currency_present exchange_rate_unit_currency
+    exchange_rate_contract_identification_present exchange_rate_contract_identification =
     Rattle.text.specs.valid end_to_end_id
         && Rattle.amount.specs.valid amount
         && Rattle.currency.specs.valid currency
@@ -108,6 +110,9 @@ valid_credit_transfer
             ultimate_creditor_name_present ultimate_creditor_name
             ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
         && cond instruction_for_creditor_agent_present (valid_name instruction_for_creditor_agent) true
+        && cond exchange_rate_unit_currency_present (Rattle.currency.specs.valid exchange_rate_unit_currency) true
+        && cond exchange_rate_contract_identification_present
+            (Rattle.text.specs.valid exchange_rate_contract_identification) true
 
 abbrev pub valid_requested_execution_date : Bool → List ℕ → Bool
 valid_requested_execution_date is_datetime s =
@@ -122,7 +127,7 @@ abbrev pub valid_payment_instruction :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
 valid_payment_instruction
     payment_information_identification
     payment_information_number_of_transactions_present payment_information_number_of_transactions
@@ -144,7 +149,9 @@ valid_payment_instruction
     creditor_country_of_residence_present creditor_country_of_residence
     ultimate_creditor_name_present ultimate_creditor_name
     ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
-    instruction_for_creditor_agent_present instruction_for_creditor_agent =
+    instruction_for_creditor_agent_present instruction_for_creditor_agent
+    exchange_rate_unit_currency_present exchange_rate_unit_currency
+    exchange_rate_contract_identification_present exchange_rate_contract_identification =
     Rattle.text.specs.valid payment_information_identification
         && cond payment_information_number_of_transactions_present
             (valid_number_of_transactions payment_information_number_of_transactions) true
@@ -170,6 +177,8 @@ valid_payment_instruction
             ultimate_creditor_name_present ultimate_creditor_name
             ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
             instruction_for_creditor_agent_present instruction_for_creditor_agent
+            exchange_rate_unit_currency_present exchange_rate_unit_currency
+            exchange_rate_contract_identification_present exchange_rate_contract_identification
 
 abbrev pub valid_group_header :
     List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
@@ -195,7 +204,7 @@ abbrev pub valid_message :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
 valid_message
     message_id creation_date_time number_of_transactions control_sum_present control_sum
     initiating_party_name_present initiating_party_name
@@ -220,7 +229,9 @@ valid_message
     creditor_country_of_residence_present creditor_country_of_residence
     ultimate_creditor_name_present ultimate_creditor_name
     ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
-    instruction_for_creditor_agent_present instruction_for_creditor_agent =
+    instruction_for_creditor_agent_present instruction_for_creditor_agent
+    exchange_rate_unit_currency_present exchange_rate_unit_currency
+    exchange_rate_contract_identification_present exchange_rate_contract_identification =
     valid_group_header
         message_id creation_date_time number_of_transactions control_sum_present control_sum
         initiating_party_name_present initiating_party_name
@@ -247,3 +258,5 @@ valid_message
             ultimate_creditor_name_present ultimate_creditor_name
             ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
             instruction_for_creditor_agent_present instruction_for_creditor_agent
+            exchange_rate_unit_currency_present exchange_rate_unit_currency
+            exchange_rate_contract_identification_present exchange_rate_contract_identification
