@@ -87,8 +87,11 @@
 //! not the `Max35Text` initially assumed), `TotalTaxableBaseAmount`/
 //! `TotalTaxAmount` (`common::amount`'s `ActiveOrHistoricCurrencyAndAmount`),
 //! and `Date` (`common::date`'s `ISODate`); `SequenceNumber` (a plain
-//! `Number`, `totalDigits="18" fractionDigits="0"` - an integer-only facet
-//! no existing predicate covers) and `Record` (a composite) are left out.
+//! `Number`, `totalDigits="18" fractionDigits="0"`, checked by the new
+//! `is_valid_sequence_number`). `Record` (`TaxRecord3`, a single optional
+//! composite) is left out: its own sub-fields are four nested composites
+//! plus a required `Reference`, a composite-tree design call left for
+//! deliberate review rather than unattended work.
 //! Grouped into its own `is_valid_tax`/`is_valid_tax_party` pair from the
 //! start, applying the `is_valid_mandate_related_information` lesson
 //! proactively this time rather than hitting the same proof-tactic
@@ -221,6 +224,8 @@ pub fn is_valid_credit_transfer(
     tax_total_tax_amount: &[u8],
     tax_date_present: bool,
     tax_date: &[u8],
+    tax_sequence_number_present: bool,
+    tax_sequence_number: &[u8],
     cheque_number_present: bool,
     cheque_number: &[u8],
     forms_code_present: bool,
@@ -270,6 +275,7 @@ pub fn is_valid_credit_transfer(
                 tax_total_taxable_base_amount_present tax_total_taxable_base_amount.now
                 tax_total_tax_amount_present tax_total_tax_amount.now
                 tax_date_present tax_date.now
+                tax_sequence_number_present tax_sequence_number.now
                 cheque_number_present cheque_number.now
                 forms_code_present forms_code.now
                 regional_clearing_zone_present regional_clearing_zone.now
@@ -332,6 +338,7 @@ pub fn is_valid_credit_transfer(
             tax_total_taxable_base_amount_present, tax_total_taxable_base_amount,
             tax_total_tax_amount_present, tax_total_tax_amount,
             tax_date_present, tax_date,
+        tax_sequence_number_present, tax_sequence_number,
         )
         && is_valid_cheque_instruction(
             cheque_number_present, cheque_number,
@@ -396,6 +403,30 @@ pub fn is_valid_number_of_transactions(s: &[u8]) -> bool
 {
     let n = s.len();
     if n < 1 || n > 15 {
+        return false;
+    }
+    let mut ok = true;
+    for &c in s {
+        if !is_digit(c) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+// `TaxData1`'s `SequenceNumber` is a plain `Number`: the eRepository's
+// `totalDigits="18" fractionDigits="0"` `Quantity`, i.e. an integer of at
+// most 18 digits. Modeled as digits-only, 1 to 18 characters, no sign and
+// no fraction, following the project's non-negative reading (the facets
+// alone do not forbid a leading `-`; see AGENTS.md). Same loop shape as
+// `is_valid_number_of_transactions`, just a bound of 18 rather than 15.
+
+#[total]
+pub fn is_valid_sequence_number(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_sequence_number s.now }
+{
+    let n = s.len();
+    if n < 1 || n > 18 {
         return false;
     }
     let mut ok = true;
@@ -617,9 +648,9 @@ pub fn is_valid_tax_party(
 // against the eRepository rather than assumed), `TotalTaxableBaseAmount`/
 // `TotalTaxAmount` (`ActiveOrHistoricCurrencyAndAmount`, the exact same type
 // `common::amount` already covers), and `Date` (`ISODate`). `SequenceNumber`
-// (a plain `Number` - `totalDigits="18" fractionDigits="0"`, a new integer
-// shape no existing predicate covers) and `Record` (a composite) are left
-// out. Grouped into its own function for the same case-split-search reason
+// (a plain `Number` - `totalDigits="18" fractionDigits="0"`) is checked by
+// `is_valid_sequence_number`. `Record` (a composite) is left out. Grouped
+// into its own function for the same case-split-search reason
 // `is_valid_mandate_related_information` is its own function above.
 
 #[total]
@@ -654,6 +685,8 @@ pub fn is_valid_tax(
     total_tax_amount: &[u8],
     date_present: bool,
     date: &[u8],
+    sequence_number_present: bool,
+    sequence_number: &[u8],
 ) -> bool
     ensures {
         result
@@ -674,6 +707,7 @@ pub fn is_valid_tax(
                 total_taxable_base_amount_present total_taxable_base_amount.now
                 total_tax_amount_present total_tax_amount.now
                 date_present date.now
+                sequence_number_present sequence_number.now
     }
 {
     is_valid_tax_party(
@@ -701,6 +735,7 @@ pub fn is_valid_tax(
         })
         && (if total_tax_amount_present { amount::is_valid(total_tax_amount) } else { true })
         && (if date_present { date::is_valid(date) } else { true })
+        && (if sequence_number_present { is_valid_sequence_number(sequence_number) } else { true })
 }
 
 #[total]
@@ -891,6 +926,8 @@ pub fn is_valid_payment_instruction(
     tax_total_tax_amount: &[u8],
     tax_date_present: bool,
     tax_date: &[u8],
+    tax_sequence_number_present: bool,
+    tax_sequence_number: &[u8],
     cheque_number_present: bool,
     cheque_number: &[u8],
     forms_code_present: bool,
@@ -953,6 +990,7 @@ pub fn is_valid_payment_instruction(
                 tax_total_taxable_base_amount_present tax_total_taxable_base_amount.now
                 tax_total_tax_amount_present tax_total_tax_amount.now
                 tax_date_present tax_date.now
+                tax_sequence_number_present tax_sequence_number.now
                 cheque_number_present cheque_number.now
                 forms_code_present forms_code.now
                 regional_clearing_zone_present regional_clearing_zone.now
@@ -1019,6 +1057,7 @@ pub fn is_valid_payment_instruction(
             tax_total_taxable_base_amount_present, tax_total_taxable_base_amount,
             tax_total_tax_amount_present, tax_total_tax_amount,
             tax_date_present, tax_date,
+            tax_sequence_number_present, tax_sequence_number,
             cheque_number_present, cheque_number,
             forms_code_present, forms_code,
             regional_clearing_zone_present, regional_clearing_zone,
@@ -1128,6 +1167,8 @@ pub fn is_valid_message(
     tax_total_tax_amount: &[u8],
     tax_date_present: bool,
     tax_date: &[u8],
+    tax_sequence_number_present: bool,
+    tax_sequence_number: &[u8],
     cheque_number_present: bool,
     cheque_number: &[u8],
     forms_code_present: bool,
@@ -1195,6 +1236,7 @@ pub fn is_valid_message(
                 tax_total_taxable_base_amount_present tax_total_taxable_base_amount.now
                 tax_total_tax_amount_present tax_total_tax_amount.now
                 tax_date_present tax_date.now
+                tax_sequence_number_present tax_sequence_number.now
                 cheque_number_present cheque_number.now
                 forms_code_present forms_code.now
                 regional_clearing_zone_present regional_clearing_zone.now
@@ -1255,6 +1297,7 @@ pub fn is_valid_message(
             tax_total_taxable_base_amount_present, tax_total_taxable_base_amount,
             tax_total_tax_amount_present, tax_total_tax_amount,
             tax_date_present, tax_date,
+            tax_sequence_number_present, tax_sequence_number,
             cheque_number_present, cheque_number,
             forms_code_present, forms_code,
             regional_clearing_zone_present, regional_clearing_zone,
@@ -1340,6 +1383,7 @@ fn real_credit_transfer_is_valid() {
         b"628.45",
         true,
         b"2023-07-01",
+        false, b"",
         true,
         b"CHQ-NUM-001",
         true,
@@ -1426,6 +1470,7 @@ fn present_bad_tax_creditor_tax_identification_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -1512,6 +1557,7 @@ fn present_bad_tax_total_taxable_base_amount_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -1598,6 +1644,7 @@ fn present_bad_remittance_information_unstructured_makes_credit_transfer_invalid
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -1684,6 +1731,7 @@ fn present_bad_cheque_maturity_date_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -1770,6 +1818,7 @@ fn present_bad_tax_date_makes_credit_transfer_invalid() {
         b"",
         true,
         b"2023-02-30",
+        false, b"",
         false,
         b"",
         false,
@@ -1856,6 +1905,7 @@ fn present_bad_mandate_identification_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -1942,6 +1992,7 @@ fn present_bad_mandate_date_of_verification_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2028,6 +2079,7 @@ fn present_bad_mandate_electronic_signature_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2114,6 +2166,7 @@ fn present_bad_exchange_rate_unit_currency_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2200,6 +2253,7 @@ fn present_bad_exchange_rate_contract_identification_makes_credit_transfer_inval
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2286,6 +2340,7 @@ fn present_bad_instruction_for_creditor_agent_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2372,6 +2427,7 @@ fn present_bad_creditor_name_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2458,6 +2514,7 @@ fn present_bad_creditor_country_of_residence_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2544,6 +2601,7 @@ fn present_bad_ultimate_creditor_name_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2630,6 +2688,7 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_credit_transfer_inva
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2716,6 +2775,7 @@ fn present_bad_intermediary_agent_1_bic_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2802,6 +2862,7 @@ fn present_bad_intermediary_agent_2_bic_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2888,6 +2949,7 @@ fn present_bad_intermediary_agent_3_bic_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -2974,6 +3036,7 @@ fn intermediary_agent_2_present_without_intermediary_agent_1_makes_credit_transf
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -3060,6 +3123,7 @@ fn intermediary_agent_3_present_without_intermediary_agent_2_makes_credit_transf
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -3146,6 +3210,7 @@ fn bad_iban_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -3232,6 +3297,7 @@ fn empty_end_to_end_id_is_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -3318,6 +3384,7 @@ fn bad_currency_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -3444,6 +3511,7 @@ fn real_payment_instruction_is_valid() {
         b"628.45",
         true,
         b"2023-07-01",
+        false, b"",
         true,
         b"CHQ-NUM-001",
         true,
@@ -3552,6 +3620,7 @@ fn present_bad_mandate_date_of_signature_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -3660,6 +3729,7 @@ fn present_bad_exchange_rate_unit_currency_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -3768,6 +3838,7 @@ fn present_bad_instruction_for_creditor_agent_makes_payment_instruction_invalid(
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -3876,6 +3947,7 @@ fn payment_instruction_without_optional_payment_information_fields_is_valid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -3984,6 +4056,7 @@ fn present_bad_payment_information_number_of_transactions_makes_payment_instruct
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -4092,6 +4165,7 @@ fn present_bad_payment_information_control_sum_makes_payment_instruction_invalid
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -4200,6 +4274,7 @@ fn present_bad_pooling_adjustment_date_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -4308,6 +4383,7 @@ fn present_bad_instruction_for_debtor_agent_makes_payment_instruction_invalid() 
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -4416,6 +4492,7 @@ fn bad_execution_date_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -4524,6 +4601,7 @@ fn empty_payment_information_identification_makes_payment_instruction_invalid() 
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -4632,6 +4710,7 @@ fn present_bad_debtor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -4740,6 +4819,7 @@ fn present_bad_debtor_country_of_residence_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -4848,6 +4928,7 @@ fn bad_debtor_agent_bic_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -4956,6 +5037,7 @@ fn present_bad_ultimate_debtor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -5064,6 +5146,7 @@ fn present_bad_ultimate_debtor_country_of_residence_makes_payment_instruction_in
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -5172,6 +5255,7 @@ fn present_bad_charges_account_agent_bic_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -5280,6 +5364,7 @@ fn present_bad_creditor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -5388,6 +5473,7 @@ fn present_bad_intermediary_agent_2_bic_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -5496,6 +5582,7 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_payment_instruction_
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -5886,6 +5973,7 @@ fn real_message_is_valid() {
         b"628.45",
         true,
         b"2023-07-01",
+        false, b"",
         true,
         b"CHQ-NUM-001",
         true,
@@ -6003,6 +6091,7 @@ fn present_bad_mandate_final_payment_date_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -6120,6 +6209,7 @@ fn present_bad_exchange_rate_contract_identification_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -6237,6 +6327,7 @@ fn present_bad_instruction_for_creditor_agent_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -6354,6 +6445,7 @@ fn bad_group_header_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -6471,6 +6563,7 @@ fn empty_payment_information_identification_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -6588,6 +6681,7 @@ fn present_bad_payment_information_number_of_transactions_makes_message_invalid(
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -6705,6 +6799,7 @@ fn present_bad_payment_information_control_sum_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -6822,6 +6917,7 @@ fn present_bad_pooling_adjustment_date_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -6939,6 +7035,7 @@ fn present_bad_instruction_for_debtor_agent_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -7056,6 +7153,7 @@ fn present_bad_debtor_name_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -7173,6 +7271,7 @@ fn bad_debtor_agent_bic_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -7290,6 +7389,7 @@ fn present_bad_ultimate_debtor_name_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -7407,6 +7507,7 @@ fn present_bad_charges_account_agent_bic_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -7524,6 +7625,7 @@ fn present_bad_creditor_name_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -7641,6 +7743,7 @@ fn present_bad_intermediary_agent_3_bic_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -7758,6 +7861,7 @@ fn present_bad_ultimate_creditor_name_makes_message_invalid() {
         b"",
         false,
         b"",
+        false, b"",
         false,
         b"",
         false,
@@ -7771,4 +7875,133 @@ fn present_bad_ultimate_creditor_name_makes_message_invalid() {
         false,
         b"",
     ));
+}
+
+#[test]
+#[total]
+fn present_bad_tax_sequence_number_makes_credit_transfer_invalid() {
+    assert!(!is_valid_credit_transfer(
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"Acme Creditor Ltd",
+        true,
+        b"GB",
+        true,
+        b"Acme Ultimate Creditor",
+        true,
+        b"FR",
+        true,
+        b"Please advise by phone",
+        true,
+        b"EUR",
+        true,
+        b"CONTRACT-REF-001",
+        true,
+        b"MANDATE-REF-001",
+        true,
+        b"2023-01-15",
+        true,
+        b"2023-01-20T10:00:00",
+        true,
+        b"signature-bytes",
+        true,
+        b"2023-02-01",
+        true,
+        b"2023-12-01",
+        true,
+        b"CRED-TAX-001",
+        true,
+        b"CRED-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"DEBT-TAX-001",
+        true,
+        b"DEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"ULTDEBT-TAX-001",
+        true,
+        b"ULTDEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"Zone-A",
+        true,
+        b"Tax reference for this payment",
+        true,
+        b"Method-A",
+        true,
+        b"6284534.12",
+        true,
+        b"628.45",
+        true,
+        b"2023-07-01",
+        true, b"1000000000000000000",
+        true,
+        b"CHQ-NUM-001",
+        true,
+        b"FORM-A",
+        true,
+        b"Zone-B",
+        true,
+        b"London",
+        true,
+        b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
+    ));
+}
+
+#[test]
+#[total]
+fn real_sequence_number_is_valid() {
+    assert!(is_valid_sequence_number(b"1"));
+}
+
+#[test]
+#[total]
+fn eighteen_digit_sequence_number_is_valid() {
+    assert!(is_valid_sequence_number(b"999999999999999999"));
+}
+
+#[test]
+#[total]
+fn nineteen_digit_sequence_number_is_invalid() {
+    assert!(!is_valid_sequence_number(b"1000000000000000000"));
+}
+
+#[test]
+#[total]
+fn empty_sequence_number_is_invalid() {
+    assert!(!is_valid_sequence_number(b""));
+}
+
+#[test]
+#[total]
+fn signed_sequence_number_is_invalid() {
+    assert!(!is_valid_sequence_number(b"-1"));
+}
+
+#[test]
+#[total]
+fn fractional_sequence_number_is_invalid() {
+    assert!(!is_valid_sequence_number(b"1.0"));
+}
+
+#[test]
+#[total]
+fn non_digit_sequence_number_is_invalid() {
+    assert!(!is_valid_sequence_number(b"1A"));
 }

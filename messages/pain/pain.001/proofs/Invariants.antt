@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pain001.crate.given use is_valid_number_of_transactions-given, is_valid_decimal_number-given
+from Rattle.pain001.crate.given use is_valid_number_of_transactions-given, is_valid_decimal_number-given, is_valid_sequence_number-given
 from Rattle.pain001.specs use fold, decimal_fold
 from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use Bool, true, ◌≡◌, ◌≤◌, ◌+◌
@@ -9,6 +9,11 @@ from native.List use length
 
 abbrev pub is_valid_number_of_transactions {𝓁} : is_valid_number_of_transactions-given {𝓁, _}
 is_valid_number_of_transactions = record {
+  loop-c = λ now. fold now.ok now.c-iterator ≡ fold true now.s.now;
+}
+
+abbrev pub is_valid_sequence_number {𝓁} : is_valid_sequence_number-given {𝓁, _}
+is_valid_sequence_number = record {
   loop-c = λ now. fold now.ok now.c-iterator ≡ fold true now.s.now;
 }
 
