@@ -102,14 +102,28 @@ only — the same `ActiveOrHistoricCurrencyCode`/`Max35Text` types
 `common/currency`/`common/text` already check; its other two sub-fields,
 `ExchangeRate` (a `BaseOneRate` — 11 total digits, 10 fraction digits, a
 facet no existing predicate covers) and `RateType` (an unconfirmed
-external codelist), are left out). Not yet covered at this
+external codelist), are left out), and `MandateRelatedInformation`
+(`CreditTransferMandateData1`'s 6 of 9 sub-fields: `MandateIdentification`
+(`common/text`'s `Max35Text`), `DateOfSignature`/`FirstPaymentDate`/
+`FinalPaymentDate` (`common/date`'s `ISODate`), `DateOfVerification`
+(`common/datetime`'s `ISODateTime`), and `ElectronicSignature` (a new
+`Max10KBinary` — 1 to 10240 bytes, inlined as
+`is_valid_electronic_signature`); `Type`/`Frequency`/`Reason` (all
+composites) are left out. Grouped into its own
+`is_valid_mandate_related_information` function, the same pattern
+`is_valid_initiating_party` already uses — not just for symmetry, but
+because folding all 6 checks directly into `is_valid_credit_transfer`'s
+own flat conjunction (16 optional fields at that point) made its return
+goal too large for the default proof tactic to resolve automatically).
+Not yet covered at this
 level: `PaymentTypeInformation`, `UltimateDebtor` and
 `InstructionForDebtorAgent` (both have their own eRepository cross-field
 mutual-exclusion rule against the `PaymentInstruction51`-level field of
 the same name, and `InstructionForDebtorAgent` here is a composite, not
 the plain `Max140Text` the `PaymentInstruction51`-level field is),
 `ExchangeRateInformation`'s own `ExchangeRate`/`RateType` sub-fields (see
-above), `MandateRelatedInformation`,
+above), `MandateRelatedInformation`'s own `Type`/`Frequency`/`Reason`
+sub-fields (see above),
 `ChequeInstruction`, `CreditorAgentAccount` and the three
 `IntermediaryAgent` accounts (all `CashAccount40`), `Purpose`,
 `RegulatoryReporting`, `Tax`, `RelatedRemittanceInformation`, and
