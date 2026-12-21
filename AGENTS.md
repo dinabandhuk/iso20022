@@ -132,7 +132,21 @@ no existing predicate covers) and `Record` (a composite) are left out.
 Grouped into its own `is_valid_tax`/`is_valid_tax_party` pair from the
 start — the same pattern as `is_valid_mandate_related_information`,
 applied proactively this time to avoid repeating that proof-tactic
-scaling failure rather than discovering it again).
+scaling failure rather than discovering it again), and `ChequeInstruction`
+(`Cheque19`'s 5 of 12 sub-fields that both have `maxOccurs="1"` and reuse
+an existing predicate directly: `ChequeNumber`/`FormsCode`/
+`RegionalClearingZone`/`PrintLocation` (all `Max35Text`, via
+`common/text`) and `ChequeMaturityDate` (`common/date`'s `ISODate`).
+`MemoField` (`maxOccurs="2"`) and `Signature` (`maxOccurs="5"`) are
+genuinely repeated fields, not single optional ones as the originating
+`/loop` plan assumed — caught by direct eRepository lookup before coding
+— and are left out along with the rest of this crate's repetition/
+multiplicity scope limit, rather than modeling only their first
+occurrence. `ChequeType`/`InstructionPriority` (unconfirmed external
+codelists) and `ChequeFrom`/`DeliverTo`/`DeliveryMethod` (composites,
+the first two gated by a mandatory postal address, itself out of scope)
+are also left out. Grouped into its own `is_valid_cheque_instruction`
+function from the start, the same proactive pattern as `is_valid_tax`).
 Not yet covered at this
 level: `PaymentTypeInformation`, `UltimateDebtor` and
 `InstructionForDebtorAgent` (both have their own eRepository cross-field
@@ -142,8 +156,10 @@ the plain `Max140Text` the `PaymentInstruction51`-level field is),
 `ExchangeRateInformation`'s own `ExchangeRate`/`RateType` sub-fields (see
 above), `MandateRelatedInformation`'s own `Type`/`Frequency`/`Reason`
 sub-fields (see above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
-(see above),
-`ChequeInstruction`, `CreditorAgentAccount` and the three
+(see above), `ChequeInstruction`'s own `ChequeType`/`InstructionPriority`/
+`ChequeFrom`/`DeliverTo`/`DeliveryMethod`/`MemoField`/`Signature`
+sub-fields (see above),
+`CreditorAgentAccount` and the three
 `IntermediaryAgent` accounts (all `CashAccount40`), `Purpose`,
 `RegulatoryReporting`, `RelatedRemittanceInformation`, and
 `RemittanceInformation`. No postal addresses, no remittance info

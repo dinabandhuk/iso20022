@@ -150,6 +150,20 @@ valid_tax
         && cond total_tax_amount_present (Rattle.amount.specs.valid total_tax_amount) true
         && cond date_present (Rattle.date.specs.valid date) true
 
+abbrev pub valid_cheque_instruction :
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
+valid_cheque_instruction
+    cheque_number_present cheque_number
+    forms_code_present forms_code
+    regional_clearing_zone_present regional_clearing_zone
+    print_location_present print_location
+    cheque_maturity_date_present cheque_maturity_date =
+    cond cheque_number_present (Rattle.text.specs.valid cheque_number) true
+        && cond forms_code_present (Rattle.text.specs.valid forms_code) true
+        && cond regional_clearing_zone_present (Rattle.text.specs.valid regional_clearing_zone) true
+        && cond print_location_present (Rattle.text.specs.valid print_location) true
+        && cond cheque_maturity_date_present (Rattle.date.specs.valid cheque_maturity_date) true
+
 abbrev pub valid_credit_transfer :
     List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
@@ -162,7 +176,8 @@ abbrev pub valid_credit_transfer :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool
 valid_credit_transfer
     end_to_end_id amount currency creditor_iban creditor_bic
@@ -196,7 +211,12 @@ valid_credit_transfer
     tax_method_present tax_method
     tax_total_taxable_base_amount_present tax_total_taxable_base_amount
     tax_total_tax_amount_present tax_total_tax_amount
-    tax_date_present tax_date =
+    tax_date_present tax_date
+    cheque_number_present cheque_number
+    forms_code_present forms_code
+    regional_clearing_zone_present regional_clearing_zone
+    print_location_present print_location
+    cheque_maturity_date_present cheque_maturity_date =
     Rattle.text.specs.valid end_to_end_id
         && Rattle.amount.specs.valid amount
         && Rattle.currency.specs.valid currency
@@ -239,6 +259,12 @@ valid_credit_transfer
             tax_total_taxable_base_amount_present tax_total_taxable_base_amount
             tax_total_tax_amount_present tax_total_tax_amount
             tax_date_present tax_date
+        && valid_cheque_instruction
+            cheque_number_present cheque_number
+            forms_code_present forms_code
+            regional_clearing_zone_present regional_clearing_zone
+            print_location_present print_location
+            cheque_maturity_date_present cheque_maturity_date
 
 abbrev pub valid_requested_execution_date : Bool → List ℕ → Bool
 valid_requested_execution_date is_datetime s =
@@ -259,7 +285,9 @@ abbrev pub valid_payment_instruction :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ →
     Bool
 valid_payment_instruction
     payment_information_identification
@@ -305,7 +333,12 @@ valid_payment_instruction
     tax_method_present tax_method
     tax_total_taxable_base_amount_present tax_total_taxable_base_amount
     tax_total_tax_amount_present tax_total_tax_amount
-    tax_date_present tax_date =
+    tax_date_present tax_date
+    cheque_number_present cheque_number
+    forms_code_present forms_code
+    regional_clearing_zone_present regional_clearing_zone
+    print_location_present print_location
+    cheque_maturity_date_present cheque_maturity_date =
     Rattle.text.specs.valid payment_information_identification
         && cond payment_information_number_of_transactions_present
             (valid_number_of_transactions payment_information_number_of_transactions) true
@@ -355,6 +388,11 @@ valid_payment_instruction
             tax_total_taxable_base_amount_present tax_total_taxable_base_amount
             tax_total_tax_amount_present tax_total_tax_amount
             tax_date_present tax_date
+            cheque_number_present cheque_number
+            forms_code_present forms_code
+            regional_clearing_zone_present regional_clearing_zone
+            print_location_present print_location
+            cheque_maturity_date_present cheque_maturity_date
 
 abbrev pub valid_group_header :
     List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
@@ -387,7 +425,8 @@ abbrev pub valid_message :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool
 valid_message
     message_id creation_date_time number_of_transactions control_sum_present control_sum
@@ -436,7 +475,12 @@ valid_message
     tax_method_present tax_method
     tax_total_taxable_base_amount_present tax_total_taxable_base_amount
     tax_total_tax_amount_present tax_total_tax_amount
-    tax_date_present tax_date =
+    tax_date_present tax_date
+    cheque_number_present cheque_number
+    forms_code_present forms_code
+    regional_clearing_zone_present regional_clearing_zone
+    print_location_present print_location
+    cheque_maturity_date_present cheque_maturity_date =
     valid_group_header
         message_id creation_date_time number_of_transactions control_sum_present control_sum
         initiating_party_name_present initiating_party_name
@@ -487,3 +531,8 @@ valid_message
             tax_total_taxable_base_amount_present tax_total_taxable_base_amount
             tax_total_tax_amount_present tax_total_tax_amount
             tax_date_present tax_date
+            cheque_number_present cheque_number
+            forms_code_present forms_code
+            regional_clearing_zone_present regional_clearing_zone
+            print_location_present print_location
+            cheque_maturity_date_present cheque_maturity_date
