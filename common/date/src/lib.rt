@@ -1,7 +1,9 @@
 //! ISO 8601 calendar-date validation (the eRepository's `ISODate`):
 //! `YYYY-MM-DD`, with the month and day bounded to a real calendar month,
-//! including the Gregorian leap-year rule for February. Time-of-day and
-//! UTC-offset forms (`ISODateTime`) are out of scope for this crate.
+//! including the Gregorian leap-year rule for February. Year `0000` is
+//! rejected, as XML Schema Part 2 (Second Edition) prohibits it. Time-of-day
+//! and UTC-offset forms (`ISODateTime`) are out of scope for this crate, as
+//! are `ISODate`'s optional timezone suffix and years outside four digits.
 
 #[total]
 fn is_digit(c: u8) -> bool
@@ -76,7 +78,7 @@ pub fn is_valid(s: &[u8]) -> bool
     let year =
         digit_value(s[0]) * 1000 + digit_value(s[1]) * 100 + digit_value(s[2]) * 10 + digit_value(s[3]);
     let day = digit_value(s[8]) * 10 + digit_value(s[9]);
-    day >= 1 && day <= days_in_month(year, month)
+    year >= 1 && day >= 1 && day <= days_in_month(year, month)
 }
 
 // Proved, not just run: a false assertion here fails the build itself.
@@ -137,4 +139,18 @@ fn wrong_separator_is_invalid() {
 #[total]
 fn wrong_length_is_invalid() {
     assert!(!is_valid(b"2023-6-15"));
+}
+
+// XML Schema Part 2 (Second Edition) section 3.2.7.1: year `0000` is
+// prohibited.
+#[test]
+#[total]
+fn year_0000_is_invalid() {
+    assert!(!is_valid(b"0000-01-01"));
+}
+
+#[test]
+#[total]
+fn year_0001_is_valid() {
+    assert!(is_valid(b"0001-01-01"));
 }

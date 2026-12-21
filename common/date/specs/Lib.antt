@@ -34,4 +34,4 @@ valid s =
                 digit_value (get_or s 0 0) * 1000 + digit_value (get_or s 1 0) * 100
                     + digit_value (get_or s 2 0) * 10 + digit_value (get_or s 3 0) in
             let day = digit_value (get_or s 8 0) * 10 + digit_value (get_or s 9 0) in
-            leb 1 month && leb month 12 && leb 1 day && leb day (days_in_month year month))
+            leb 1 year && leb 1 month && leb month 12 && leb 1 day && leb day (days_in_month year month))
