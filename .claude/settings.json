@@ -6,6 +6,11 @@
           {
             "command": "bd prime --hook-json",
             "type": "command"
+          },
+          {
+            "command": "sh .claude/hooks/rattlegraph-check.sh",
+            "timeout": 5,
+            "type": "command"
           }
         ],
         "matcher": ""

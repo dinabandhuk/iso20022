@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "rattlegraph": {
+      "type": "stdio",
+      "command": "/home/spectra/repos/rattlegraph/bazel-bin/rattlegraph",
+      "args": ["mcp", "--root", "/home/spectra/repos/iso20022"]
+    }
+  }
+}
