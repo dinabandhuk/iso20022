@@ -91,16 +91,20 @@ same `BranchAndFinancialInstitutionIdentification8` type as
 `CreditorAgent`, a separate optional BICFI-only slice per agent) and
 `Creditor`/`UltimateCreditor` (both the same `PartyIdentification272`
 type as `Debtor`/`UltimateDebtor`, reusing `is_valid_initiating_party`
-directly). Not yet covered at this level: `PaymentTypeInformation`,
-`UltimateDebtor` and `InstructionForDebtorAgent` (both have their own
-eRepository cross-field mutual-exclusion rule against the
-`PaymentInstruction51`-level field of the same name, and
-`InstructionForDebtorAgent` here is a composite, not the plain
-`Max140Text` the `PaymentInstruction51`-level field is),
+directly), and `InstructionForCreditorAgent` (`InstructionForCreditorAgent3`
+— only its `InstructionInformation` sub-field, the exact same `Max140Text`
+type as `PaymentInstruction51`-level `InstructionForDebtorAgent`, reused
+via `is_valid_name`; its `Code` sub-field is an unconfirmed external
+codelist, skipped, and unlike `InstructionForDebtorAgent` no eRepository
+rule entangles this field with anything else). Not yet covered at this
+level: `PaymentTypeInformation`, `UltimateDebtor` and
+`InstructionForDebtorAgent` (both have their own eRepository cross-field
+mutual-exclusion rule against the `PaymentInstruction51`-level field of
+the same name, and `InstructionForDebtorAgent` here is a composite, not
+the plain `Max140Text` the `PaymentInstruction51`-level field is),
 `ExchangeRateInformation`, `MandateRelatedInformation`,
 `ChequeInstruction`, `CreditorAgentAccount` and the three
-`IntermediaryAgent` accounts (all `CashAccount40`),
-`InstructionForCreditorAgent` (a composite), `Purpose`,
+`IntermediaryAgent` accounts (all `CashAccount40`), `Purpose`,
 `RegulatoryReporting`, `Tax`, `RelatedRemittanceInformation`, and
 `RemittanceInformation`. No postal addresses, no remittance info
 anywhere. `tests/smoke` still
