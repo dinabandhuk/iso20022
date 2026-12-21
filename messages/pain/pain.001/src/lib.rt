@@ -133,11 +133,15 @@
 //! sub-fields (see above), `RemittanceInformation`'s own `Structured`
 //! sub-field (see above), and `RelatedRemittanceInformation` in full
 //! (see above),
-//! `UltimateDebtor` and `InstructionForDebtorAgent` at this level (each
-//! has its own cross-field mutual-exclusion rule against the
-//! `PaymentInstruction51`-level field of the same name, and
+//! `UltimateDebtor` and `InstructionForDebtorAgent` at this level are
+//! modeled as presence flags only (`credit_transfer_*_present`), enough for
+//! their eRepository mutual-exclusion rules (`UltimateDebtorRule`,
+//! `InstructionForDebtorAgentRule`: both may be absent, but not both present)
+//! against the `PaymentInstruction51`-level field of the same name. Those
+//! checks live in `is_valid_payment_instruction`, the first level that sees
+//! both fields. This level's own sub-fields are not checked, and
 //! `InstructionForDebtorAgent` here is a composite, not the plain
-//! `Max140Text` the `PaymentInstruction51`-level field is), `CreditorAgentAccount`
+//! `Max140Text` the `PaymentInstruction51`-level field is. `CreditorAgentAccount`
 //! and `IntermediaryAgent1`/`2`/`3`'s own `Account` fields (all
 //! `CashAccount40`, the same IBAN-vs-`Other` choice type left open for
 //! `DebtorAccount`/`ChargesAccount`), and `Purpose`/`RegulatoryReporting`.
@@ -903,6 +907,9 @@ pub fn is_valid_payment_instruction(
     cheque_maturity_date: &[u8],
     remittance_information_unstructured_present: bool,
     remittance_information_unstructured: &[u8],
+    ultimate_debtor_present: bool,
+    credit_transfer_ultimate_debtor_present: bool,
+    credit_transfer_instruction_for_debtor_agent_present: bool,
 ) -> bool
     ensures {
         result
@@ -959,6 +966,8 @@ pub fn is_valid_payment_instruction(
                 print_location_present print_location.now
                 cheque_maturity_date_present cheque_maturity_date.now
                 remittance_information_unstructured_present remittance_information_unstructured.now
+                ultimate_debtor_present credit_transfer_ultimate_debtor_present
+                credit_transfer_instruction_for_debtor_agent_present
     }
 {
     text::is_valid(payment_information_identification)
@@ -985,6 +994,12 @@ pub fn is_valid_payment_instruction(
         )
         && (if charges_account_agent_bic_present { bic::is_valid(charges_account_agent_bic) } else { true })
         && is_valid_requested_execution_date(requested_execution_date_is_datetime, requested_execution_date)
+        && (if ultimate_debtor_present { !credit_transfer_ultimate_debtor_present } else { true })
+        && (if instruction_for_debtor_agent_present {
+            !credit_transfer_instruction_for_debtor_agent_present
+        } else {
+            true
+        })
         && is_valid_credit_transfer(
             end_to_end_id, amount, currency, creditor_iban, creditor_bic,
             intermediary_agent_1_bic_present, intermediary_agent_1_bic,
@@ -1140,6 +1155,9 @@ pub fn is_valid_message(
     cheque_maturity_date: &[u8],
     remittance_information_unstructured_present: bool,
     remittance_information_unstructured: &[u8],
+    ultimate_debtor_present: bool,
+    credit_transfer_ultimate_debtor_present: bool,
+    credit_transfer_instruction_for_debtor_agent_present: bool,
 ) -> bool
     ensures {
         result
@@ -1201,6 +1219,8 @@ pub fn is_valid_message(
                 print_location_present print_location.now
                 cheque_maturity_date_present cheque_maturity_date.now
                 remittance_information_unstructured_present remittance_information_unstructured.now
+                ultimate_debtor_present credit_transfer_ultimate_debtor_present
+                credit_transfer_instruction_for_debtor_agent_present
     }
 {
     is_valid_group_header(
@@ -1261,6 +1281,8 @@ pub fn is_valid_message(
             print_location_present, print_location,
             cheque_maturity_date_present, cheque_maturity_date,
             remittance_information_unstructured_present, remittance_information_unstructured,
+            ultimate_debtor_present, credit_transfer_ultimate_debtor_present,
+            credit_transfer_instruction_for_debtor_agent_present,
         )
 }
 
@@ -3456,6 +3478,9 @@ fn real_payment_instruction_is_valid() {
         b"2023-08-01",
         true,
         b"Please settle invoice INV-2023-001",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -3564,6 +3589,9 @@ fn present_bad_mandate_date_of_signature_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -3672,6 +3700,9 @@ fn present_bad_exchange_rate_unit_currency_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -3780,6 +3811,9 @@ fn present_bad_instruction_for_creditor_agent_makes_payment_instruction_invalid(
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -3888,6 +3922,9 @@ fn payment_instruction_without_optional_payment_information_fields_is_valid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -3996,6 +4033,9 @@ fn present_bad_payment_information_number_of_transactions_makes_payment_instruct
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -4104,6 +4144,9 @@ fn present_bad_payment_information_control_sum_makes_payment_instruction_invalid
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -4212,6 +4255,9 @@ fn present_bad_pooling_adjustment_date_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -4320,6 +4366,9 @@ fn present_bad_instruction_for_debtor_agent_makes_payment_instruction_invalid() 
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -4428,6 +4477,9 @@ fn bad_execution_date_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -4536,6 +4588,9 @@ fn empty_payment_information_identification_makes_payment_instruction_invalid() 
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -4644,6 +4699,9 @@ fn present_bad_debtor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -4752,6 +4810,9 @@ fn present_bad_debtor_country_of_residence_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -4860,6 +4921,9 @@ fn bad_debtor_agent_bic_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -4968,6 +5032,9 @@ fn present_bad_ultimate_debtor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -5076,6 +5143,9 @@ fn present_bad_ultimate_debtor_country_of_residence_makes_payment_instruction_in
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -5184,6 +5254,9 @@ fn present_bad_charges_account_agent_bic_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -5292,6 +5365,9 @@ fn present_bad_creditor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -5400,6 +5476,9 @@ fn present_bad_intermediary_agent_2_bic_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -5508,6 +5587,9 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_payment_instruction_
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -5898,6 +5980,9 @@ fn real_message_is_valid() {
         b"2023-08-01",
         true,
         b"Please settle invoice INV-2023-001",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -6015,6 +6100,9 @@ fn present_bad_mandate_final_payment_date_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -6132,6 +6220,9 @@ fn present_bad_exchange_rate_contract_identification_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -6249,6 +6340,9 @@ fn present_bad_instruction_for_creditor_agent_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -6366,6 +6460,9 @@ fn bad_group_header_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -6483,6 +6580,9 @@ fn empty_payment_information_identification_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -6600,6 +6700,9 @@ fn present_bad_payment_information_number_of_transactions_makes_message_invalid(
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -6717,6 +6820,9 @@ fn present_bad_payment_information_control_sum_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -6834,6 +6940,9 @@ fn present_bad_pooling_adjustment_date_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -6951,6 +7060,9 @@ fn present_bad_instruction_for_debtor_agent_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -7068,6 +7180,9 @@ fn present_bad_debtor_name_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -7185,6 +7300,9 @@ fn bad_debtor_agent_bic_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -7302,6 +7420,9 @@ fn present_bad_ultimate_debtor_name_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -7419,6 +7540,9 @@ fn present_bad_charges_account_agent_bic_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -7536,6 +7660,9 @@ fn present_bad_creditor_name_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -7653,6 +7780,9 @@ fn present_bad_intermediary_agent_3_bic_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
     ));
 }
 
@@ -7770,5 +7900,608 @@ fn present_bad_ultimate_creditor_name_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        false,
+        false,
+    ));
+}
+
+#[test]
+#[total]
+fn ultimate_debtor_at_both_levels_makes_message_invalid() {
+    assert!(!is_valid_message(
+        b"MSG-REF-001",
+        b"2023-06-15T09:30:00",
+        b"1",
+        true,
+        b"6284534.12",
+        true,
+        b"ACME Corp",
+        true,
+        b"DE",
+        b"PMTINF-REF-001",
+        true,
+        b"5",
+        true,
+        b"6284534.12",
+        true,
+        b"2023-05-01",
+        true,
+        b"Please process urgently",
+        true,
+        b"John Doe",
+        true,
+        b"FR",
+        b"DEUTDEFF",
+        true,
+        b"Jane Doe",
+        true,
+        b"GB",
+        false,
+        b"",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"Acme Creditor Ltd",
+        true,
+        b"GB",
+        true,
+        b"Acme Ultimate Creditor",
+        true,
+        b"FR",
+        true,
+        b"Please advise by phone",
+        true,
+        b"EUR",
+        true,
+        b"CONTRACT-REF-001",
+        true,
+        b"MANDATE-REF-001",
+        true,
+        b"2023-01-15",
+        true,
+        b"2023-01-20T10:00:00",
+        true,
+        b"signature-bytes",
+        true,
+        b"2023-02-01",
+        true,
+        b"2023-12-01",
+        true,
+        b"CRED-TAX-001",
+        true,
+        b"CRED-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"DEBT-TAX-001",
+        true,
+        b"DEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"ULTDEBT-TAX-001",
+        true,
+        b"ULTDEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"Zone-A",
+        true,
+        b"Tax reference for this payment",
+        true,
+        b"Method-A",
+        true,
+        b"6284534.12",
+        true,
+        b"628.45",
+        true,
+        b"2023-07-01",
+        true,
+        b"CHQ-NUM-001",
+        true,
+        b"FORM-A",
+        true,
+        b"Zone-B",
+        true,
+        b"London",
+        true,
+        b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
+        true,
+        true,
+        false,
+    ));
+}
+
+#[test]
+#[total]
+fn instruction_for_debtor_agent_at_both_levels_makes_message_invalid() {
+    assert!(!is_valid_message(
+        b"MSG-REF-001",
+        b"2023-06-15T09:30:00",
+        b"1",
+        true,
+        b"6284534.12",
+        true,
+        b"ACME Corp",
+        true,
+        b"DE",
+        b"PMTINF-REF-001",
+        true,
+        b"5",
+        true,
+        b"6284534.12",
+        true,
+        b"2023-05-01",
+        true,
+        b"Please process urgently",
+        true,
+        b"John Doe",
+        true,
+        b"FR",
+        b"DEUTDEFF",
+        true,
+        b"Jane Doe",
+        true,
+        b"GB",
+        false,
+        b"",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"Acme Creditor Ltd",
+        true,
+        b"GB",
+        true,
+        b"Acme Ultimate Creditor",
+        true,
+        b"FR",
+        true,
+        b"Please advise by phone",
+        true,
+        b"EUR",
+        true,
+        b"CONTRACT-REF-001",
+        true,
+        b"MANDATE-REF-001",
+        true,
+        b"2023-01-15",
+        true,
+        b"2023-01-20T10:00:00",
+        true,
+        b"signature-bytes",
+        true,
+        b"2023-02-01",
+        true,
+        b"2023-12-01",
+        true,
+        b"CRED-TAX-001",
+        true,
+        b"CRED-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"DEBT-TAX-001",
+        true,
+        b"DEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"ULTDEBT-TAX-001",
+        true,
+        b"ULTDEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"Zone-A",
+        true,
+        b"Tax reference for this payment",
+        true,
+        b"Method-A",
+        true,
+        b"6284534.12",
+        true,
+        b"628.45",
+        true,
+        b"2023-07-01",
+        true,
+        b"CHQ-NUM-001",
+        true,
+        b"FORM-A",
+        true,
+        b"Zone-B",
+        true,
+        b"London",
+        true,
+        b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
+        false,
+        false,
+        true,
+    ));
+}
+
+#[test]
+#[total]
+fn ultimate_debtor_at_payment_level_only_makes_message_valid() {
+    assert!(is_valid_message(
+        b"MSG-REF-001",
+        b"2023-06-15T09:30:00",
+        b"1",
+        true,
+        b"6284534.12",
+        true,
+        b"ACME Corp",
+        true,
+        b"DE",
+        b"PMTINF-REF-001",
+        true,
+        b"5",
+        true,
+        b"6284534.12",
+        true,
+        b"2023-05-01",
+        true,
+        b"Please process urgently",
+        true,
+        b"John Doe",
+        true,
+        b"FR",
+        b"DEUTDEFF",
+        true,
+        b"Jane Doe",
+        true,
+        b"GB",
+        false,
+        b"",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"Acme Creditor Ltd",
+        true,
+        b"GB",
+        true,
+        b"Acme Ultimate Creditor",
+        true,
+        b"FR",
+        true,
+        b"Please advise by phone",
+        true,
+        b"EUR",
+        true,
+        b"CONTRACT-REF-001",
+        true,
+        b"MANDATE-REF-001",
+        true,
+        b"2023-01-15",
+        true,
+        b"2023-01-20T10:00:00",
+        true,
+        b"signature-bytes",
+        true,
+        b"2023-02-01",
+        true,
+        b"2023-12-01",
+        true,
+        b"CRED-TAX-001",
+        true,
+        b"CRED-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"DEBT-TAX-001",
+        true,
+        b"DEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"ULTDEBT-TAX-001",
+        true,
+        b"ULTDEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"Zone-A",
+        true,
+        b"Tax reference for this payment",
+        true,
+        b"Method-A",
+        true,
+        b"6284534.12",
+        true,
+        b"628.45",
+        true,
+        b"2023-07-01",
+        true,
+        b"CHQ-NUM-001",
+        true,
+        b"FORM-A",
+        true,
+        b"Zone-B",
+        true,
+        b"London",
+        true,
+        b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
+        true,
+        false,
+        false,
+    ));
+}
+
+#[test]
+#[total]
+fn ultimate_debtor_at_credit_transfer_level_only_makes_message_valid() {
+    assert!(is_valid_message(
+        b"MSG-REF-001",
+        b"2023-06-15T09:30:00",
+        b"1",
+        true,
+        b"6284534.12",
+        true,
+        b"ACME Corp",
+        true,
+        b"DE",
+        b"PMTINF-REF-001",
+        true,
+        b"5",
+        true,
+        b"6284534.12",
+        true,
+        b"2023-05-01",
+        true,
+        b"Please process urgently",
+        true,
+        b"John Doe",
+        true,
+        b"FR",
+        b"DEUTDEFF",
+        true,
+        b"Jane Doe",
+        true,
+        b"GB",
+        false,
+        b"",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"Acme Creditor Ltd",
+        true,
+        b"GB",
+        true,
+        b"Acme Ultimate Creditor",
+        true,
+        b"FR",
+        true,
+        b"Please advise by phone",
+        true,
+        b"EUR",
+        true,
+        b"CONTRACT-REF-001",
+        true,
+        b"MANDATE-REF-001",
+        true,
+        b"2023-01-15",
+        true,
+        b"2023-01-20T10:00:00",
+        true,
+        b"signature-bytes",
+        true,
+        b"2023-02-01",
+        true,
+        b"2023-12-01",
+        true,
+        b"CRED-TAX-001",
+        true,
+        b"CRED-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"DEBT-TAX-001",
+        true,
+        b"DEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"ULTDEBT-TAX-001",
+        true,
+        b"ULTDEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"Zone-A",
+        true,
+        b"Tax reference for this payment",
+        true,
+        b"Method-A",
+        true,
+        b"6284534.12",
+        true,
+        b"628.45",
+        true,
+        b"2023-07-01",
+        true,
+        b"CHQ-NUM-001",
+        true,
+        b"FORM-A",
+        true,
+        b"Zone-B",
+        true,
+        b"London",
+        true,
+        b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
+        false,
+        true,
+        false,
+    ));
+}
+
+#[test]
+#[total]
+fn instruction_for_debtor_agent_at_credit_transfer_level_only_makes_message_valid() {
+    assert!(is_valid_message(
+        b"MSG-REF-001",
+        b"2023-06-15T09:30:00",
+        b"1",
+        true,
+        b"6284534.12",
+        true,
+        b"ACME Corp",
+        true,
+        b"DE",
+        b"PMTINF-REF-001",
+        true,
+        b"5",
+        true,
+        b"6284534.12",
+        true,
+        b"2023-05-01",
+        false,
+        b"",
+        true,
+        b"John Doe",
+        true,
+        b"FR",
+        b"DEUTDEFF",
+        true,
+        b"Jane Doe",
+        true,
+        b"GB",
+        false,
+        b"",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"Acme Creditor Ltd",
+        true,
+        b"GB",
+        true,
+        b"Acme Ultimate Creditor",
+        true,
+        b"FR",
+        true,
+        b"Please advise by phone",
+        true,
+        b"EUR",
+        true,
+        b"CONTRACT-REF-001",
+        true,
+        b"MANDATE-REF-001",
+        true,
+        b"2023-01-15",
+        true,
+        b"2023-01-20T10:00:00",
+        true,
+        b"signature-bytes",
+        true,
+        b"2023-02-01",
+        true,
+        b"2023-12-01",
+        true,
+        b"CRED-TAX-001",
+        true,
+        b"CRED-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"DEBT-TAX-001",
+        true,
+        b"DEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"ULTDEBT-TAX-001",
+        true,
+        b"ULTDEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"Zone-A",
+        true,
+        b"Tax reference for this payment",
+        true,
+        b"Method-A",
+        true,
+        b"6284534.12",
+        true,
+        b"628.45",
+        true,
+        b"2023-07-01",
+        true,
+        b"CHQ-NUM-001",
+        true,
+        b"FORM-A",
+        true,
+        b"Zone-B",
+        true,
+        b"London",
+        true,
+        b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
+        false,
+        false,
+        true,
     ));
 }

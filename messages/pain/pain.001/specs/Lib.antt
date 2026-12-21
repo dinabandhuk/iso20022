@@ -293,6 +293,7 @@ abbrev pub valid_payment_instruction :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → Bool → Bool →
     Bool
 valid_payment_instruction
     payment_information_identification
@@ -344,7 +345,9 @@ valid_payment_instruction
     regional_clearing_zone_present regional_clearing_zone
     print_location_present print_location
     cheque_maturity_date_present cheque_maturity_date
-    remittance_information_unstructured_present remittance_information_unstructured =
+    remittance_information_unstructured_present remittance_information_unstructured
+    ultimate_debtor_present credit_transfer_ultimate_debtor_present
+    credit_transfer_instruction_for_debtor_agent_present =
     Rattle.text.specs.valid payment_information_identification
         && cond payment_information_number_of_transactions_present
             (valid_number_of_transactions payment_information_number_of_transactions) true
@@ -360,6 +363,9 @@ valid_payment_instruction
             ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence
         && cond charges_account_agent_bic_present (Rattle.bic.specs.valid charges_account_agent_bic) true
         && valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
+        && cond ultimate_debtor_present (cond credit_transfer_ultimate_debtor_present false true) true
+        && cond instruction_for_debtor_agent_present
+            (cond credit_transfer_instruction_for_debtor_agent_present false true) true
         && valid_credit_transfer
             end_to_end_id amount currency creditor_iban creditor_bic
             intermediary_agent_1_bic_present intermediary_agent_1_bic
@@ -435,6 +441,7 @@ abbrev pub valid_message :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ →
+    Bool → Bool → Bool →
     Bool
 valid_message
     message_id creation_date_time number_of_transactions control_sum_present control_sum
@@ -489,7 +496,9 @@ valid_message
     regional_clearing_zone_present regional_clearing_zone
     print_location_present print_location
     cheque_maturity_date_present cheque_maturity_date
-    remittance_information_unstructured_present remittance_information_unstructured =
+    remittance_information_unstructured_present remittance_information_unstructured
+    ultimate_debtor_present credit_transfer_ultimate_debtor_present
+    credit_transfer_instruction_for_debtor_agent_present =
     valid_group_header
         message_id creation_date_time number_of_transactions control_sum_present control_sum
         initiating_party_name_present initiating_party_name
@@ -546,3 +555,5 @@ valid_message
             print_location_present print_location
             cheque_maturity_date_present cheque_maturity_date
             remittance_information_unstructured_present remittance_information_unstructured
+            ultimate_debtor_present credit_transfer_ultimate_debtor_present
+            credit_transfer_instruction_for_debtor_agent_present
