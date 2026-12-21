@@ -146,7 +146,17 @@ occurrence. `ChequeType`/`InstructionPriority` (unconfirmed external
 codelists) and `ChequeFrom`/`DeliverTo`/`DeliveryMethod` (composites,
 the first two gated by a mandatory postal address, itself out of scope)
 are also left out. Grouped into its own `is_valid_cheque_instruction`
-function from the start, the same proactive pattern as `is_valid_tax`).
+function from the start, the same proactive pattern as `is_valid_tax`),
+and `RemittanceInformation` (`RemittanceInformation26` — only its
+`Unstructured` sub-field, `common/text`'s `Max140Text`, reused via
+`is_valid_name`; its `Structured` sub-field is a composite, left out).
+`RelatedRemittanceInformation` is left out entirely — a direct
+eRepository lookup found `maxOccurs="10"` on the field itself (it is
+`RemittanceLocation8`, genuinely repeated up to ten times per
+transaction), not a single optional composite as the originating
+`/loop` plan assumed, so it falls under the same repetition/
+multiplicity scope limit as `ChequeInstruction`'s `MemoField`/
+`Signature` above rather than being modeled via its first occurrence.
 Not yet covered at this
 level: `PaymentTypeInformation`, `UltimateDebtor` and
 `InstructionForDebtorAgent` (both have their own eRepository cross-field
@@ -158,12 +168,12 @@ above), `MandateRelatedInformation`'s own `Type`/`Frequency`/`Reason`
 sub-fields (see above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
 (see above), `ChequeInstruction`'s own `ChequeType`/`InstructionPriority`/
 `ChequeFrom`/`DeliverTo`/`DeliveryMethod`/`MemoField`/`Signature`
-sub-fields (see above),
+sub-fields (see above), `RemittanceInformation`'s own `Structured`
+sub-field (see above), and `RelatedRemittanceInformation` in full (see
+above),
 `CreditorAgentAccount` and the three
-`IntermediaryAgent` accounts (all `CashAccount40`), `Purpose`,
-`RegulatoryReporting`, `RelatedRemittanceInformation`, and
-`RemittanceInformation`. No postal addresses, no remittance info
-anywhere. `tests/smoke` still
+`IntermediaryAgent` accounts (all `CashAccount40`), and `Purpose`/
+`RegulatoryReporting`. No postal addresses anywhere. `tests/smoke` still
 just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) — it's
 not a template for real work; `common/bic`, `common/iban`,
 `common/currency`, `common/amount`, `common/date`, `common/datetime`,

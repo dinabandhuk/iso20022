@@ -99,7 +99,17 @@
 //! the first two gated by a mandatory postal address, itself out of
 //! scope) are also left out. Grouped into its own
 //! `is_valid_cheque_instruction` function from the start, the same
-//! proactive pattern as `is_valid_tax`).
+//! proactive pattern as `is_valid_tax`), and `RemittanceInformation`
+//! (`RemittanceInformation26` - only its `Unstructured` sub-field,
+//! `common::text`'s `Max140Text`, reused via `is_valid_name`; its
+//! `Structured` sub-field is a composite, left out).
+//! `RelatedRemittanceInformation` is left out entirely - a direct
+//! eRepository lookup found `maxOccurs="10"` on the field itself (it is
+//! `RemittanceLocation8`, genuinely repeated up to ten times per
+//! transaction), not a single optional composite as the originating
+//! `/loop` plan assumed, so it falls under the same repetition/
+//! multiplicity scope limit as `ChequeInstruction`'s `MemoField`/
+//! `Signature` above rather than being modeled via its first occurrence.
 //! Repetition/grouping itself is out of scope - one transaction is
 //! modeled as a flat bag of fields, not as a repeated block. Not yet
 //! covered at this level: `PaymentIdentification`'s own sub-structure
@@ -112,7 +122,9 @@
 //! `SequenceNumber`/`Record` sub-fields (see above),
 //! `ChequeInstruction`'s own `ChequeType`/`InstructionPriority`/
 //! `ChequeFrom`/`DeliverTo`/`DeliveryMethod`/`MemoField`/`Signature`
-//! sub-fields (see above),
+//! sub-fields (see above), `RemittanceInformation`'s own `Structured`
+//! sub-field (see above), and `RelatedRemittanceInformation` in full
+//! (see above),
 //! `UltimateDebtor` and `InstructionForDebtorAgent` at this level (each
 //! has its own cross-field mutual-exclusion rule against the
 //! `PaymentInstruction51`-level field of the same name, and
@@ -120,13 +132,12 @@
 //! `Max140Text` the `PaymentInstruction51`-level field is), `CreditorAgentAccount`
 //! and `IntermediaryAgent1`/`2`/`3`'s own `Account` fields (all
 //! `CashAccount40`, the same IBAN-vs-`Other` choice type left open for
-//! `DebtorAccount`/`ChargesAccount`), `Purpose`, `RegulatoryReporting`,
-//! `RelatedRemittanceInformation`, and `RemittanceInformation`.
+//! `DebtorAccount`/`ChargesAccount`), and `Purpose`/`RegulatoryReporting`.
 //! `CreditorAccount` here is already modeled (as `creditor_iban`) as a
 //! plain IBAN, predating the `CashAccount40`-is-a-choice-type finding
 //! above - a known pre-existing simplification, not revisited this pass.
 //!
-//! No postal addresses, no remittance information anywhere.
+//! No postal addresses anywhere.
 //!
 //! `RequestedExecutionDate` is a `DateAndDateTime2Choice`: either an
 //! `ISODate` (`common::date`) or an `ISODateTime` (`common::datetime`),
@@ -212,6 +223,8 @@ pub fn is_valid_credit_transfer(
     print_location: &[u8],
     cheque_maturity_date_present: bool,
     cheque_maturity_date: &[u8],
+    remittance_information_unstructured_present: bool,
+    remittance_information_unstructured: &[u8],
 ) -> bool
     ensures {
         result
@@ -254,6 +267,7 @@ pub fn is_valid_credit_transfer(
                 regional_clearing_zone_present regional_clearing_zone.now
                 print_location_present print_location.now
                 cheque_maturity_date_present cheque_maturity_date.now
+                remittance_information_unstructured_present remittance_information_unstructured.now
     }
 {
     text::is_valid(end_to_end_id)
@@ -316,6 +330,11 @@ pub fn is_valid_credit_transfer(
             print_location_present, print_location,
             cheque_maturity_date_present, cheque_maturity_date,
         )
+        && (if remittance_information_unstructured_present {
+            is_valid_name(remittance_information_unstructured)
+        } else {
+            true
+        })
 }
 
 #[total]
@@ -872,6 +891,8 @@ pub fn is_valid_payment_instruction(
     print_location: &[u8],
     cheque_maturity_date_present: bool,
     cheque_maturity_date: &[u8],
+    remittance_information_unstructured_present: bool,
+    remittance_information_unstructured: &[u8],
 ) -> bool
     ensures {
         result
@@ -927,6 +948,7 @@ pub fn is_valid_payment_instruction(
                 regional_clearing_zone_present regional_clearing_zone.now
                 print_location_present print_location.now
                 cheque_maturity_date_present cheque_maturity_date.now
+                remittance_information_unstructured_present remittance_information_unstructured.now
     }
 {
     text::is_valid(payment_information_identification)
@@ -992,6 +1014,7 @@ pub fn is_valid_payment_instruction(
             regional_clearing_zone_present, regional_clearing_zone,
             print_location_present, print_location,
             cheque_maturity_date_present, cheque_maturity_date,
+            remittance_information_unstructured_present, remittance_information_unstructured,
         )
 }
 
@@ -1105,6 +1128,8 @@ pub fn is_valid_message(
     print_location: &[u8],
     cheque_maturity_date_present: bool,
     cheque_maturity_date: &[u8],
+    remittance_information_unstructured_present: bool,
+    remittance_information_unstructured: &[u8],
 ) -> bool
     ensures {
         result
@@ -1165,6 +1190,7 @@ pub fn is_valid_message(
                 regional_clearing_zone_present regional_clearing_zone.now
                 print_location_present print_location.now
                 cheque_maturity_date_present cheque_maturity_date.now
+                remittance_information_unstructured_present remittance_information_unstructured.now
     }
 {
     is_valid_group_header(
@@ -1224,6 +1250,7 @@ pub fn is_valid_message(
             regional_clearing_zone_present, regional_clearing_zone,
             print_location_present, print_location,
             cheque_maturity_date_present, cheque_maturity_date,
+            remittance_information_unstructured_present, remittance_information_unstructured,
         )
 }
 
@@ -1313,6 +1340,8 @@ fn real_credit_transfer_is_valid() {
         b"London",
         true,
         b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
     ));
 }
 
@@ -1358,6 +1387,8 @@ fn present_bad_tax_creditor_tax_identification_makes_credit_transfer_invalid() {
         false,
         b"",
         true,
+        b"",
+        false,
         b"",
         false,
         b"",
@@ -1481,6 +1512,94 @@ fn present_bad_tax_total_taxable_base_amount_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
+    ));
+}
+
+#[test]
+#[total]
+fn present_bad_remittance_information_unstructured_makes_credit_transfer_invalid() {
+    assert!(!is_valid_credit_transfer(
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        b"DE89370400440532013000",
+        b"DEUTDEFF",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        true,
+        b"",
     ));
 }
 
@@ -1565,6 +1684,8 @@ fn present_bad_cheque_maturity_date_makes_credit_transfer_invalid() {
         b"",
         true,
         b"2023-02-30",
+        false,
+        b"",
     ));
 }
 
@@ -1649,6 +1770,8 @@ fn present_bad_tax_date_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -1682,6 +1805,8 @@ fn present_bad_mandate_identification_makes_credit_transfer_invalid() {
         false,
         b"",
         true,
+        b"",
+        false,
         b"",
         false,
         b"",
@@ -1817,6 +1942,8 @@ fn present_bad_mandate_date_of_verification_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -1901,6 +2028,8 @@ fn present_bad_mandate_electronic_signature_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -1931,6 +2060,8 @@ fn present_bad_exchange_rate_unit_currency_makes_credit_transfer_invalid() {
         b"",
         true,
         b"eur",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -2069,6 +2200,8 @@ fn present_bad_exchange_rate_contract_identification_makes_credit_transfer_inval
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -2153,6 +2286,8 @@ fn present_bad_instruction_for_creditor_agent_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -2172,6 +2307,8 @@ fn present_bad_creditor_name_makes_credit_transfer_invalid() {
         false,
         b"",
         true,
+        b"",
+        false,
         b"",
         false,
         b"",
@@ -2321,6 +2458,8 @@ fn present_bad_creditor_country_of_residence_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -2344,6 +2483,8 @@ fn present_bad_ultimate_creditor_name_makes_credit_transfer_invalid() {
         false,
         b"",
         true,
+        b"",
+        false,
         b"",
         false,
         b"",
@@ -2489,6 +2630,8 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_credit_transfer_inva
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -2503,6 +2646,8 @@ fn present_bad_intermediary_agent_1_bic_makes_credit_transfer_invalid() {
         b"DEUTDEFF",
         true,
         b"DEUTDEFF5",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -2657,6 +2802,8 @@ fn present_bad_intermediary_agent_2_bic_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -2741,6 +2888,8 @@ fn present_bad_intermediary_agent_3_bic_makes_credit_transfer_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -2753,6 +2902,8 @@ fn bad_iban_makes_credit_transfer_invalid() {
         b"EUR",
         b"DE89370400440532013001",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -2909,6 +3060,8 @@ fn empty_end_to_end_id_is_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -2921,6 +3074,8 @@ fn bad_currency_makes_credit_transfer_invalid() {
         b"eur",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -3117,6 +3272,8 @@ fn real_payment_instruction_is_valid() {
         b"London",
         true,
         b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
     ));
 }
 
@@ -3223,6 +3380,8 @@ fn present_bad_mandate_date_of_signature_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -3275,6 +3434,8 @@ fn present_bad_exchange_rate_unit_currency_makes_payment_instruction_invalid() {
         b"",
         true,
         b"eur",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -3435,6 +3596,8 @@ fn present_bad_instruction_for_creditor_agent_makes_payment_instruction_invalid(
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -3469,6 +3632,8 @@ fn payment_instruction_without_optional_payment_information_fields_is_valid() {
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -3647,6 +3812,8 @@ fn present_bad_payment_information_number_of_transactions_makes_payment_instruct
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -3681,6 +3848,8 @@ fn present_bad_payment_information_control_sum_makes_payment_instruction_invalid
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -3859,6 +4028,8 @@ fn present_bad_pooling_adjustment_date_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -3893,6 +4064,8 @@ fn present_bad_instruction_for_debtor_agent_makes_payment_instruction_invalid() 
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -4071,6 +4244,8 @@ fn bad_execution_date_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -4105,6 +4280,8 @@ fn empty_payment_information_identification_makes_payment_instruction_invalid() 
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -4283,6 +4460,8 @@ fn present_bad_debtor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -4317,6 +4496,8 @@ fn present_bad_debtor_country_of_residence_makes_payment_instruction_invalid() {
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -4495,6 +4676,8 @@ fn bad_debtor_agent_bic_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -4529,6 +4712,8 @@ fn present_bad_ultimate_debtor_name_makes_payment_instruction_invalid() {
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -4707,6 +4892,8 @@ fn present_bad_ultimate_debtor_country_of_residence_makes_payment_instruction_in
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -4741,6 +4928,8 @@ fn present_bad_charges_account_agent_bic_makes_payment_instruction_invalid() {
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -4919,6 +5108,8 @@ fn present_bad_creditor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -4957,6 +5148,8 @@ fn present_bad_intermediary_agent_2_bic_makes_payment_instruction_invalid() {
         b"",
         true,
         b"DEUTDEFF5",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -5073,6 +5266,8 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_payment_instruction_
         b"",
         true,
         b"D",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -5519,6 +5714,8 @@ fn real_message_is_valid() {
         b"London",
         true,
         b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
     ));
 }
 
@@ -5634,6 +5831,8 @@ fn present_bad_mandate_final_payment_date_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -5696,6 +5895,8 @@ fn present_bad_exchange_rate_contract_identification_makes_message_invalid() {
         false,
         b"",
         true,
+        b"",
+        false,
         b"",
         false,
         b"",
@@ -5864,6 +6065,8 @@ fn present_bad_instruction_for_creditor_agent_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -5907,6 +6110,8 @@ fn bad_group_header_makes_message_invalid() {
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -6094,6 +6299,8 @@ fn empty_payment_information_identification_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -6137,6 +6344,8 @@ fn present_bad_payment_information_number_of_transactions_makes_message_invalid(
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -6324,6 +6533,8 @@ fn present_bad_payment_information_control_sum_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -6367,6 +6578,8 @@ fn present_bad_pooling_adjustment_date_makes_message_invalid() {
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -6554,6 +6767,8 @@ fn present_bad_instruction_for_debtor_agent_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -6597,6 +6812,8 @@ fn present_bad_debtor_name_makes_message_invalid() {
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -6784,6 +7001,8 @@ fn bad_debtor_agent_bic_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -6827,6 +7046,8 @@ fn present_bad_ultimate_debtor_name_makes_message_invalid() {
         b"EUR",
         b"DE89370400440532013000",
         b"DEUTDEFF",
+        false,
+        b"",
         false,
         b"",
         false,
@@ -7014,6 +7235,8 @@ fn present_bad_charges_account_agent_bic_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -7064,6 +7287,8 @@ fn present_bad_creditor_name_makes_message_invalid() {
         false,
         b"",
         true,
+        b"",
+        false,
         b"",
         false,
         b"",
@@ -7244,6 +7469,8 @@ fn present_bad_intermediary_agent_3_bic_makes_message_invalid() {
         b"",
         false,
         b"",
+        false,
+        b"",
     ));
 }
 
@@ -7298,6 +7525,8 @@ fn present_bad_ultimate_creditor_name_makes_message_invalid() {
         false,
         b"",
         true,
+        b"",
+        false,
         b"",
         false,
         b"",
