@@ -20,12 +20,12 @@
       {
         "hooks": [
           {
-            "command": "sh .claude/hooks/journal.sh",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/journal.sh\"",
             "timeout": 15,
             "type": "command"
           },
           {
-            "command": "sh .claude/hooks/companion.sh",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/companion.sh\"",
             "timeout": 15,
             "type": "command"
           }
