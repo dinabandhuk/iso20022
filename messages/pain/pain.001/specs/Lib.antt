@@ -78,13 +78,33 @@ valid_initiating_party name_present name country_of_residence_present country_of
         && cond country_of_residence_present (valid_country_code country_of_residence) true
 
 abbrev pub valid_credit_transfer :
-    List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
-valid_credit_transfer end_to_end_id amount currency creditor_iban creditor_bic =
+    List ℕ → List ℕ → List ℕ → List ℕ → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool
+valid_credit_transfer
+    end_to_end_id amount currency creditor_iban creditor_bic
+    intermediary_agent_1_bic_present intermediary_agent_1_bic
+    intermediary_agent_2_bic_present intermediary_agent_2_bic
+    intermediary_agent_3_bic_present intermediary_agent_3_bic
+    creditor_name_present creditor_name
+    creditor_country_of_residence_present creditor_country_of_residence
+    ultimate_creditor_name_present ultimate_creditor_name
+    ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence =
     Rattle.text.specs.valid end_to_end_id
         && Rattle.amount.specs.valid amount
         && Rattle.currency.specs.valid currency
         && Rattle.iban.specs.valid creditor_iban
         && Rattle.bic.specs.valid creditor_bic
+        && cond intermediary_agent_1_bic_present (Rattle.bic.specs.valid intermediary_agent_1_bic) true
+        && cond intermediary_agent_2_bic_present (Rattle.bic.specs.valid intermediary_agent_2_bic) true
+        && cond intermediary_agent_3_bic_present (Rattle.bic.specs.valid intermediary_agent_3_bic) true
+        && valid_initiating_party
+            creditor_name_present creditor_name
+            creditor_country_of_residence_present creditor_country_of_residence
+        && valid_initiating_party
+            ultimate_creditor_name_present ultimate_creditor_name
+            ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
 
 abbrev pub valid_requested_execution_date : Bool → List ℕ → Bool
 valid_requested_execution_date is_datetime s =
@@ -95,7 +115,10 @@ abbrev pub valid_payment_instruction :
     Bool → List ℕ → Bool → List ℕ → List ℕ →
     Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ →
-    Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
+    Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool
 valid_payment_instruction
     payment_information_identification
     payment_information_number_of_transactions_present payment_information_number_of_transactions
@@ -109,7 +132,14 @@ valid_payment_instruction
     ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence
     charges_account_agent_bic_present charges_account_agent_bic
     requested_execution_date_is_datetime requested_execution_date
-    end_to_end_id amount currency creditor_iban creditor_bic =
+    end_to_end_id amount currency creditor_iban creditor_bic
+    intermediary_agent_1_bic_present intermediary_agent_1_bic
+    intermediary_agent_2_bic_present intermediary_agent_2_bic
+    intermediary_agent_3_bic_present intermediary_agent_3_bic
+    creditor_name_present creditor_name
+    creditor_country_of_residence_present creditor_country_of_residence
+    ultimate_creditor_name_present ultimate_creditor_name
+    ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence =
     Rattle.text.specs.valid payment_information_identification
         && cond payment_information_number_of_transactions_present
             (valid_number_of_transactions payment_information_number_of_transactions) true
@@ -125,7 +155,15 @@ valid_payment_instruction
             ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence
         && cond charges_account_agent_bic_present (Rattle.bic.specs.valid charges_account_agent_bic) true
         && valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
-        && valid_credit_transfer end_to_end_id amount currency creditor_iban creditor_bic
+        && valid_credit_transfer
+            end_to_end_id amount currency creditor_iban creditor_bic
+            intermediary_agent_1_bic_present intermediary_agent_1_bic
+            intermediary_agent_2_bic_present intermediary_agent_2_bic
+            intermediary_agent_3_bic_present intermediary_agent_3_bic
+            creditor_name_present creditor_name
+            creditor_country_of_residence_present creditor_country_of_residence
+            ultimate_creditor_name_present ultimate_creditor_name
+            ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
 
 abbrev pub valid_group_header :
     List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
@@ -147,7 +185,10 @@ abbrev pub valid_message :
     Bool → List ℕ → Bool → List ℕ → List ℕ →
     Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ →
-    Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool
+    Bool → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool
 valid_message
     message_id creation_date_time number_of_transactions control_sum_present control_sum
     initiating_party_name_present initiating_party_name
@@ -164,7 +205,14 @@ valid_message
     ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence
     charges_account_agent_bic_present charges_account_agent_bic
     requested_execution_date_is_datetime requested_execution_date
-    end_to_end_id amount currency creditor_iban creditor_bic =
+    end_to_end_id amount currency creditor_iban creditor_bic
+    intermediary_agent_1_bic_present intermediary_agent_1_bic
+    intermediary_agent_2_bic_present intermediary_agent_2_bic
+    intermediary_agent_3_bic_present intermediary_agent_3_bic
+    creditor_name_present creditor_name
+    creditor_country_of_residence_present creditor_country_of_residence
+    ultimate_creditor_name_present ultimate_creditor_name
+    ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence =
     valid_group_header
         message_id creation_date_time number_of_transactions control_sum_present control_sum
         initiating_party_name_present initiating_party_name
@@ -183,3 +231,10 @@ valid_message
             charges_account_agent_bic_present charges_account_agent_bic
             requested_execution_date_is_datetime requested_execution_date
             end_to_end_id amount currency creditor_iban creditor_bic
+            intermediary_agent_1_bic_present intermediary_agent_1_bic
+            intermediary_agent_2_bic_present intermediary_agent_2_bic
+            intermediary_agent_3_bic_present intermediary_agent_3_bic
+            creditor_name_present creditor_name
+            creditor_country_of_residence_present creditor_country_of_residence
+            ultimate_creditor_name_present ultimate_creditor_name
+            ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence

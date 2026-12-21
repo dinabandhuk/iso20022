@@ -17,6 +17,20 @@ fn check(
         currency.as_bytes(),
         creditor_iban.as_bytes(),
         creditor_bic.as_bytes(),
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
+        false,
+        b"",
     );
     let mark = if got == expected { "ok" } else { "MISMATCH" };
     println!(

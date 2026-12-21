@@ -79,11 +79,31 @@ unattended work), and
 `PaymentMethod` (its `PaymentMethod3Code` enumeration's wire-format
 values aren't in the eRepository export this project uses, only the
 long-form code names, so not modeled without an authoritative source for
-the actual codes). `CreditTransferTransactionInformation` (per
-transaction, repeatable — repetition/grouping itself out of scope, one
-transaction modeled as a flat bag of fields): `EndToEndIdentification`
-(via `common/text`) + amount + currency + creditor IBAN + creditor BIC.
-No postal addresses, no remittance info anywhere. `tests/smoke` still
+the actual codes). `CreditTransferTransactionInformation`
+(`CreditTransferTransaction76`, per transaction, repeatable —
+repetition/grouping itself out of scope, one transaction modeled as a
+flat bag of fields): `EndToEndIdentification` (via `common/text`) +
+amount + currency + creditor IBAN (a pre-existing simplification —
+`CreditorAccount`'s real type is `CashAccount40`, the same IBAN-vs-`Other`
+choice type left open for `DebtorAccount`/`ChargesAccount`, not revisited
+here) + creditor BIC, plus `IntermediaryAgent1`/`2`/`3` (each the exact
+same `BranchAndFinancialInstitutionIdentification8` type as
+`CreditorAgent`, a separate optional BICFI-only slice per agent) and
+`Creditor`/`UltimateCreditor` (both the same `PartyIdentification272`
+type as `Debtor`/`UltimateDebtor`, reusing `is_valid_initiating_party`
+directly). Not yet covered at this level: `PaymentTypeInformation`,
+`UltimateDebtor` and `InstructionForDebtorAgent` (both have their own
+eRepository cross-field mutual-exclusion rule against the
+`PaymentInstruction51`-level field of the same name, and
+`InstructionForDebtorAgent` here is a composite, not the plain
+`Max140Text` the `PaymentInstruction51`-level field is),
+`ExchangeRateInformation`, `MandateRelatedInformation`,
+`ChequeInstruction`, `CreditorAgentAccount` and the three
+`IntermediaryAgent` accounts (all `CashAccount40`),
+`InstructionForCreditorAgent` (a composite), `Purpose`,
+`RegulatoryReporting`, `Tax`, `RelatedRemittanceInformation`, and
+`RemittanceInformation`. No postal addresses, no remittance info
+anywhere. `tests/smoke` still
 just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) — it's
 not a template for real work; `common/bic`, `common/iban`,
 `common/currency`, `common/amount`, `common/date`, `common/datetime`,
