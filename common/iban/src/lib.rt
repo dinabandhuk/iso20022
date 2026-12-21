@@ -3,8 +3,8 @@
 //! Matches the ISO 20022 eRepository's `IBAN2007Identifier` simple type:
 //! `[A-Z]{2,2}[0-9]{2,2}[a-zA-Z0-9]{1,30}` — a two-letter country code, two
 //! check digits, then 1 to 30 alphanumeric characters (lowercase allowed), so
-//! an IBAN is 4 to 34 bytes long. This is the structural check only; the
-//! MOD-97-10 checksum is not part of this crate.
+//! an IBAN is 4 to 34 bytes long. The ISO 7064 MOD 97-10 checksum is also
+//! checked here (`checksum`/`checksum_valid`/`is_valid` below).
 
 #[total]
 fn is_upper(c: u8) -> bool
