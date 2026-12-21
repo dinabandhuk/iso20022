@@ -114,7 +114,25 @@ composites) are left out. Grouped into its own
 `is_valid_initiating_party` already uses — not just for symmetry, but
 because folding all 6 checks directly into `is_valid_credit_transfer`'s
 own flat conjunction (16 optional fields at that point) made its return
-goal too large for the default proof tactic to resolve automatically).
+goal too large for the default proof tactic to resolve automatically),
+and `Tax` (`TaxData1`'s 9 of 11 sub-fields: `Creditor` (`TaxParty1`) and
+`Debtor`/`UltimateDebtor` (`TaxParty2` — a distinct but identically-shaped
+eRepository type, confirmed by direct lookup rather than assumed to be
+`PartyIdentification272`), each checked via a new shared
+`is_valid_tax_party` function covering their own `TaxIdentification`/
+`RegistrationIdentification`/`TaxType` (all `Max35Text`), plus
+`AdministrationZone`/`Method` (`common/text`'s `Max35Text`),
+`ReferenceNumber` (`common/text`'s `Max140Text`, via `is_valid_name` —
+correcting an initial assumption of `Max35Text`, caught by direct
+eRepository lookup before coding), `TotalTaxableBaseAmount`/
+`TotalTaxAmount` (`common/amount`'s `ActiveOrHistoricCurrencyAndAmount`),
+and `Date` (`common/date`'s `ISODate`); `SequenceNumber` (a plain
+`Number` — `totalDigits="18" fractionDigits="0"`, an integer-only facet
+no existing predicate covers) and `Record` (a composite) are left out.
+Grouped into its own `is_valid_tax`/`is_valid_tax_party` pair from the
+start — the same pattern as `is_valid_mandate_related_information`,
+applied proactively this time to avoid repeating that proof-tactic
+scaling failure rather than discovering it again).
 Not yet covered at this
 level: `PaymentTypeInformation`, `UltimateDebtor` and
 `InstructionForDebtorAgent` (both have their own eRepository cross-field
@@ -123,10 +141,11 @@ the same name, and `InstructionForDebtorAgent` here is a composite, not
 the plain `Max140Text` the `PaymentInstruction51`-level field is),
 `ExchangeRateInformation`'s own `ExchangeRate`/`RateType` sub-fields (see
 above), `MandateRelatedInformation`'s own `Type`/`Frequency`/`Reason`
-sub-fields (see above),
+sub-fields (see above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
+(see above),
 `ChequeInstruction`, `CreditorAgentAccount` and the three
 `IntermediaryAgent` accounts (all `CashAccount40`), `Purpose`,
-`RegulatoryReporting`, `Tax`, `RelatedRemittanceInformation`, and
+`RegulatoryReporting`, `RelatedRemittanceInformation`, and
 `RemittanceInformation`. No postal addresses, no remittance info
 anywhere. `tests/smoke` still
 just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) — it's

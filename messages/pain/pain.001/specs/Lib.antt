@@ -99,8 +99,64 @@ valid_mandate_related_information
         && cond first_payment_date_present (Rattle.date.specs.valid first_payment_date) true
         && cond final_payment_date_present (Rattle.date.specs.valid final_payment_date) true
 
+abbrev pub valid_tax_party : Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
+valid_tax_party
+    tax_identification_present tax_identification
+    registration_identification_present registration_identification
+    tax_type_present tax_type =
+    cond tax_identification_present (Rattle.text.specs.valid tax_identification) true
+        && cond registration_identification_present
+            (Rattle.text.specs.valid registration_identification) true
+        && cond tax_type_present (Rattle.text.specs.valid tax_type) true
+
+abbrev pub valid_tax :
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
+valid_tax
+    creditor_tax_identification_present creditor_tax_identification
+    creditor_registration_identification_present creditor_registration_identification
+    creditor_tax_type_present creditor_tax_type
+    debtor_tax_identification_present debtor_tax_identification
+    debtor_registration_identification_present debtor_registration_identification
+    debtor_tax_type_present debtor_tax_type
+    ultimate_debtor_tax_identification_present ultimate_debtor_tax_identification
+    ultimate_debtor_registration_identification_present ultimate_debtor_registration_identification
+    ultimate_debtor_tax_type_present ultimate_debtor_tax_type
+    administration_zone_present administration_zone
+    reference_number_present reference_number
+    method_present method
+    total_taxable_base_amount_present total_taxable_base_amount
+    total_tax_amount_present total_tax_amount
+    date_present date =
+    valid_tax_party
+        creditor_tax_identification_present creditor_tax_identification
+        creditor_registration_identification_present creditor_registration_identification
+        creditor_tax_type_present creditor_tax_type
+        && valid_tax_party
+            debtor_tax_identification_present debtor_tax_identification
+            debtor_registration_identification_present debtor_registration_identification
+            debtor_tax_type_present debtor_tax_type
+        && valid_tax_party
+            ultimate_debtor_tax_identification_present ultimate_debtor_tax_identification
+            ultimate_debtor_registration_identification_present ultimate_debtor_registration_identification
+            ultimate_debtor_tax_type_present ultimate_debtor_tax_type
+        && cond administration_zone_present (Rattle.text.specs.valid administration_zone) true
+        && cond reference_number_present (valid_name reference_number) true
+        && cond method_present (Rattle.text.specs.valid method) true
+        && cond total_taxable_base_amount_present (Rattle.amount.specs.valid total_taxable_base_amount) true
+        && cond total_tax_amount_present (Rattle.amount.specs.valid total_tax_amount) true
+        && cond date_present (Rattle.date.specs.valid date) true
+
 abbrev pub valid_credit_transfer :
     List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
@@ -125,7 +181,22 @@ valid_credit_transfer
     mandate_date_of_verification_present mandate_date_of_verification
     mandate_electronic_signature_present mandate_electronic_signature
     mandate_first_payment_date_present mandate_first_payment_date
-    mandate_final_payment_date_present mandate_final_payment_date =
+    mandate_final_payment_date_present mandate_final_payment_date
+    tax_creditor_tax_identification_present tax_creditor_tax_identification
+    tax_creditor_registration_identification_present tax_creditor_registration_identification
+    tax_creditor_tax_type_present tax_creditor_tax_type
+    tax_debtor_tax_identification_present tax_debtor_tax_identification
+    tax_debtor_registration_identification_present tax_debtor_registration_identification
+    tax_debtor_tax_type_present tax_debtor_tax_type
+    tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
+    tax_ultimate_debtor_registration_identification_present tax_ultimate_debtor_registration_identification
+    tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
+    tax_administration_zone_present tax_administration_zone
+    tax_reference_number_present tax_reference_number
+    tax_method_present tax_method
+    tax_total_taxable_base_amount_present tax_total_taxable_base_amount
+    tax_total_tax_amount_present tax_total_tax_amount
+    tax_date_present tax_date =
     Rattle.text.specs.valid end_to_end_id
         && Rattle.amount.specs.valid amount
         && Rattle.currency.specs.valid currency
@@ -151,6 +222,23 @@ valid_credit_transfer
             mandate_electronic_signature_present mandate_electronic_signature
             mandate_first_payment_date_present mandate_first_payment_date
             mandate_final_payment_date_present mandate_final_payment_date
+        && valid_tax
+            tax_creditor_tax_identification_present tax_creditor_tax_identification
+            tax_creditor_registration_identification_present tax_creditor_registration_identification
+            tax_creditor_tax_type_present tax_creditor_tax_type
+            tax_debtor_tax_identification_present tax_debtor_tax_identification
+            tax_debtor_registration_identification_present tax_debtor_registration_identification
+            tax_debtor_tax_type_present tax_debtor_tax_type
+            tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
+            tax_ultimate_debtor_registration_identification_present
+            tax_ultimate_debtor_registration_identification
+            tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
+            tax_administration_zone_present tax_administration_zone
+            tax_reference_number_present tax_reference_number
+            tax_method_present tax_method
+            tax_total_taxable_base_amount_present tax_total_taxable_base_amount
+            tax_total_tax_amount_present tax_total_tax_amount
+            tax_date_present tax_date
 
 abbrev pub valid_requested_execution_date : Bool → List ℕ → Bool
 valid_requested_execution_date is_datetime s =
@@ -162,6 +250,11 @@ abbrev pub valid_payment_instruction :
     List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → List ℕ → List ℕ →
     List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
@@ -197,7 +290,22 @@ valid_payment_instruction
     mandate_date_of_verification_present mandate_date_of_verification
     mandate_electronic_signature_present mandate_electronic_signature
     mandate_first_payment_date_present mandate_first_payment_date
-    mandate_final_payment_date_present mandate_final_payment_date =
+    mandate_final_payment_date_present mandate_final_payment_date
+    tax_creditor_tax_identification_present tax_creditor_tax_identification
+    tax_creditor_registration_identification_present tax_creditor_registration_identification
+    tax_creditor_tax_type_present tax_creditor_tax_type
+    tax_debtor_tax_identification_present tax_debtor_tax_identification
+    tax_debtor_registration_identification_present tax_debtor_registration_identification
+    tax_debtor_tax_type_present tax_debtor_tax_type
+    tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
+    tax_ultimate_debtor_registration_identification_present tax_ultimate_debtor_registration_identification
+    tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
+    tax_administration_zone_present tax_administration_zone
+    tax_reference_number_present tax_reference_number
+    tax_method_present tax_method
+    tax_total_taxable_base_amount_present tax_total_taxable_base_amount
+    tax_total_tax_amount_present tax_total_tax_amount
+    tax_date_present tax_date =
     Rattle.text.specs.valid payment_information_identification
         && cond payment_information_number_of_transactions_present
             (valid_number_of_transactions payment_information_number_of_transactions) true
@@ -231,6 +339,22 @@ valid_payment_instruction
             mandate_electronic_signature_present mandate_electronic_signature
             mandate_first_payment_date_present mandate_first_payment_date
             mandate_final_payment_date_present mandate_final_payment_date
+            tax_creditor_tax_identification_present tax_creditor_tax_identification
+            tax_creditor_registration_identification_present tax_creditor_registration_identification
+            tax_creditor_tax_type_present tax_creditor_tax_type
+            tax_debtor_tax_identification_present tax_debtor_tax_identification
+            tax_debtor_registration_identification_present tax_debtor_registration_identification
+            tax_debtor_tax_type_present tax_debtor_tax_type
+            tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
+            tax_ultimate_debtor_registration_identification_present
+            tax_ultimate_debtor_registration_identification
+            tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
+            tax_administration_zone_present tax_administration_zone
+            tax_reference_number_present tax_reference_number
+            tax_method_present tax_method
+            tax_total_taxable_base_amount_present tax_total_taxable_base_amount
+            tax_total_tax_amount_present tax_total_tax_amount
+            tax_date_present tax_date
 
 abbrev pub valid_group_header :
     List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
@@ -253,6 +377,11 @@ abbrev pub valid_message :
     Bool → List ℕ → Bool → List ℕ → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
@@ -292,7 +421,22 @@ valid_message
     mandate_date_of_verification_present mandate_date_of_verification
     mandate_electronic_signature_present mandate_electronic_signature
     mandate_first_payment_date_present mandate_first_payment_date
-    mandate_final_payment_date_present mandate_final_payment_date =
+    mandate_final_payment_date_present mandate_final_payment_date
+    tax_creditor_tax_identification_present tax_creditor_tax_identification
+    tax_creditor_registration_identification_present tax_creditor_registration_identification
+    tax_creditor_tax_type_present tax_creditor_tax_type
+    tax_debtor_tax_identification_present tax_debtor_tax_identification
+    tax_debtor_registration_identification_present tax_debtor_registration_identification
+    tax_debtor_tax_type_present tax_debtor_tax_type
+    tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
+    tax_ultimate_debtor_registration_identification_present tax_ultimate_debtor_registration_identification
+    tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
+    tax_administration_zone_present tax_administration_zone
+    tax_reference_number_present tax_reference_number
+    tax_method_present tax_method
+    tax_total_taxable_base_amount_present tax_total_taxable_base_amount
+    tax_total_tax_amount_present tax_total_tax_amount
+    tax_date_present tax_date =
     valid_group_header
         message_id creation_date_time number_of_transactions control_sum_present control_sum
         initiating_party_name_present initiating_party_name
@@ -327,3 +471,19 @@ valid_message
             mandate_electronic_signature_present mandate_electronic_signature
             mandate_first_payment_date_present mandate_first_payment_date
             mandate_final_payment_date_present mandate_final_payment_date
+            tax_creditor_tax_identification_present tax_creditor_tax_identification
+            tax_creditor_registration_identification_present tax_creditor_registration_identification
+            tax_creditor_tax_type_present tax_creditor_tax_type
+            tax_debtor_tax_identification_present tax_debtor_tax_identification
+            tax_debtor_registration_identification_present tax_debtor_registration_identification
+            tax_debtor_tax_type_present tax_debtor_tax_type
+            tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
+            tax_ultimate_debtor_registration_identification_present
+            tax_ultimate_debtor_registration_identification
+            tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
+            tax_administration_zone_present tax_administration_zone
+            tax_reference_number_present tax_reference_number
+            tax_method_present tax_method
+            tax_total_taxable_base_amount_present tax_total_taxable_base_amount
+            tax_total_tax_amount_present tax_total_tax_amount
+            tax_date_present tax_date
