@@ -31,6 +31,18 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/rattlegraph-nudge.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }
