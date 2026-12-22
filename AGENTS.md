@@ -237,6 +237,12 @@ checked. `ChequeFrom`, `DeliverTo` and the remittance location's address are
 `common/address`'s `NameAndAddress`. This replaces what the text here says
 about `PaymentMethod` and the cheque rules being left out.
 
+`common/party` is `PartyIdentification272` in full: `Name`, `PostalAddress`,
+`Identification` (organisation or private), `CountryOfResidence` and
+`ContactDetails` (`PhoneNumber` is `\+[0-9]{1,3}-[0-9()+\-]{1,30}`). A code
+set restricted from a parent takes only its own codes, so list them from
+the restricted set's entries, not the parent's.
+
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by
 `common/iban`, or `Other`: 1 to 34 characters with optional scheme name and

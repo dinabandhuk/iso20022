@@ -1,0 +1,143 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
+from native.List use get_or, length
+from RattleOwnership.References use RefValue
+from Rattle.account.types use Code, CodeOrProprietary, Proprietary
+from Rattle.address.types use PostalAddress
+from Rattle.party.types use Birth, Contact, GenericId, Identification, Organisation, OtherContact, Party, Private
+
+abbrev pub word : ℕ → ℕ → ℕ → ℕ → List ℕ → Bool
+word a b c d s =
+    eqb (length s) 4 && eqb (get_or s 0 0) a && eqb (get_or s 1 0) b && eqb (get_or s 2 0) c
+        && eqb (get_or s 3 0) d
+
+abbrev pub digit : ℕ → Bool
+digit c = leb 48 c && leb c 57
+
+-- '(' 40, ')' 41, '+' 43, '-' 45
+abbrev pub in_number : ℕ → Bool
+in_number c = digit c || eqb c 40 || eqb c 41 || eqb c 43 || eqb c 45
+
+abbrev pub phone_step : (ℕ × ℕ × ℕ) → ℕ → (ℕ × ℕ × ℕ)
+phone_step (phase, code, number) c =
+    cond (eqb phase 0) (cond (eqb c 43) (1, code, number) (3, code, number))
+    (cond (eqb phase 1)
+        (cond (digit c && leb (code + 1) 3) (1, code + 1, number)
+            (cond (eqb c 45 && leb 1 code) (2, code, number) (3, code, number)))
+    (cond (eqb phase 2)
+        (cond (in_number c && leb (number + 1) 30) (2, code, number + 1) (3, code, number))
+    (phase, code, number)))
+
+abbrev pub phone_fold : (ℕ × ℕ × ℕ) → List ℕ → (ℕ × ℕ × ℕ)
+phone_fold st [] = st
+phone_fold st (c ∷ rest) = phone_fold (phone_step st c) rest
+
+abbrev pub phone_done : (ℕ × ℕ × ℕ) → Bool
+phone_done (phase, _, number) = eqb phase 2 && leb 1 number
+
+-- \+[0-9]{1,3}-[0-9()+\-]{1,30}
+abbrev pub valid_phone : List ℕ → Bool
+valid_phone s = phone_done (phone_fold (0, 0, 0) s)
+
+abbrev pub optional : ℕ → Option (RefValue (List ℕ)) → Bool
+optional _ None = true
+optional max (Some free) = Rattle.text.specs.bounded max free.now
+
+abbrev pub phone : Option (RefValue (List ℕ)) → Bool
+phone None = true
+phone (Some number) = valid_phone number.now
+
+-- DOCT, MADM, MISS, MIST, MIKS
+abbrev pub prefix : Option (RefValue (List ℕ)) → Bool
+prefix None = true
+prefix (Some code) =
+    let code = code.now in
+    word 68 79 67 84 code
+        || word 77 65 68 77 code
+        || word 77 73 83 83 code
+        || word 77 73 83 84 code
+        || word 77 73 75 83 code
+
+-- MAIL, FAXX, LETT, CELL, ONLI, PHON
+abbrev pub method : Option (RefValue (List ℕ)) → Bool
+method None = true
+method (Some code) =
+    let code = code.now in
+    word 77 65 73 76 code
+        || word 70 65 88 88 code
+        || word 76 69 84 84 code
+        || word 67 69 76 76 code
+        || word 79 78 76 73 code
+        || word 80 72 79 78 code
+
+abbrev pub scheme : Option CodeOrProprietary → Bool
+scheme None = true
+scheme (Some (Code code)) = Rattle.text.specs.bounded 4 code.now
+scheme (Some (Proprietary free)) = Rattle.text.specs.bounded 35 free.now
+
+abbrev pub generic : GenericId → Bool
+generic it =
+    Rattle.text.specs.bounded 256 it.identification.now && scheme it.scheme && optional 35 it.issuer
+
+abbrev pub generics : Bool → List GenericId → Bool
+generics ok [] = ok
+generics ok (item ∷ rest) = generics (cond (generic item) ok false) rest
+
+abbrev pub country_code : List ℕ → Bool
+country_code s =
+    eqb (length s) 2 && leb 65 (get_or s 0 0) && leb (get_or s 0 0) 90 && leb 65 (get_or s 1 0)
+        && leb (get_or s 1 0) 90
+
+abbrev pub birth : Option Birth → Bool
+birth None = true
+birth (Some it) =
+    Rattle.date.specs.valid it.date.now && optional 35 it.province
+        && Rattle.text.specs.bounded 35 it.city.now && country_code it.country.now
+
+abbrev pub any_bic : Option (RefValue (List ℕ)) → Bool
+any_bic None = true
+any_bic (Some code) = Rattle.bic.specs.valid code.now
+
+abbrev pub any_lei : Option (RefValue (List ℕ)) → Bool
+any_lei None = true
+any_lei (Some code) = Rattle.agent.specs.valid_lei code.now
+
+abbrev pub identification : Option Identification → Bool
+identification None = true
+identification (Some (Organisation bic lei other)) =
+    any_bic bic && any_lei lei && generics true other.now
+identification (Some (Private born other)) = birth born && generics true other.now
+
+abbrev pub other_contact : OtherContact → Bool
+other_contact it = Rattle.text.specs.bounded 4 it.channel.now && optional 128 it.identification
+
+abbrev pub other_contacts : Bool → List OtherContact → Bool
+other_contacts ok [] = ok
+other_contacts ok (item ∷ rest) = other_contacts (cond (other_contact item) ok false) rest
+
+abbrev pub contact : Option Contact → Bool
+contact None = true
+contact (Some it) =
+    prefix it.name_prefix && phone it.phone && phone it.mobile && phone it.fax
+        && optional 140 it.name
+        && optional 2048 it.url
+        && optional 256 it.email
+        && optional 35 it.email_purpose
+        && optional 35 it.job_title
+        && optional 35 it.responsibility
+        && optional 70 it.department
+        && other_contacts true it.other.now && method it.preferred_method
+
+abbrev pub postal_address : Option PostalAddress → Bool
+postal_address None = true
+postal_address (Some it) = Rattle.address.specs.valid it
+
+abbrev pub residence : Option (RefValue (List ℕ)) → Bool
+residence None = true
+residence (Some code) = country_code code.now
+
+abbrev pub valid : Party → Bool
+valid party =
+    optional 140 party.name && postal_address party.postal_address
+        && identification party.identification && residence party.country_of_residence
+        && contact party.contact

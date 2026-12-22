@@ -1,0 +1,25 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.party.crate.given use is_valid_phone-given, are_generic-given, are_other_contacts-given
+from Rattle.party.specs use phone_fold, generics, other_contacts
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use true, ◌≡◌, ◌≤◌, ◌+◌
+
+abbrev pub is_valid_phone {𝓁} : is_valid_phone-given {𝓁, _}
+is_valid_phone = record {
+  bytes = λ now.
+      now.code ≤ 3
+          × now.number ≤ 30
+          × phone_fold (now.phase, now.code, now.number) now.bytes-iterator ≡ phone_fold (0, 0, 0) now.s.now;
+}
+
+abbrev pub are_generic {𝓁} : are_generic-given {𝓁, _}
+are_generic = record {
+  loop-item = λ now. generics now.ok now.item-iterator ≡ generics true now.items.now;
+}
+
+abbrev pub are_other_contacts {𝓁} : are_other_contacts-given {𝓁, _}
+are_other_contacts = record {
+  loop-item = λ now. other_contacts now.ok now.item-iterator ≡ other_contacts true now.items.now;
+}

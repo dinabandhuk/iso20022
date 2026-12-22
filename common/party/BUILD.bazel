@@ -1,0 +1,14 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "party",
+    deps = [
+        "//common/account",
+        "//common/address",
+        "//common/agent",
+        "//common/bic",
+        "//common/date",
+        "//common/text",
+        "@rattle//library/std",
+    ],
+)

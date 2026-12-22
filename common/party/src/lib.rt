@@ -1,0 +1,716 @@
+//! `PartyIdentification272`: a party, with every field optional.
+
+use account::CodeOrProprietary;
+use address::{PostalAddress, no_address};
+
+/// `GenericOrganisationIdentification3` and `GenericPersonIdentification2`, which are alike.
+#[derive(Clone, Copy)]
+pub struct GenericId<'a> {
+    pub identification: &'a [u8],
+    /// An external code of 1 to 4 characters, or `Max35Text`.
+    pub scheme: Option<CodeOrProprietary<'a>>,
+    pub issuer: Option<&'a [u8]>,
+}
+
+/// `DateAndPlaceOfBirth1`.
+#[derive(Clone, Copy)]
+pub struct Birth<'a> {
+    pub date: &'a [u8],
+    pub province: Option<&'a [u8]>,
+    pub city: &'a [u8],
+    pub country: &'a [u8],
+}
+
+/// `Party52Choice`.
+#[derive(Clone, Copy)]
+pub enum Identification<'a> {
+    Organisation { any_bic: Option<&'a [u8]>, lei: Option<&'a [u8]>, other: &'a [GenericId<'a>] },
+    Private { birth: Option<Birth<'a>>, other: &'a [GenericId<'a>] },
+}
+
+/// `OtherContact1`.
+#[derive(Clone, Copy)]
+pub struct OtherContact<'a> {
+    pub channel: &'a [u8],
+    pub identification: Option<&'a [u8]>,
+}
+
+/// `Contact13`.
+#[derive(Clone, Copy)]
+pub struct Contact<'a> {
+    /// `NamePrefix2Code`.
+    pub name_prefix: Option<&'a [u8]>,
+    pub phone: Option<&'a [u8]>,
+    pub mobile: Option<&'a [u8]>,
+    pub fax: Option<&'a [u8]>,
+    pub name: Option<&'a [u8]>,
+    pub url: Option<&'a [u8]>,
+    pub email: Option<&'a [u8]>,
+    pub email_purpose: Option<&'a [u8]>,
+    pub job_title: Option<&'a [u8]>,
+    pub responsibility: Option<&'a [u8]>,
+    pub department: Option<&'a [u8]>,
+    pub other: &'a [OtherContact<'a>],
+    /// `PreferredContactMethod2Code`.
+    pub preferred_method: Option<&'a [u8]>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Party<'a> {
+    pub name: Option<&'a [u8]>,
+    pub postal_address: Option<PostalAddress<'a>>,
+    pub identification: Option<Identification<'a>>,
+    pub country_of_residence: Option<&'a [u8]>,
+    pub contact: Option<Contact<'a>>,
+}
+
+#[total]
+pub fn no_party<'a>() -> Party<'a>
+    ensures {
+        (result.name ≡ None)
+            × (result.postal_address ≡ None)
+            × (result.identification ≡ None)
+            × (result.country_of_residence ≡ None)
+            × (result.contact ≡ None)
+    }
+{
+    Party {
+        name: None,
+        postal_address: None,
+        identification: None,
+        country_of_residence: None,
+        contact: None,
+    }
+}
+
+#[total]
+pub fn no_contact<'a>() -> Contact<'a>
+    ensures {
+        (result.other.now ≡ [])
+            × (result.name_prefix ≡ None)
+            × (result.phone ≡ None)
+            × (result.mobile ≡ None)
+            × (result.fax ≡ None)
+            × (result.name ≡ None)
+            × (result.url ≡ None)
+            × (result.email ≡ None)
+            × (result.email_purpose ≡ None)
+            × (result.job_title ≡ None)
+            × (result.responsibility ≡ None)
+            × (result.department ≡ None)
+            × (result.preferred_method ≡ None)
+    }
+{
+    Contact {
+        name_prefix: None,
+        phone: None,
+        mobile: None,
+        fax: None,
+        name: None,
+        url: None,
+        email: None,
+        email_purpose: None,
+        job_title: None,
+        responsibility: None,
+        department: None,
+        preferred_method: None,
+        other: &[],
+    }
+}
+
+/// The phase (0 before `+`, 1 in the country code, 2 in the number, 3 refused) and the characters in
+/// the two counted parts, after one more byte.
+#[total]
+pub fn is_valid_phone(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_phone s.now }
+{
+    let mut phase: u8 = 0;
+    let mut code: usize = 0;
+    let mut number: usize = 0;
+    'bytes: for &c in s {
+        let digit = c >= b'0' && c <= b'9';
+        if phase == 0 {
+            phase = if c == b'+' { 1 } else { 3 };
+        } else if phase == 1 {
+            if digit && code < 3 {
+                code += 1;
+            } else if c == b'-' && code > 0 {
+                phase = 2;
+            } else {
+                phase = 3;
+            }
+        } else if phase == 2 {
+            if (digit || c == b'(' || c == b')' || c == b'+' || c == b'-') && number < 30 {
+                number += 1;
+            } else {
+                phase = 3;
+            }
+        }
+    }
+    phase == 2 && number > 0
+}
+
+#[total]
+fn is_word(s: &[u8], a: u8, b: u8, c: u8, d: u8) -> bool
+    ensures { result ≡ specs.word a b c d s.now }
+{
+    s.len() == 4 && s[0] == a && s[1] == b && s[2] == c && s[3] == d
+}
+
+#[total]
+fn is_text(value: Option<&[u8]>, max: usize) -> bool
+    ensures { result ≡ specs.optional max value }
+{
+    match value {
+        None => true,
+        Some(free) => text::is_bounded(free, max),
+    }
+}
+
+#[total]
+fn is_phone(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.phone value }
+{
+    match value {
+        None => true,
+        Some(number) => is_valid_phone(number),
+    }
+}
+
+#[total]
+fn is_prefix(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.prefix value }
+{
+    match value {
+        None => true,
+        Some(code) => {
+            is_word(code, b'D', b'O', b'C', b'T')
+                || is_word(code, b'M', b'A', b'D', b'M')
+                || is_word(code, b'M', b'I', b'S', b'S')
+                || is_word(code, b'M', b'I', b'S', b'T')
+                || is_word(code, b'M', b'I', b'K', b'S')
+        }
+    }
+}
+
+#[total]
+fn is_method(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.method value }
+{
+    match value {
+        None => true,
+        Some(code) => {
+            is_word(code, b'M', b'A', b'I', b'L')
+                || is_word(code, b'F', b'A', b'X', b'X')
+                || is_word(code, b'L', b'E', b'T', b'T')
+                || is_word(code, b'C', b'E', b'L', b'L')
+                || is_word(code, b'O', b'N', b'L', b'I')
+                || is_word(code, b'P', b'H', b'O', b'N')
+        }
+    }
+}
+
+#[total]
+fn is_scheme(value: Option<CodeOrProprietary<'_>>) -> bool
+    ensures { result ≡ specs.scheme value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(code)) => text::is_bounded(code, 4),
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_bounded(free, 35),
+    }
+}
+
+#[total]
+fn is_generic(value: GenericId<'_>) -> bool
+    ensures { result ≡ specs.generic value }
+{
+    text::is_bounded(value.identification, 256) && is_scheme(value.scheme) && is_text(value.issuer, 35)
+}
+
+#[total]
+fn are_generic(items: &[GenericId<'_>]) -> bool
+    ensures { result ≡ specs.generics true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_generic(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_birth(value: Option<Birth<'_>>) -> bool
+    ensures { result ≡ specs.birth value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            date::is_valid(it.date)
+                && is_text(it.province, 35)
+                && text::is_bounded(it.city, 35)
+                && is_country_code(it.country)
+        }
+    }
+}
+
+#[total]
+fn is_country_code(s: &[u8]) -> bool
+    ensures { result ≡ specs.country_code s.now }
+{
+    s.len() == 2 && s[0] >= b'A' && s[0] <= b'Z' && s[1] >= b'A' && s[1] <= b'Z'
+}
+
+#[total]
+fn is_identification(value: Option<Identification<'_>>) -> bool
+    ensures { result ≡ specs.identification value }
+{
+    match value {
+        None => true,
+        Some(Identification::Organisation { any_bic, lei, other }) => {
+            let bic_ok = match any_bic {
+                None => true,
+                Some(code) => bic::is_valid(code),
+            };
+            let lei_ok = match lei {
+                None => true,
+                Some(code) => agent::is_valid_lei(code),
+            };
+            bic_ok && lei_ok && are_generic(other)
+        }
+        Some(Identification::Private { birth, other }) => is_birth(birth) && are_generic(other),
+    }
+}
+
+#[total]
+fn is_other_contact(value: OtherContact<'_>) -> bool
+    ensures { result ≡ specs.other_contact value }
+{
+    text::is_bounded(value.channel, 4) && is_text(value.identification, 128)
+}
+
+#[total]
+fn are_other_contacts(items: &[OtherContact<'_>]) -> bool
+    ensures { result ≡ specs.other_contacts true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_other_contact(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_contact(value: Option<Contact<'_>>) -> bool
+    ensures { result ≡ specs.contact value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_prefix(it.name_prefix)
+                && is_phone(it.phone)
+                && is_phone(it.mobile)
+                && is_phone(it.fax)
+                && is_text(it.name, 140)
+                && is_text(it.url, 2048)
+                && is_text(it.email, 256)
+                && is_text(it.email_purpose, 35)
+                && is_text(it.job_title, 35)
+                && is_text(it.responsibility, 35)
+                && is_text(it.department, 70)
+                && are_other_contacts(it.other)
+                && is_method(it.preferred_method)
+        }
+    }
+}
+
+#[total]
+fn is_address(value: Option<PostalAddress<'_>>) -> bool
+    ensures { result ≡ specs.postal_address value }
+{
+    match value {
+        None => true,
+        Some(it) => address::is_valid(it),
+    }
+}
+
+#[total]
+fn is_residence(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.residence value }
+{
+    match value {
+        None => true,
+        Some(code) => is_country_code(code),
+    }
+}
+
+#[total]
+pub fn is_valid(party: Party<'_>) -> bool
+    ensures { result ≡ specs.valid party }
+{
+    is_text(party.name, 140)
+        && is_address(party.postal_address)
+        && is_identification(party.identification)
+        && is_residence(party.country_of_residence)
+        && is_contact(party.contact)
+}
+
+// Patterns, lengths and codes are the dictionary's.
+
+#[test]
+#[total]
+fn phone_is_valid() {
+    assert!(is_valid_phone(b"+41-44-123(45)"));
+}
+
+#[test]
+#[total]
+fn phone_with_a_short_code_is_valid() {
+    assert!(is_valid_phone(b"+1-2"));
+}
+
+#[test]
+#[total]
+fn phone_without_plus_is_invalid() {
+    assert!(!is_valid_phone(b"41-44"));
+}
+
+#[test]
+#[total]
+fn phone_without_a_code_is_invalid() {
+    assert!(!is_valid_phone(b"+-44"));
+}
+
+#[test]
+#[total]
+fn phone_with_a_four_digit_code_is_invalid() {
+    assert!(!is_valid_phone(b"+1234-44"));
+}
+
+#[test]
+#[total]
+fn phone_without_a_hyphen_is_invalid() {
+    assert!(!is_valid_phone(b"+41 44"));
+}
+
+#[test]
+#[total]
+fn phone_without_a_number_is_invalid() {
+    assert!(!is_valid_phone(b"+41-"));
+}
+
+#[test]
+#[total]
+fn phone_with_a_letter_is_invalid() {
+    assert!(!is_valid_phone(b"+41-4a"));
+}
+
+#[test]
+#[total]
+fn phone_of_thirty_is_valid() {
+    assert!(is_valid_phone(b"+123-111111111111111111111111111111"));
+}
+
+#[test]
+#[total]
+fn phone_of_thirty_one_is_invalid() {
+    assert!(!is_valid_phone(b"+123-1111111111111111111111111111111"));
+}
+
+#[test]
+#[total]
+fn empty_party_is_valid() {
+    assert!(is_valid(no_party()));
+}
+
+#[test]
+#[total]
+fn contact_name_at_its_bound_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { name: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_name_past_its_bound_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_url_at_its_bound_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { url: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_url_past_its_bound_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { url: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_email_at_its_bound_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { email: Some(b"1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_email_past_its_bound_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { email: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_email_purpose_at_its_bound_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { email_purpose: Some(b"11111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_email_purpose_past_its_bound_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { email_purpose: Some(b"111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_job_title_at_its_bound_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { job_title: Some(b"11111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_job_title_past_its_bound_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { job_title: Some(b"111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_responsibility_at_its_bound_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { responsibility: Some(b"11111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_responsibility_past_its_bound_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { responsibility: Some(b"111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_department_at_its_bound_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { department: Some(b"1111111111111111111111111111111111111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn contact_department_past_its_bound_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { department: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn bad_contact_phone_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { phone: Some(b"1"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn bad_contact_mobile_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { mobile: Some(b"1"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn bad_contact_fax_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { fax: Some(b"1"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn name_prefix_doct_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { name_prefix: Some(b"DOCT"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn name_prefix_madm_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { name_prefix: Some(b"MADM"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn name_prefix_miss_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { name_prefix: Some(b"MISS"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn name_prefix_mist_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { name_prefix: Some(b"MIST"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn name_prefix_miks_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { name_prefix: Some(b"MIKS"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn unknown_name_prefix_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { name_prefix: Some(b"DOCX"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn preferred_method_mail_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { preferred_method: Some(b"MAIL"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn preferred_method_faxx_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { preferred_method: Some(b"FAXX"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn preferred_method_lett_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { preferred_method: Some(b"LETT"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn preferred_method_cell_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { preferred_method: Some(b"CELL"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn preferred_method_onli_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { preferred_method: Some(b"ONLI"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn preferred_method_phon_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { preferred_method: Some(b"PHON"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn unknown_preferred_method_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { preferred_method: Some(b"MAIX"), ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn other_contact_at_its_bounds_is_valid() {
+    assert!(is_valid(Party { contact: Some(Contact { other: &[OtherContact { channel: b"1111", identification: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111") }], ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn long_channel_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { other: &[OtherContact { channel: b"11111", identification: None }], ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn long_channel_identification_is_invalid() {
+    assert!(!is_valid(Party { contact: Some(Contact { other: &[OtherContact { channel: b"1", identification: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111") }], ..no_contact() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn organisation_by_bic_and_lei_is_valid() {
+    assert!(is_valid(Party { identification: Some(Identification::Organisation { any_bic: Some(b"DEUTDEFF"), lei: Some(b"529900T8BM49AURSDO55"), other: &[] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn organisation_with_bad_bic_is_invalid() {
+    assert!(!is_valid(Party { identification: Some(Identification::Organisation { any_bic: Some(b"DEUT"), lei: None, other: &[] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn organisation_with_bad_lei_is_invalid() {
+    assert!(!is_valid(Party { identification: Some(Identification::Organisation { any_bic: None, lei: Some(b"1"), other: &[] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn generic_identification_at_its_bounds_is_valid() {
+    assert!(is_valid(Party { identification: Some(Identification::Organisation { any_bic: None, lei: None, other: &[GenericId { identification: b"1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111", scheme: Some(CodeOrProprietary::Code(b"1111")), issuer: Some(b"11111111111111111111111111111111111") }] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn long_generic_identification_is_invalid() {
+    assert!(!is_valid(Party { identification: Some(Identification::Organisation { any_bic: None, lei: None, other: &[GenericId { identification: b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111", scheme: None, issuer: None }] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn long_generic_scheme_code_is_invalid() {
+    assert!(!is_valid(Party { identification: Some(Identification::Organisation { any_bic: None, lei: None, other: &[GenericId { identification: b"1", scheme: Some(CodeOrProprietary::Code(b"11111")), issuer: None }] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn long_generic_issuer_is_invalid() {
+    assert!(!is_valid(Party { identification: Some(Identification::Private { birth: None, other: &[GenericId { identification: b"1", scheme: None, issuer: Some(b"111111111111111111111111111111111111") }] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn birth_is_valid() {
+    assert!(is_valid(Party { identification: Some(Identification::Private { birth: Some(Birth { date: b"1990-02-28", province: None, city: b"Basel", country: b"CH" }), other: &[] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn impossible_birth_date_is_invalid() {
+    assert!(!is_valid(Party { identification: Some(Identification::Private { birth: Some(Birth { date: b"1990-02-29", province: None, city: b"Basel", country: b"CH" }), other: &[] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn long_birth_province_is_invalid() {
+    assert!(!is_valid(Party { identification: Some(Identification::Private { birth: Some(Birth { date: b"1990-02-28", province: Some(b"111111111111111111111111111111111111"), city: b"Basel", country: b"CH" }), other: &[] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn empty_birth_city_is_invalid() {
+    assert!(!is_valid(Party { identification: Some(Identification::Private { birth: Some(Birth { date: b"1990-02-28", province: None, city: b"", country: b"CH" }), other: &[] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn lowercase_birth_country_is_invalid() {
+    assert!(!is_valid(Party { identification: Some(Identification::Private { birth: Some(Birth { date: b"1990-02-28", province: None, city: b"Basel", country: b"ch" }), other: &[] }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn long_party_name_is_invalid() {
+    assert!(!is_valid(Party { name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn party_address_is_checked() {
+    assert!(!is_valid(Party { postal_address: Some(PostalAddress { country: Some(b"c"), ..no_address() }), ..no_party() }));
+}
+
+#[test]
+#[total]
+fn party_residence_is_checked() {
+    assert!(!is_valid(Party { country_of_residence: Some(b"c"), ..no_party() }));
+}
