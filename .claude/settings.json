@@ -8,7 +8,7 @@
             "type": "command"
           },
           {
-            "command": "sh .claude/hooks/rattlegraph-check.sh",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/rattlegraph-check.sh\"",
             "timeout": 5,
             "type": "command"
           }
