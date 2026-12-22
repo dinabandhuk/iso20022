@@ -91,52 +91,57 @@ def accepted(text):
     assert result.returncode in (0, 1), (result.returncode, result.stderr)
     return result.returncode == 0
 
-failures, cases = [], 0
-for method in ('TRF', 'CHK'):
-    for variant in range(3):
-        root = build(0, 'Document', variant, method)
-        if not accepted(text_of(root)):
-            failures.append('%s variant %d: the full document is refused' % (method, variant))
-            continue
-        paths = []
-        def walk(node, path):
-            if not node[3]:
-                paths.append((path, node))
-            for child in node[3]:
-                walk(child, path + '/' + child[0])
-        walk(root, 'Document')
-        def damaged():
-            for path, node in paths:
-                for slot, what in ((1, ''), (2, '@Ccy')):
-                    if node[slot] is None:
-                        continue
-                    kept, node[slot] = node[slot], ''
-                    yield path + what, text_of(root)
-                    node[slot] = kept
-        with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-            running = {}
-            cases_of = damaged()
-            while True:
-                for what, text in cases_of:
-                    running[pool.submit(accepted, text)] = what
-                    if len(running) >= 4 * os.cpu_count():
+def main():
+    failures, cases = [], 0
+    for method in ('TRF', 'CHK'):
+        for variant in range(3):
+            root = build(0, 'Document', variant, method)
+            if not accepted(text_of(root)):
+                failures.append('%s variant %d: the full document is refused' % (method, variant))
+                continue
+            paths = []
+            def walk(node, path):
+                if not node[3]:
+                    paths.append((path, node))
+                for child in node[3]:
+                    walk(child, path + '/' + child[0])
+            walk(root, 'Document')
+            def damaged():
+                for path, node in paths:
+                    for slot, what in ((1, ''), (2, '@Ccy')):
+                        if node[slot] is None:
+                            continue
+                        kept, node[slot] = node[slot], ''
+                        yield path + what, text_of(root)
+                        node[slot] = kept
+            with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+                running = {}
+                cases_of = damaged()
+                while True:
+                    for what, text in cases_of:
+                        running[pool.submit(accepted, text)] = what
+                        if len(running) >= 4 * os.cpu_count():
+                            break
+                    if not running:
                         break
-                if not running:
-                    break
-                done, _ = concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED)
-                for future in done:
-                    cases += 1
-                    what = running.pop(future)
-                    if future.result():
-                        failure = '%s variant %d: empty %s is accepted' % (method, variant, what)
-                        failures.append(failure)
-                        print(failure, flush=True)
-print('%d damaged documents' % cases)
-seen = set()
-for f in failures:
-    key = f.split(': ', 1)[1]
-    if key not in seen:
-        seen.add(key)
-        print(f)
-print('%d distinct failures' % len(seen))
-sys.exit(1 if failures else 0)
+                    done, _ = concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED)
+                    for future in done:
+                        cases += 1
+                        what = running.pop(future)
+                        if future.result():
+                            failure = '%s variant %d: empty %s is accepted' % (method, variant, what)
+                            failures.append(failure)
+                            print(failure, flush=True)
+    print('%d damaged documents' % cases)
+    seen = set()
+    for f in failures:
+        key = f.split(': ', 1)[1]
+        if key not in seen:
+            seen.add(key)
+            print(f)
+    print('%d distinct failures' % len(seen))
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == '__main__':
+    main()

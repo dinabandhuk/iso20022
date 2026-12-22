@@ -106,6 +106,9 @@ that each element reaches the field it names.
 The last is tested by
 `tools/sweep_reader.py`, which builds documents with every element and empties
 one value at a time; run it after changing the binder or the table.
+`tools/check_limits.py` puts values just inside and outside each element's
+dictionary facets through the same checker; its differences should only be
+cross-field rules and `SeqNb`'s sign.
 
 ### `messages/pain/pain.002`: `CustomerPaymentStatusReportV15`
 
