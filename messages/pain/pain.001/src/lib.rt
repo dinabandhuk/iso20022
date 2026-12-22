@@ -802,6 +802,20 @@ fn chqb_rule(items: &[CreditorAgentInstruction<'_>], account: Option<CashAccount
     }
 }
 
+/// `ChequeMaturityDateRule`: a maturity date needs the cheque type `DRFT` or `ELDR`.
+#[total]
+fn maturity_rule(maturity_date_present: bool, cheque_type: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.maturity_rule maturity_date_present cheque_type }
+{
+    if !maturity_date_present {
+        return true;
+    }
+    match cheque_type {
+        None => false,
+        Some(code) => is_word(code, b'D', b'R', b'F', b'T') || is_word(code, b'E', b'L', b'D', b'R'),
+    }
+}
+
 /// `ChargeBearerRule`: at one level only.
 #[total]
 fn charge_bearer_once(payment: Option<&[u8]>, transaction: Option<&[u8]>) -> bool
@@ -1195,6 +1209,7 @@ pub fn is_valid_credit_transfer(
             cheque_maturity_date_present, cheque_maturity_date,
         )
         && is_valid_transaction_details(transaction)
+        && maturity_rule(cheque_maturity_date_present, transaction.cheque_type)
 }
 
 #[total]
@@ -2194,7 +2209,7 @@ fn real_credit_transfer_is_valid() {
         true,
         b"London",
         true,
-        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -2498,7 +2513,7 @@ fn present_bad_cheque_maturity_date_makes_credit_transfer_invalid() {
         false,
         b"",
         true,
-        b"2023-02-30", no_transaction_details(),
+        b"2023-02-30", TransactionDetails { cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -4055,7 +4070,7 @@ fn real_payment_instruction_is_valid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -6291,7 +6306,7 @@ fn real_message_is_valid() {
         b"2023-08-01",
         false,
         false,
-        false, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -8008,7 +8023,7 @@ fn ultimate_debtor_at_both_levels_makes_message_invalid() {
         b"2023-08-01",
         true,
         true,
-        false, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -8109,7 +8124,7 @@ fn instruction_for_debtor_agent_at_both_levels_makes_message_invalid() {
         b"2023-08-01",
         false,
         false,
-        true, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        true, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -8210,7 +8225,7 @@ fn ultimate_debtor_at_payment_level_only_makes_message_valid() {
         b"2023-08-01",
         true,
         false,
-        false, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -8311,7 +8326,7 @@ fn ultimate_debtor_at_credit_transfer_level_only_makes_message_valid() {
         b"2023-08-01",
         false,
         true,
-        false, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -8412,7 +8427,7 @@ fn instruction_for_debtor_agent_at_credit_transfer_level_only_makes_message_vali
         b"2023-08-01",
         false,
         false,
-        true, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        true, no_header_details(), no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -8488,7 +8503,7 @@ fn present_bad_tax_sequence_number_makes_credit_transfer_invalid() {
         true,
         b"London",
         true,
-        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -8688,7 +8703,7 @@ fn charges_agent_with_account_makes_payment_instruction_valid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -8783,7 +8798,7 @@ fn charges_agent_without_account_makes_payment_instruction_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -8878,7 +8893,7 @@ fn bad_debtor_iban_makes_payment_instruction_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -8975,7 +8990,7 @@ fn payment_type_at_payment_level_is_valid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -9070,7 +9085,7 @@ fn payment_type_at_transaction_level_is_valid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -9165,7 +9180,7 @@ fn payment_type_at_both_levels_is_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -9260,7 +9275,7 @@ fn five_character_category_purpose_code_is_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -9355,7 +9370,7 @@ fn long_local_instrument_code_is_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -9450,7 +9465,7 @@ fn bad_transaction_payment_type_is_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -9660,7 +9675,7 @@ fn equivalent_amount_is_valid() {
         true,
         b"London",
         true,
-        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -9736,7 +9751,7 @@ fn bad_currency_of_transfer_is_invalid() {
         true,
         b"London",
         true,
-        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -9812,7 +9827,7 @@ fn bad_transaction_details_make_credit_transfer_invalid() {
         true,
         b"London",
         true,
-        b"2023-08-01", TransactionDetails { uetr: Some(b"1"), creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        b"2023-08-01", TransactionDetails { uetr: Some(b"1"), creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -9907,7 +9922,7 @@ fn charge_bearer_at_payment_level_is_valid() {
         b"2023-08-01",
         false,
         false,
-        false, PaymentDetails { charge_bearer: Some(b"SHAR") }, TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, PaymentDetails { charge_bearer: Some(b"SHAR") }, TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -10002,7 +10017,7 @@ fn unknown_payment_charge_bearer_is_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, PaymentDetails { charge_bearer: Some(b"SHAX") }, TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, PaymentDetails { charge_bearer: Some(b"SHAX") }, TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -10097,7 +10112,7 @@ fn charge_bearer_at_both_levels_is_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, PaymentDetails { charge_bearer: Some(b"SHAR") }, TransactionDetails { charge_bearer: Some(b"SHAR"), creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, PaymentDetails { charge_bearer: Some(b"SHAR") }, TransactionDetails { charge_bearer: Some(b"SHAR"), creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -10192,7 +10207,7 @@ fn bad_transaction_details_make_payment_instruction_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { uetr: Some(b"1"), creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { uetr: Some(b"1"), creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -10293,7 +10308,7 @@ fn bad_header_details_make_message_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, HeaderDetails { authorisations: &[], forwarding_agent_bic: Some(b"DEUT"), initiation_source: None }, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, HeaderDetails { authorisations: &[], forwarding_agent_bic: Some(b"DEUT"), initiation_source: None }, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -10394,7 +10409,7 @@ fn charge_bearer_at_both_levels_makes_message_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, no_header_details(), PaymentDetails { charge_bearer: Some(b"SHAR") }, TransactionDetails { charge_bearer: Some(b"SHAR"), creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_header_details(), PaymentDetails { charge_bearer: Some(b"SHAR") }, TransactionDetails { charge_bearer: Some(b"SHAR"), creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -10777,7 +10792,7 @@ fn chqb_with_a_creditor_account_is_invalid() {
         true,
         b"London",
         true,
-        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }, CreditorAgentInstruction { code: Some(b"CHQB"), information: None }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }, CreditorAgentInstruction { code: Some(b"CHQB"), information: None }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -11240,7 +11255,7 @@ fn bad_creditor_address_is_invalid() {
         true,
         b"London",
         true,
-        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -11316,7 +11331,7 @@ fn bad_ultimate_creditor_address_is_invalid() {
         true,
         b"London",
         true,
-        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -11411,7 +11426,7 @@ fn bad_debtor_address_is_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
     ));
 }
 
@@ -11506,6 +11521,114 @@ fn bad_ultimate_debtor_address_is_invalid() {
         b"2023-08-01",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], ..no_transaction_details() },
+        false, no_payment_details(), TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"DRFT"), ..no_transaction_details() },
+    ));
+}
+
+// `ChequeMaturityDateRule`.
+
+#[test]
+#[total]
+fn no_maturity_date_needs_no_cheque_type() {
+    assert!(maturity_rule(false, None));
+}
+
+#[test]
+#[total]
+fn maturity_date_on_a_draft_is_valid() {
+    assert!(maturity_rule(true, Some(b"DRFT")));
+}
+
+#[test]
+#[total]
+fn maturity_date_on_an_electronic_draft_is_valid() {
+    assert!(maturity_rule(true, Some(b"ELDR")));
+}
+
+#[test]
+#[total]
+fn maturity_date_without_a_cheque_type_is_invalid() {
+    assert!(!maturity_rule(true, None));
+}
+
+#[test]
+#[total]
+fn maturity_date_on_a_bank_cheque_is_invalid() {
+    assert!(!maturity_rule(true, Some(b"BCHQ")));
+}
+
+#[test]
+#[total]
+fn maturity_date_on_a_bank_cheque_makes_credit_transfer_invalid() {
+    assert!(!is_valid_credit_transfer(
+        b"MSG-REF-001", None,
+        Amount::Instructed(b"6284534.12", b"EUR"),
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        true,
+        b"EUR", false, b"",
+        true,
+        b"CONTRACT-REF-001",
+        true,
+        b"MANDATE-REF-001",
+        true,
+        b"2023-01-15",
+        true,
+        b"2023-01-20T10:00:00",
+        true,
+        b"signature-bytes",
+        true,
+        b"2023-02-01",
+        true,
+        b"2023-12-01",
+        true,
+        b"CRED-TAX-001",
+        true,
+        b"CRED-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"DEBT-TAX-001",
+        true,
+        b"DEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"ULTDEBT-TAX-001",
+        true,
+        b"ULTDEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"Zone-A",
+        true,
+        b"Tax reference for this payment",
+        true,
+        b"Method-A",
+        true,
+        b"6284534.12",
+        true,
+        b"628.45",
+        true,
+        b"2023-07-01",
+        false, b"",
+        true,
+        b"CHQ-NUM-001",
+        true,
+        b"FORM-A",
+        true,
+        b"Zone-B",
+        true,
+        b"London",
+        true,
+        b"2023-08-01", TransactionDetails { creditor_agent_instructions: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], remittance_unstructured: &[b"Please settle invoice INV-2023-001"], cheque_type: Some(b"BCHQ"), ..no_transaction_details() },
     ));
 }

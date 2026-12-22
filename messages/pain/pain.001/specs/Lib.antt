@@ -506,6 +506,11 @@ abbrev pub chqb_rule : List CreditorAgentInstruction → Option CashAccount → 
 chqb_rule _ None = true
 chqb_rule items (Some _) = cond (any_chqb false items) false true
 
+abbrev pub maturity_rule : Bool → Option (RefValue (List ℕ)) → Bool
+maturity_rule false _ = true
+maturity_rule true None = false
+maturity_rule true (Some code) = word 68 82 70 84 code.now || word 69 76 68 82 code.now
+
 abbrev pub valid_credit_transfer :
     List ℕ → Option PaymentType → Amount → Option CashAccount → Option CashAccount → Option CashAccount →
     Option CashAccount → Option CashAccount → List ℕ → Bool → List ℕ → Bool →
@@ -615,6 +620,7 @@ valid_credit_transfer
             print_location_present print_location
             cheque_maturity_date_present cheque_maturity_date
         && valid_transaction_details transaction
+        && maturity_rule cheque_maturity_date_present transaction.cheque_type
 
 abbrev pub valid_requested_execution_date : Bool → List ℕ → Bool
 valid_requested_execution_date is_datetime s =
