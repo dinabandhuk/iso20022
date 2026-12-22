@@ -3,11 +3,11 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.xml.types use Attribute, «Type» as ContentType
 
-from Rattle.xml.crate.given use run-given, attributes_from-given, has_currency-given, are_attributes_allowed-given, are_currencies_given-given, children_fit-given, conforms-given, is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, declaration-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
+from Rattle.xml.crate.given use run-given, attributes_from-given, has_currency-given, are_attributes_allowed-given, are_currencies_given-given, children_fit-given, conforms-given, is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, pseudo_attribute-given, is_version-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
 use Rattle.xml.crate.given as given
-from RattleGenerated.Prelude use ⊤, Some, true, ℕ, [], ◌∷◌,  take, ◌+◌, ◌<◌, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use ⊤, Some, true, ℕ, [], ◌∷◌,  take, ◌+◌, ◌<◌, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌≢◌
 from native.List use length, replicate, get_elem?
-from Rattle.xml.specs use at, xml_byte, names, allowed, attribute_name, has_ccy, Siblings, kept, all_typed, typed_by, satisfied_upto
+from Rattle.xml.specs use at, spaces, xml_byte, names, allowed, attribute_name, has_ccy, Siblings, kept, all_typed, typed_by, satisfied_upto
 
 abbrev pub is_at {𝓁} : is_at-given {𝓁, _}
 is_at = record {
@@ -18,8 +18,8 @@ is_at = record {
 
 abbrev pub skip_space {𝓁} : skip_space-given {𝓁, _}
 skip_space = record {
-  loop-pos = λ now. ⊤;
-  loop-pos-measure = λ now. now.n - now.pos;
+  loop-pos = λ now. spaces now.input.now now.start now.pos;
+  loop-pos-measure = λ now. length now.input - now.pos;
 }
 
 abbrev pub name {𝓁} : name-given {𝓁, _}
@@ -46,12 +46,6 @@ comment = record {
       × ((i : ℕ) → now.start + 4 ≤ i → i < now.pos
           → xml_byte now.input.now i × (¬ at now.input.now i [ 45, 45 ]));
   loop-pos-measure = λ now. length now.input - now.pos;
-}
-
-abbrev pub declaration {𝓁} : declaration-given {𝓁, _}
-declaration = record {
-  loop-pos = λ now. ⊤;
-  loop-pos-measure = λ now. now.n - now.pos;
 }
 
 abbrev pub same {𝓁} : same-given {𝓁, _}
@@ -150,3 +144,18 @@ sequence-size tags fields = length fields.now
 
 abbrev pub choice-size {𝓁} : given.choice-size-type {𝓁}
 choice-size tags fields = length fields.now
+
+abbrev pub pseudo_attribute {𝓁} : pseudo_attribute-given {𝓁, _}
+pseudo_attribute = record {
+  loop-pos = λ now. (now.first ≤ now.pos)
+      × ((i : ℕ) → now.first ≤ i → i < now.pos → get_elem? now.input.now i ≢ Some now.quote);
+  loop-pos-measure = λ now. length now.input - now.pos;
+}
+
+abbrev pub is_version {𝓁} : is_version-given {𝓁, _}
+is_version = record {
+  loop-pos = λ now. (now.from + 2 ≤ now.pos) × (now.pos ≤ now.to)
+      × ((i : ℕ) → now.from + 2 ≤ i → i < now.pos
+          → (c : ℕ) × (get_elem? now.input.now i ≡ Some c) × (48 ≤ c) × (c ≤ 57));
+  loop-pos-measure = λ now. now.to - now.pos;
+}

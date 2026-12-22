@@ -86,7 +86,9 @@ fn is_at(input: &[u8], pos: usize, word: &[u8]) -> bool
 }
 
 #[total]
-fn skip_space(input: &[u8], start: usize) -> usize {
+fn skip_space(input: &[u8], start: usize) -> usize
+    ensures spaces { specs.spaces input.now start result }
+{
     let n = input.len();
     let mut pos = start;
     while pos < n && pos < input.len() && is_space(input[pos]) {
@@ -277,29 +279,98 @@ fn comment(input: &[u8], start: usize) -> Option<usize>
     None
 }
 
-/// The XML declaration, if the input has one at `start`. Another encoding than UTF-8 is refused.
+/// `S name S? = S? "value"` from `from`: the range of the value, which ends before its quote.
 #[total]
-fn declaration(input: &[u8], start: usize) -> Option<usize> {
-    if !is_at(input, start, b"<?xml ") {
-        return Some(start);
+fn pseudo_attribute(input: &[u8], from: usize, word: &[u8]) -> Option<(usize, usize)>
+    ensures found {
+        (from_value : ℕ) → (to_value : ℕ) → result ≡ Some (from_value, to_value)
+            → specs.pseudo_attribute input.now from word.now from_value to_value
     }
-    let n = input.len();
-    let mut pos = start.checked_add(6)?;
-    while pos < n {
-        if is_at(input, pos, b"encoding=")
-            && !(is_at(input, pos, b"encoding=\"UTF-8\"")
-                || is_at(input, pos, b"encoding='UTF-8'")
-                || is_at(input, pos, b"encoding=\"utf-8\"")
-                || is_at(input, pos, b"encoding='utf-8'"))
-        {
-            return None;
-        }
-        if is_at(input, pos, b"?>") {
-            return pos.checked_add(2);
+{
+    let at_name = skip_space(input, from);
+    if at_name <= from || !is_at(input, at_name, word) {
+        return None;
+    }
+    let at_equals = skip_space(input, at_name.checked_add(word.len())?);
+    if at_equals >= input.len() || input[at_equals] != b'=' {
+        return None;
+    }
+    let at_quote = skip_space(input, at_equals.checked_add(1)?);
+    if at_quote >= input.len() {
+        return None;
+    }
+    let quote = input[at_quote];
+    if quote != b'"' && quote != b'\'' {
+        return None;
+    }
+    let first = at_quote.checked_add(1)?;
+    let mut pos = first;
+    while pos < input.len() {
+        if input[pos] == quote {
+            return Some((first, pos));
         }
         pos += 1;
     }
     None
+}
+
+/// Whether `input[from..to]` is `1.` and at least one digit.
+#[total]
+fn is_version(input: &[u8], from: usize, to: usize) -> bool
+    ensures numbered { result ≡ true → specs.version input.now from to }
+{
+    if to > input.len() || from >= to || to - from < 3 || !is_at(input, from, b"1.") {
+        return false;
+    }
+    let mut pos = from + 2;
+    while pos < to {
+        if pos >= input.len() || input[pos] < b'0' || input[pos] > b'9' {
+            return false;
+        }
+        pos += 1;
+    }
+    true
+}
+
+/// Whether `input[from..to]` is `word`.
+#[total]
+fn is_value(input: &[u8], from: usize, to: usize, word: &[u8]) -> bool
+    ensures equal { result ≡ true → specs.value_is input.now from to word.now }
+{
+    to >= from && to - from == word.len() && is_at(input, from, word)
+}
+
+/// The XML declaration, if the input has one at `start`: a version 1 number, then optionally the
+/// encoding, which has to be UTF-8, and `standalone`.
+#[total]
+fn declaration(input: &[u8], start: usize) -> Option<usize>
+    ensures well_formed { (end : ℕ) → result ≡ Some end → specs.declaration input.now start end }
+{
+    if !is_at(input, start, b"<?xml ") {
+        return Some(start);
+    }
+    let (from, to) = pseudo_attribute(input, start.checked_add(5)?, b"version")?;
+    if !is_version(input, from, to) {
+        return None;
+    }
+    let mut pos = to.checked_add(1)?;
+    if let Some((from, to)) = pseudo_attribute(input, pos, b"encoding") {
+        if !(is_value(input, from, to, b"UTF-8") || is_value(input, from, to, b"utf-8")) {
+            return None;
+        }
+        pos = to.checked_add(1)?;
+    }
+    if let Some((from, to)) = pseudo_attribute(input, pos, b"standalone") {
+        if !(is_value(input, from, to, b"yes") || is_value(input, from, to, b"no")) {
+            return None;
+        }
+        pos = to.checked_add(1)?;
+    }
+    pos = skip_space(input, pos);
+    if !is_at(input, pos, b"?>") {
+        return None;
+    }
+    pos.checked_add(2)
 }
 
 #[total]
@@ -930,6 +1001,21 @@ pub fn parse(input: &[u8]) -> Option<Document> {
         return None;
     }
     Some(document)
+}
+
+#[test]
+fn declarations_follow_the_production() {
+    assert!(accepts(b"<?xml version=\"1.0\"?><a/>"));
+    assert!(accepts(b"<?xml version = '1.1' encoding=\"utf-8\" standalone='yes' ?><a/>"));
+    assert!(accepts(b"<?xml version=\"1.0\" standalone=\"no\"?><a/>"));
+    assert!(!accepts(b"<?xml ?><a/>"));
+    assert!(!accepts(b"<?xml encoding=\"UTF-8\"?><a/>"));
+    assert!(!accepts(b"<?xml version=\"2.0\"?><a/>"));
+    assert!(!accepts(b"<?xml version=\"1.\"?><a/>"));
+    assert!(!accepts(b"<?xml version=\"1.0\" encoding =\"ISO-8859-1\"?><a/>"));
+    assert!(!accepts(b"<?xml version=\"1.0\"encoding=\"UTF-8\"?><a/>"));
+    assert!(!accepts(b"<?xml version=\"1.0\" standalone=\"maybe\"?><a/>"));
+    assert!(!accepts(b"<?xml version=\"1.0\" other=\"x\"?><a/>"));
 }
 
 #[test]

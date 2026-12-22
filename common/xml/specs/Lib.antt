@@ -178,3 +178,53 @@ abbrev pub comment_body : List ℕ → ℕ → ℕ → Type 0
 comment_body input start end =
     (close : ℕ) × (end ≡ close + 3) × (start + 4 ≤ close) × at input close [ 45, 45, 62 ]
         × ((i : ℕ) → start + 4 ≤ i → i < close → xml_byte input i × (¬ at input i [ 45, 45 ]))
+
+-- From `from` up to `to`, all `S`.
+abbrev pub spaces : List ℕ → ℕ → ℕ → Type 0
+spaces input from to =
+    (from ≤ to) × ((i : ℕ) → from ≤ i → i < to → (c : ℕ) × (get_elem? input i ≡ Some c) × space c)
+
+-- `S name Eq ("'" value "'" | '"' value '"')`, where `Eq ::= S? '=' S?`, from `from`. The value
+-- runs up to its closing quote, which is at `to_value`.
+abbrev pub pseudo_attribute : List ℕ → ℕ → List ℕ → ℕ → ℕ → Type 0
+pseudo_attribute input from word from_value to_value =
+    (at_name : ℕ) × (at_equals : ℕ) × (at_quote : ℕ) × (quote : ℕ)
+        × (from < at_name) × spaces input from at_name × at input at_name word
+        × spaces input (at_name + length word) at_equals × (get_elem? input at_equals ≡ Some 61)
+        × spaces input (at_equals + 1) at_quote × (get_elem? input at_quote ≡ Some quote)
+        × ((quote ≡ 34) ⊎ (quote ≡ 39)) × (from_value ≡ at_quote + 1)
+        × (from_value ≤ to_value) × (get_elem? input to_value ≡ Some quote)
+        × ((i : ℕ) → from_value ≤ i → i < to_value → get_elem? input i ≢ Some quote)
+
+-- `VersionNum ::= '1.' [0-9]+`
+abbrev pub version : List ℕ → ℕ → ℕ → Type 0
+version input from to =
+    (from + 3 ≤ to) × at input from [ 49, 46 ]
+        × ((i : ℕ) → from + 2 ≤ i → i < to
+            → (c : ℕ) × (get_elem? input i ≡ Some c) × (48 ≤ c) × (c ≤ 57))
+
+abbrev pub value_is : List ℕ → ℕ → ℕ → List ℕ → Type 0
+value_is input from to word = (to ≡ from + length word) × at input from word
+
+-- An optional pseudo-attribute with one of two values: absent, leaving `to` at `from`, or present.
+abbrev pub optional : List ℕ → ℕ → ℕ → List ℕ → List ℕ → List ℕ → Type 0
+optional input from to word one other =
+    (to ≡ from) ⊎ ((from_value : ℕ) × (to_value : ℕ)
+        × pseudo_attribute input from word from_value to_value
+        × (value_is input from_value to_value one ⊎ value_is input from_value to_value other)
+        × (to ≡ to_value + 1))
+
+-- `XMLDecl ::= '<?xml' VersionInfo EncodingDecl? SDDecl? S? '?>'`, with the encoding UTF-8. With no
+-- declaration at `start`, nothing is read.
+abbrev pub declaration : List ℕ → ℕ → ℕ → Type 0
+declaration input start end =
+    ((end ≡ start) × (start ≤ length input → ¬ at input start [ 60, 63, 120, 109, 108, 32 ]))
+    ⊎ ((from_value : ℕ) × (to_value : ℕ) × (encoded : ℕ) × (alone : ℕ) × (close : ℕ)
+        × at input start [ 60, 63, 120, 109, 108 ]
+        × pseudo_attribute input (start + 5) [ 118, 101, 114, 115, 105, 111, 110 ] from_value to_value
+        × version input from_value to_value
+        × optional input (to_value + 1) encoded [ 101, 110, 99, 111, 100, 105, 110, 103 ]
+            [ 85, 84, 70, 45, 56 ] [ 117, 116, 102, 45, 56 ]
+        × optional input encoded alone [ 115, 116, 97, 110, 100, 97, 108, 111, 110, 101 ]
+            [ 121, 101, 115 ] [ 110, 111 ]
+        × spaces input alone close × at input close [ 63, 62 ] × (end ≡ close + 2))
