@@ -495,6 +495,53 @@ abbrev pub node_names : List ℕ → List Node → List (List ℕ)
 node_names text [] = []
 node_names text (it ∷ rest) = between text it.name_start it.name_end ∷ node_names text rest
 
+-- ---- The shape of the tree. An element's depth is the number of elements open where its tag stands.
+
+-- Every element after `k` and before `stop` is deeper than `level`.
+abbrev pub deeper : List ℕ → ℕ → ℕ → ℕ → Type 0
+deeper depths level k stop =
+    (j : ℕ) → (e : ℕ) → k < j → j < stop → get_elem? depths j ≡ Some e → level < e
+
+-- The elements from `k` up to `stop` are element `k` and everything inside it: the rest are deeper,
+-- and the one at `stop`, if there is one, is not.
+abbrev pub spans : List ℕ → ℕ → ℕ → ℕ → Type 0
+spans depths level k stop =
+    (get_elem? depths k ≡ Some level) × (k < stop) × (stop ≤ length depths)
+        × deeper depths level k stop × ((e : ℕ) → get_elem? depths stop ≡ Some e → e ≤ level)
+
+-- Each node's `end` is where its element's contents stop.
+abbrev pub tree_shaped : List ℕ → List Node → Type 0
+tree_shaped depths nodes =
+    (length nodes ≡ length depths)
+        × ((k : ℕ) → (it : Node) → get_elem? nodes k ≡ Some it
+              → (level : ℕ) × spans depths level k it.end)
+
+-- The same while parsing, with `open_` the elements not yet closed, the outermost first: the open
+-- ones are at their depth with only deeper ones after them, and the others are complete.
+abbrev pub shaping : List ℕ → List Node → List ℕ → Type 0
+shaping depths nodes open_ =
+    (length nodes ≡ length depths)
+        × ((i : ℕ) → (k : ℕ) → get_elem? open_ i ≡ Some k
+              → (get_elem? depths k ≡ Some i)
+                  × ((j : ℕ) → (e : ℕ) → k < j → get_elem? depths j ≡ Some e → i < e))
+        × ((k : ℕ) → (it : Node) → get_elem? nodes k ≡ Some it
+              → ((i : ℕ) → get_elem? open_ i ≢ Some k)
+              → (level : ℕ) × spans depths level k it.end
+                  × (it.end ≡ length depths → length open_ ≤ level))
+
+-- Only node `node`'s `end` changed, to `stop`.
+abbrev pub ends_one : List Node → ℕ → ℕ → List Node → Type 0
+ends_one before node stop after =
+    (k : ℕ) → (it : Node) → get_elem? after k ≡ Some it
+        → (k ≡ node) × (it.end ≡ stop)
+            ⊎ (k ≢ node) × (was : Node) × (get_elem? before k ≡ Some was) × (it.end ≡ was.end)
+
+-- No node's `end` changed.
+abbrev pub ends_same : List Node → List Node → Type 0
+ends_same before after =
+    (k : ℕ) → (it : Node) → get_elem? after k ≡ Some it
+        → (was : Node) × (get_elem? before k ≡ Some was) × (it.end ≡ was.end)
+
 -- Every element's name lies inside the text.
 abbrev pub named_inside : List ℕ → List Node → Type 0
 named_inside text nodes =
@@ -504,45 +551,48 @@ named_inside text nodes =
 -- What has been read from `from` up to `to`: comments, tags, character data and, outside the root,
 -- white space, with `inside` the names of the elements still open, the innermost last, and `rooted`
 -- whether the root element has started, and `seen` the names of all the elements so far, in the order
--- their tags appear. Every end tag closes the innermost open element by name,
+-- their tags appear, and `depths` their depths. Every end tag closes the innermost open element by name,
 -- and only one element is outside all others: XML's `element` and `document` productions.
-pub data Markup (input : List ℕ) (from : ℕ) : ℕ → List (List ℕ) → Bool → List (List ℕ) → Type 0 where
-  begin : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} → to ≡ from → inside ≡ [] → rooted ≡ false → seen ≡ []
-      → Markup input from to inside rooted seen
-  a_comment : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} (middle : ℕ)
-      → Markup input from middle inside rooted seen → at input middle [ 60, 33, 45, 45 ]
-      → comment_body input middle to → Markup input from to inside rooted seen
-  an_opening : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} (middle : ℕ)
-      (outer : List (List ℕ)) (before : Bool) (earlier : List (List ℕ)) (called : List ℕ)
-      → Markup input from middle outer before earlier → (outer ≡ [] → before ≡ false)
+pub data Markup (input : List ℕ) (from : ℕ) : ℕ → List (List ℕ) → Bool → List (List ℕ) → List ℕ → Type 0 where
+  begin : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} → to ≡ from → inside ≡ [] → rooted ≡ false → seen ≡ [] → depths ≡ []
+      → Markup input from to inside rooted seen depths
+  a_comment : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ)
+      → Markup input from middle inside rooted seen depths → at input middle [ 60, 33, 45, 45 ]
+      → comment_body input middle to → Markup input from to inside rooted seen depths
+  an_opening : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ)
+      (outer : List (List ℕ)) (before : Bool) (earlier : List (List ℕ)) (levels : List ℕ) (called : List ℕ)
+      → Markup input from middle outer before earlier levels → (outer ≡ [] → before ≡ false)
       → tag input middle false to called → inside ≡ outer ++ [ called ] → rooted ≡ true
-      → seen ≡ earlier ++ [ called ] → Markup input from to inside rooted seen
-  an_empty : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} (middle : ℕ) (before : Bool)
-      (earlier : List (List ℕ)) (called : List ℕ) → Markup input from middle inside before earlier
+      → seen ≡ earlier ++ [ called ]
+      → depths ≡ levels ++ [ length outer ] → Markup input from to inside rooted seen depths
+  an_empty : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ) (before : Bool)
+      (earlier : List (List ℕ)) (levels : List ℕ) (called : List ℕ)
+      → Markup input from middle inside before earlier levels
       → (inside ≡ [] → before ≡ false) → tag input middle true to called → rooted ≡ true
-      → seen ≡ earlier ++ [ called ] → Markup input from to inside rooted seen
-  a_closing : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} (middle : ℕ) (called : List ℕ)
-      → Markup input from middle (inside ++ [ called ]) rooted seen → at input middle [ 60, 47 ]
-      → end_tag input middle to called → Markup input from to inside rooted seen
-  some_text : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} (middle : ℕ) (out : List ℕ)
-      (blank : Bool) → Markup input from middle inside rooted seen → (inside ≢ [])
+      → seen ≡ earlier ++ [ called ]
+      → depths ≡ levels ++ [ length inside ] → Markup input from to inside rooted seen depths
+  a_closing : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ) (called : List ℕ)
+      → Markup input from middle (inside ++ [ called ]) rooted seen depths → at input middle [ 60, 47 ]
+      → end_tag input middle to called → Markup input from to inside rooted seen depths
+  some_text : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ) (out : List ℕ)
+      (blank : Bool) → Markup input from middle inside rooted seen depths → (inside ≢ [])
       → Content input false 60 middle to out blank
-      → ((c : ℕ) → get_elem? input to ≡ Some c → c ≡ 60) → Markup input from to inside rooted seen
-  some_space : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} (middle : ℕ)
-      → Markup input from middle inside rooted seen → inside ≡ [] → spaces input middle to
-      → Markup input from to inside rooted seen
+      → ((c : ℕ) → get_elem? input to ≡ Some c → c ≡ 60) → Markup input from to inside rooted seen depths
+  some_space : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ)
+      → Markup input from middle inside rooted seen depths → inside ≡ [] → spaces input middle to
+      → Markup input from to inside rooted seen depths
 
 -- A well-formed document of the accepted subset: UTF-8 throughout, an optional byte order mark, an
 -- optional XML declaration, then markup that opens one root element and closes everything it opens,
--- with elements called `names` in the order their tags appear.
-abbrev pub well_formed_naming : List ℕ → List (List ℕ) → Type 0
-well_formed_naming input names =
+-- with elements called `names`, at `depths`, in the order their tags appear.
+abbrev pub well_formed_tree : List ℕ → List (List ℕ) → List ℕ → Type 0
+well_formed_tree input names depths =
     (bounded (length input) input ≡ true) × (marked : ℕ) × ((marked ≡ 0) ⊎ (marked ≡ 3) × at input 0 [ 239, 187, 191 ])
         × (start : ℕ) × declaration input marked start
-        × (stop : ℕ) × (length input ≤ stop) × Markup input start stop [] true names
+        × (stop : ℕ) × (length input ≤ stop) × Markup input start stop [] true names depths
 
 abbrev pub well_formed : List ℕ → Type 0
-well_formed input = (names : List (List ℕ)) × well_formed_naming input names
+well_formed input = (names : List (List ℕ)) × (depths : List ℕ) × well_formed_tree input names depths
 
 -- ---- The parser's stack, tying the open elements of the document to their names
 
@@ -556,11 +606,11 @@ pub data Opened (document : Document) : List ℕ → List (List ℕ) → Type 0 
       → called ≡ before ++ [ between document.text it.name_start it.name_end ]
       → Opened document open_ called
 
-abbrev pub reading : List ℕ → ℕ → ℕ → Document → List ℕ → Type 0
-reading input start to document open_ =
+abbrev pub reading : List ℕ → ℕ → ℕ → Document → List ℕ → List ℕ → Type 0
+reading input start to document depths open_ =
     (inside : List (List ℕ)) × (rooted : Bool)
-        × Markup input start to inside rooted (node_names document.text document.nodes)
+        × Markup input start to inside rooted (node_names document.text document.nodes) depths
         × Opened document open_ inside
         × (rooted ≡ true → 0 < length document.nodes)
         × (rooted ≡ false → length document.nodes ≡ 0)
-        × named_inside document.text document.nodes
+        × named_inside document.text document.nodes × shaping depths document.nodes open_

@@ -9,7 +9,7 @@ from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
 from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
-from Rattle.xml.specs use node_names, named_inside, utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, names_of, tailed, absent, fresh, keeps, begin, none_open, names_kept, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
+from Rattle.xml.specs use shaping, tree_shaped, ends_one, ends_same, node_names, named_inside, utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, names_of, tailed, absent, fresh, keeps, begin, none_open, names_kept, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
 from std.Bool use cond, Bool, false
 from native.List use take, get_elem?, set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
@@ -17,14 +17,14 @@ from Prim.Native.Nat use ◌%◌, ◌/◌, ◌*◌, ◌+◌
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, parse-loop-pos-init-goal, parse-loop-pos-preserved-goal, parse-returns-clause-accepted-goal, parse-returns-clause-named-goal, adopt-returns-clause-stays-goal, adopt-returns-clause-same_size-goal, has_attribute-loop-i-init-goal, same-returns-then-text-text-clause-different-goal, content-returns-then-has_children-clause-read-goal, content-returns-clause-read-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, parse-loop-pos-init-goal, parse-loop-pos-preserved-goal, parse-returns-clause-accepted-goal, parse-returns-clause-named-goal, adopt-returns-clause-stays-goal, adopt-returns-clause-ends-goal, content-returns-then-has_children-clause-ends-goal, content-returns-clause-ends-goal, adopt-returns-clause-same_size-goal, has_attribute-loop-i-init-goal, same-returns-then-text-text-clause-different-goal, content-returns-then-has_children-clause-read-goal, content-returns-clause-read-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, end_tag-returns-clause-ended-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
 from Rattle.text.specs use bounded
 from Rattle.xml.specs use Markup, reading
 from Rattle.xml.types use Document, Attribute
-from Rattle.xml.crate.proofs.Reading use nameless, root-started, carried, attribute-bound, still-fresh, append-none, attributes-assoc, none-of-them, names-grown, names-snoc-of, tailed-snoc, read-comment, popped, read-close, top-inside, read-open, snoc-empty, empty-list, take-none, read-text, read-space
+from Rattle.xml.crate.proofs.Reading use shaped, one-set, same-set, nameless, root-started, carried, attribute-bound, still-fresh, append-none, attributes-assoc, none-of-them, names-grown, names-snoc-of, tailed-snoc, read-comment, popped, read-close, top-inside, read-open, snoc-empty, empty-list, take-none, read-text, read-space
 from Rattle.xml.crate.proofs.Lists use slice-get, append-assoc, keeps-same-text, length-set, names-set, names-same, length-append, take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
@@ -783,6 +783,32 @@ end_tag-returns-clause-kept known end got =
         (subst (names_kept old.nodes) (sym updated)
             (names-set old.nodes known.args.node it now listed refl refl))
 
+pub end_tag-returns-clause-ended : end_tag-returns-clause-ended-goal {𝓁}
+end_tag-returns-clause-ended known end got =
+    let old = known.args.document.old
+    in let from : known.in_ok-checked_add.field-0 ≡ known.args.start + 2 =
+            grind (known.checked_add.ensures.value, known.in_ok-checked_add.is)
+    in let named = known.name-pos.ensures.copied known.in_ok-pos.field-0 known.in_ok-pos.is
+    in let mark : known.len-mark.result ≡ length old.text = grind (known.len-mark.ensures.value)
+    in let cut : known.borrow-truncate.new ≡ take known.len-mark.result known.borrow-name.new =
+            known.truncate.ensures.keeps
+    in let text : known.args.document.new.text ≡ old.text =
+            ap (λ d. d.text) known.end-document ∙ cut ∙ ap (take known.len-mark.result) named.1
+                        ∙ ap (λ count. take count (old.text ++ slice known.args.input.now
+                known.in_ok-checked_add.field-0 known.in_ok-pos.field-0)) mark
+                ∙ take-back old.text (slice known.args.input.now known.in_ok-checked_add.field-0
+                known.in_ok-pos.field-0)
+    in let it = known.element-value.value
+    in let now = record it {end = known.len-end.result}
+    in let listed : get_elem? old.nodes known.args.node ≡ Some it = grind (known.element-value.is)
+    in let updated : known.args.document.new.nodes ≡ set old.nodes known.args.node now =
+            ap (λ d. d.nodes) known.end-document ∙ sym known.deref_mut.ensures.after
+                ∙ known.end-value
+                ∙ ap (λ l. set l known.args.node now) known.deref_mut.ensures.before
+    in let stop : now.end ≡ length old.nodes = grind (known.len-end.ensures.value)
+    in subst (ends_one old.nodes known.args.node (length old.nodes)) (sym updated)
+        (one-set old.nodes known.args.node now (length old.nodes) stop it listed)
+
 pub attribute-returns-clause-read : attribute-returns-clause-read-goal {𝓁}
 attribute-returns-clause-read known end got =
     let input = known.args.input.now
@@ -1066,14 +1092,60 @@ content-returns-clause-read known end got =
          , subst (names_kept old.nodes) (sym updated)
             (names-set old.nodes known.args.node it now listed refl refl) ) )
 
+pub adopt-returns-clause-ends : adopt-returns-clause-ends-goal {𝓁}
+adopt-returns-clause-ends known got =
+    let old = known.args.document.old
+    in let nodes = known.if-not-has_children.document-nodes
+    in let held : ends_same old.nodes nodes =
+            elim known.if-not-has_children.branch
+                [ inl changed ↦
+                    let it = known.element-value.value
+                    in let now = record it {text_start = 0; text_end = 0; has_children = true}
+                    in let listed : get_elem? old.nodes known.args.node ≡ Some it =
+                            grind (known.element-value.is)
+                    in let updated : nodes ≡ set old.nodes known.args.node now =
+                            changed.document-nodes-is ∙ sym changed.deref_mut.ensures.after
+                                ∙ changed.end-value
+                                ∙ ap (λ l. set l known.args.node now) changed.deref_mut.ensures.before
+                    in subst (ends_same old.nodes) (sym updated)
+                        (same-set old.nodes known.args.node now it listed refl)
+                | inr same ↦ subst (ends_same old.nodes) (sym same.document-nodes-is)
+                        (λ k it there. (it, there, refl)) ]
+    in subst (ends_same old.nodes) (sym (ap (λ d. d.nodes) known.end-document)) held
+
+pub content-returns-then-has_children-clause-ends : content-returns-then-has_children-clause-ends-goal {𝓁}
+content-returns-then-has_children-clause-ends known end got =
+    let old = known.args.document.old
+    in subst (ends_same old.nodes) (sym (ap (λ d. d.nodes) known.end-document))
+        (λ k it there. (it, there, refl))
+
+pub content-returns-clause-ends : content-returns-clause-ends-goal {𝓁}
+content-returns-clause-ends known end got =
+    let old = known.args.document.old
+    in let it = known.element-value.value
+    in let now = record it {text_start = known.if-text_start-text_end.element-text_start
+                          ; text_end = known.len-text_end.result}
+    in let listed : get_elem? old.nodes known.args.node ≡ Some it = grind (known.element-value.is)
+    in let updated : known.args.document.new.nodes ≡ set old.nodes known.args.node now =
+            ap (λ d. d.nodes) known.end-document ∙ sym known.deref_mut.ensures.after
+                ∙ known.end-value
+                ∙ ap (λ l. set l known.args.node now) known.deref_mut.ensures.before
+    in subst (ends_same old.nodes) (sym updated)
+        (same-set old.nodes known.args.node now it listed refl)
+
 pub parse-loop-pos-init : parse-loop-pos-init-goal {𝓁}
 parse-loop-pos-init known =
-    ( [], false
-    , begin refl refl refl (ap (node_names known.new-3.result) known.new.ensures.value)
-    , none_open known.new-open.ensures.value refl
-    , λ no. absurd (grind (no))
-    , λ _. ap length known.new.ensures.value
-    , λ k it got. absurd (grind (got, known.new.ensures.value)) )
+    let shape : shaping [] known.new.result known.new-open.result =
+            ( ap length known.new.ensures.value
+            , λ i k got. absurd (grind (got, known.new-open.ensures.value))
+            , λ k it got _. absurd (grind (got, known.new.ensures.value)) )
+    in ( [], ( [], false
+             , begin refl refl refl (ap (node_names known.new-3.result) known.new.ensures.value) refl
+             , none_open known.new-open.ensures.value refl
+             , λ no. absurd (grind (no))
+             , λ _. ap length known.new.ensures.value
+             , λ k it got. absurd (grind (got, known.new.ensures.value))
+             , shape ) )
 
 pub parse-loop-pos-preserved : parse-loop-pos-preserved-goal {𝓁}
 parse-loop-pos-preserved known =
@@ -1082,18 +1154,20 @@ parse-loop-pos-preserved known =
     in let pos = known.loop-pos.pos
     in let before = known.loop-pos.document
     in let open_ = known.loop-pos.open
-    in let was = known.loop-pos.invariant
+    in let depths = known.loop-pos.invariant.0
+    in let was = known.loop-pos.invariant.1
     in elim known.if-is_at-2.branch
         [ inl comment-read ↦
             let to = comment-read.in_ok-next.field-0
-            in carried input start to known.if-is_at-2.next before open_ known.if-is_at-2.open
+            in (depths, carried input start to known.if-is_at-2.next before depths open_
+                known.if-is_at-2.open
                 known.if-is_at-2.document-nodes known.if-is_at-2.document-attributes
                 known.if-is_at-2.document-text
-                (read-comment input start pos to before open_ was
+                (read-comment input start pos to before depths open_ was
                     (known.is_at-2.ensures.matched comment-read.if-is_at-2.is)
                     (comment-read.comment-next.ensures.well_formed to comment-read.in_ok-next.is))
                 comment-read.next-is comment-read.open-is comment-read.document-nodes-is
-                comment-read.document-attributes-is comment-read.document-text-is
+                comment-read.document-attributes-is comment-read.document-text-is)
         | inr other ↦ elim other.if-is_at-else-is_at-3.branch [ inl closing ↦
                     let node = closing.in_ok-node.field-0
                     in let rest = closing.borrow-pop.new
@@ -1101,23 +1175,25 @@ parse-loop-pos-preserved known =
                             popped open_ rest node
                                 (sym closing.in_ok-node.is ∙ closing.pop-node.ensures.last)
                                 closing.pop-node.ensures.rest
-                    in let here : reading input start pos before (rest ++ [ node ]) =
-                            subst (reading input start pos before) listed was
+                    in let here : reading input start pos before depths (rest ++ [ node ]) =
+                            subst (reading input start pos before depths) listed was
                     in let to = closing.in_ok-next-2.field-0
                     in let after = closing.borrow-end_tag.new
-                    in carried input start to known.if-is_at-2.next after rest known.if-is_at-2.open
+                    in (depths, carried input start to known.if-is_at-2.next after depths rest
+                        known.if-is_at-2.open
                         known.if-is_at-2.document-nodes known.if-is_at-2.document-attributes
                         known.if-is_at-2.document-text
-                        (read-close input start pos to before after rest node here
+                        (read-close input start pos to before after rest node depths here
                             (other.is_at-else-is_at-3.ensures.matched closing.if-is_at-else-is_at-3.is)
                             (closing.end_tag-next.ensures.closes to closing.in_ok-next-2.is
-                                (top-inside input start pos before rest node here))
+                                (top-inside input start pos before depths rest node here))
                             (closing.end_tag-next.ensures.kept to closing.in_ok-next-2.is)
-                            (closing.end_tag-next.ensures.same_size to closing.in_ok-next-2.is))
+                            (closing.end_tag-next.ensures.same_size to closing.in_ok-next-2.is)
+                            (closing.end_tag-next.ensures.ended to closing.in_ok-next-2.is))
                         (other.next-is ∙ closing.next-is) (other.open-is ∙ closing.open-is)
                         (other.document-nodes-is ∙ closing.document-nodes-is)
                         (other.document-attributes-is ∙ closing.document-attributes-is)
-                        (other.document-text-is ∙ closing.document-text-is)
+                        (other.document-text-is ∙ closing.document-text-is))
                 | inr rest ↦ elim rest.after-if-pos-len.branch
                     [ inl opening ↦
                         let between : Document = record
@@ -1128,7 +1204,8 @@ parse-loop-pos-preserved known =
                         in let adopted : keeps before between
                                     × (length between.nodes ≡ length before.nodes)
                                     × (open_ ≡ [] → length before.nodes ≡ 0)
-                                    × (opening.match-pop.open ≡ open_) =
+                                    × (opening.match-pop.open ≡ open_)
+                                    × ends_same before.nodes between.nodes =
                                 elim opening.match-pop.branch
                                     [ inl parent ↦
                                         let node = parent.in-Some.field-0
@@ -1149,7 +1226,10 @@ parse-loop-pos-preserved known =
                                            , ap (λ d. length d.nodes) whole
                                                 ∙ parent.adopt.ensures.same_size held
                                            , λ none. absurd (snoc-empty rest_ node (sym none ∙ listed))
-                                           , parent.open-is ∙ parent.push.ensures.value ∙ sym listed )
+                                           , parent.open-is ∙ parent.push.ensures.value ∙ sym listed
+                                           , subst (ends_same before.nodes)
+                                                (sym (ap (λ d. d.nodes) whole))
+                                                (parent.adopt.ensures.ends held) )
                                     | inr top ↦
                                         let none : open_ ≡ [] =
                                                 empty-list open_
@@ -1163,16 +1243,19 @@ parse-loop-pos-preserved known =
                                            , ap length top.document-nodes-is
                                            , λ _. no-nodes
                                            , top.open-is ∙ opening.pop.ensures.rest
-                                                ∙ take-none (length open_ - 1) open_ none ) ]
+                                                ∙ take-none (length open_ - 1) open_ none
+                                           , subst (ends_same before.nodes) (sym top.document-nodes-is)
+                                                (λ k it got. (it, got, refl)) ) ]
                         in let after = opening.borrow-start_tag.new
                         in let to = opening.in_ok-after.field-0.0
                         in let empty = opening.in_ok-after.field-0.1
                         in let first : get_elem? input pos ≡ Some 60 =
                                 grind (opening.element-input.is, opening.if-input-eq60.is)
-                        in let tagged = read-open input start pos to empty before between after open_ was
-                                adopted.2 first adopted.0 adopted.1
+                        in let tagged = read-open input start pos to empty before between after depths open_ was
+                                adopted.2 first adopted.0 adopted.1 adopted.4
                                 (opening.start_tag-after.ensures.read to empty opening.in_ok-after.is)
-                        in let now : reading input start to after opening.if-not-empty.open =
+                        in let levels : List ℕ = depths ++ [ length open_ ]
+                        in let now : reading input start to after levels opening.if-not-empty.open =
                                 elim opening.if-not-empty.branch
                                     [ inl pushed ↦
                                         let node : opening.len-node.result ≡ length before.nodes =
@@ -1182,21 +1265,21 @@ parse-loop-pos-preserved known =
                                                 pushed.open-is ∙ pushed.push-then-not-empty.ensures.value
                                                     ∙ ap (λ o. o ++ [ opening.len-node.result ]) adopted.3
                                                     ∙ ap (λ k. open_ ++ [ k ]) node
-                                        in subst (reading input start to after) (sym now-open)
+                                        in subst (reading input start to after levels) (sym now-open)
                                             (tagged.1 pushed.if-not-empty.is)
                                     | inr shut ↦
-                                        subst (reading input start to after)
+                                        subst (reading input start to after levels)
                                             (sym (shut.open-is ∙ adopted.3))
                                             (tagged.0 shut.if-not-empty.is) ]
-                        in carried input start to known.if-is_at-2.next after opening.if-not-empty.open
-                                known.if-is_at-2.open known.if-is_at-2.document-nodes
+                        in (levels, carried input start to known.if-is_at-2.next after levels
+                                opening.if-not-empty.open known.if-is_at-2.open known.if-is_at-2.document-nodes
                                 known.if-is_at-2.document-attributes known.if-is_at-2.document-text now
                                 (other.next-is ∙ rest.next-is ∙ opening.next-is)
                                 (other.open-is ∙ rest.open-is ∙ opening.open-is)
                                 (other.document-nodes-is ∙ rest.document-nodes-is ∙ opening.document-nodes-is)
                                 (other.document-attributes-is ∙ rest.document-attributes-is
                                     ∙ opening.document-attributes-is)
-                                (other.document-text-is ∙ rest.document-text-is ∙ opening.document-text-is)
+                                (other.document-text-is ∙ rest.document-text-is ∙ opening.document-text-is))
                     | inr text ↦ elim text.match-pop-else-pos-len.branch [ inl within ↦
                                 let node = within.in-Some-pop.field-0
                                 in let rest_ = text.borrow-pop-else-pos-len.new
@@ -1204,18 +1287,20 @@ parse-loop-pos-preserved known =
                                         popped open_ rest_ node
                                             (sym within.in-Some-pop.is ∙ text.pop-else-pos-len.ensures.last)
                                             text.pop-else-pos-len.ensures.rest
-                                in let here : reading input start pos before (rest_ ++ [ node ]) =
-                                        subst (reading input start pos before) listed was
+                                in let here : reading input start pos before depths (rest_ ++ [ node ]) =
+                                        subst (reading input start pos before depths) listed was
                                 in let to = within.in_ok-next-3.field-0
                                 in let after = within.borrow-content.new
                                 in let got = within.content-next.ensures.read to within.in_ok-next-3.is
-                                in carried input start to known.if-is_at-2.next after (rest_ ++ [ node ])
+                                in (depths, carried input start to known.if-is_at-2.next after depths (rest_ ++ [ node ])
                                         known.if-is_at-2.open known.if-is_at-2.document-nodes
                                         known.if-is_at-2.document-attributes
                                         known.if-is_at-2.document-text
-                                        (read-text input start pos to before after rest_ node got.0 got.1
+                                        (read-text input start pos to before after rest_ node got.0 got.1 depths
                                             here got.2 got.3 got.4
                                             (within.content-next.ensures.same_size to
+                                                within.in_ok-next-3.is)
+                                            (within.content-next.ensures.ends to
                                                 within.in_ok-next-3.is))
                                         (other.next-is ∙ rest.next-is ∙ text.next-is ∙ within.next-is)
                                         (other.open-is ∙ rest.open-is ∙ text.open-is ∙ within.open-is
@@ -1225,19 +1310,19 @@ parse-loop-pos-preserved known =
                                         (other.document-attributes-is ∙ rest.document-attributes-is
                                             ∙ text.document-attributes-is ∙ within.document-attributes-is)
                                         (other.document-text-is ∙ rest.document-text-is
-                                            ∙ text.document-text-is ∙ within.document-text-is)
+                                            ∙ text.document-text-is ∙ within.document-text-is))
                             | inr outside ↦
                                 let none : open_ ≡ [] =
                                         empty-list open_
                                             (text.pop-else-pos-len.ensures.some outside.in-None-pop.is)
                                 in let to = outside.skip_space-next.result
-                                in let here : reading input start pos before [] =
-                                        subst (reading input start pos before) none was
-                                in carried input start to known.if-is_at-2.next before []
+                                in let here : reading input start pos before depths [] =
+                                        subst (reading input start pos before depths) none was
+                                in (depths, carried input start to known.if-is_at-2.next before depths []
                                         known.if-is_at-2.open known.if-is_at-2.document-nodes
                                         known.if-is_at-2.document-attributes
                                         known.if-is_at-2.document-text
-                                        (read-space input start pos to before here
+                                        (read-space input start pos to before depths here
                                             outside.skip_space-next.ensures.spaces)
                                         (other.next-is ∙ rest.next-is ∙ text.next-is ∙ outside.next-is)
                                         (other.open-is ∙ rest.open-is ∙ text.open-is ∙ outside.open-is
@@ -1248,12 +1333,13 @@ parse-loop-pos-preserved known =
                                         (other.document-attributes-is ∙ rest.document-attributes-is
                                             ∙ text.document-attributes-is ∙ outside.document-attributes-is)
                                         (other.document-text-is ∙ rest.document-text-is
-                                            ∙ text.document-text-is ∙ outside.document-text-is) ] ] ] ]
+                                            ∙ text.document-text-is ∙ outside.document-text-is)) ] ] ] ]
 
 pub parse-returns-clause-named : parse-returns-clause-named-goal {𝓁}
 parse-returns-clause-named known document got =
     let input = known.args.input.now
-    in let held = known.loop-pos.invariant
+    in let depths = known.loop-pos.invariant.0
+    in let held = known.loop-pos.invariant.1
     in let inside = held.0
     in let rooted = held.1
     in let start = known.in_ok-start.field-0
@@ -1276,18 +1362,23 @@ parse-returns-clause-named known document got =
                 | inr missed ↦ inl missed.marked-is ]
     in let utf8 : bounded (length input) input ≡ true =
             grind (known.is_bounded.ensures.value, known.if-not-is_bounded.is, known.len-n.ensures.value)
-    in ( utf8, marked, bom, start
+    in let same : after ≡ document = ap (from-some after) got
+    in let closed-shape : shaping depths after.nodes [] =
+            subst (shaping depths after.nodes) no-open held.7
+    in ( depths
+       , ( utf8, marked, bom, start
         , known.declaration-start.ensures.well_formed start known.in_ok-start.is
         , known.loop-pos.pos, ran-out
         , let complete : Markup input start known.loop-pos.pos [] true
-                    (node_names after.text after.nodes) =
-                subst (λ r. Markup input start known.loop-pos.pos [] r (node_names after.text after.nodes))
-                    has-root
+                    (node_names after.text after.nodes) depths =
+                subst (λ r. Markup input start known.loop-pos.pos [] r
+                        (node_names after.text after.nodes) depths) has-root
                     (subst (λ n. Markup input start known.loop-pos.pos n rooted
-                        (node_names after.text after.nodes)) closed finished)
-          in let same : after ≡ document = ap (from-some after) got
+                        (node_names after.text after.nodes) depths) closed finished)
           in subst (λ (doc : Document). Markup input start known.loop-pos.pos [] true
-                (node_names doc.text doc.nodes)) same complete )
+                (node_names doc.text doc.nodes) depths) same complete )
+       , subst (λ (doc : Document). tree_shaped depths doc.nodes) same
+            (shaped depths after.nodes closed-shape) )
   where
     from-some : Document → Option Document → Document
     from-some fallback None = fallback
@@ -1295,7 +1386,8 @@ parse-returns-clause-named known document got =
 
 pub parse-returns-clause-accepted : parse-returns-clause-accepted-goal {𝓁}
 parse-returns-clause-accepted known document got =
-    ( node_names document.text document.nodes, parse-returns-clause-named known document got )
+    let whole = parse-returns-clause-named known document got
+    in (node_names document.text document.nodes, whole.0, whole.1)
 
 pub adopt-returns-clause-same_size : adopt-returns-clause-same_size-goal {𝓁}
 adopt-returns-clause-same_size known got =

@@ -559,6 +559,10 @@ fn end_tag(input: &[u8], start: usize, node: usize, document: &mut Document) -> 
     ensures same_size {
         (end : ℕ) → result ≡ Some end → length document.new.nodes ≡ length document.old.nodes
     }
+    ensures ended {
+        (end : ℕ) → result ≡ Some end
+            → specs.ends_one document.old.nodes node (length document.old.nodes) document.new.nodes
+    }
 {
     let mark = document.text.len();
     let mut pos = name(input, start.checked_add(2)?, &mut document.text)?;
@@ -601,6 +605,7 @@ fn is_blank(text: &[u8], start: usize, end: usize) -> bool {
 fn adopt(node: usize, document: &mut Document) -> bool
     ensures stays { result ≡ true → specs.keeps document.old document.new }
     ensures same_size { result ≡ true → length document.new.nodes ≡ length document.old.nodes }
+    ensures ends { result ≡ true → specs.ends_same document.old.nodes document.new.nodes }
 {
     if node >= document.nodes.len() {
         return false;
@@ -629,6 +634,9 @@ fn content(input: &[u8], start: usize, node: usize, document: &mut Document) -> 
     }
     ensures same_size {
         (end : ℕ) → result ≡ Some end → length document.new.nodes ≡ length document.old.nodes
+    }
+    ensures ends {
+        (end : ℕ) → result ≡ Some end → specs.ends_same document.old.nodes document.new.nodes
     }
 {
     if node >= document.nodes.len() {
@@ -1036,7 +1044,10 @@ pub fn parse(input: &[u8]) -> Option<Document>
     }
     ensures named {
         (document : types.Document) → result ≡ Some document
-            → specs.well_formed_naming input.now (specs.node_names document.text document.nodes)
+            → (depths : List ℕ)
+                × specs.well_formed_tree input.now
+                    (specs.node_names document.text document.nodes) depths
+                × specs.tree_shaped depths document.nodes
     }
 {
     let n = input.len();

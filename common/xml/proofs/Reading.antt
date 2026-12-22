@@ -2,11 +2,11 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌+◌, ◌-◌
 from RattleGenerated.Prelude use Bool, true, false, List, [], Option, Some, None, refl, ◌∷◌, ◌≡◌, ◌≢◌, ◌++◌, ◌≤◌
-from native.List use length, get_elem?, take, drop
+from native.List use length, get_elem?, take, drop, set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, sym, subst, ◌∙◌
-from Rattle.xml.specs use node_names, named_inside, Markup, begin, a_comment, an_opening, an_empty, a_closing, some_text, some_space, Opened, none_open, also_open, reading, keeps, names_kept, tag, end_tag, comment_body, Content, spaces, at, node_name, name_of_node, name_inside, Attributes, no_attribute, one_attribute, AttributeList, nothing_listed, also_listed, attribute, adds_attribute, adds_element, start_tag, slice, name, adds_element, fresh, names_of, tailed, absent
+from Rattle.xml.specs use deeper, spans, tree_shaped, shaping, ends_one, ends_same, node_names, named_inside, Markup, begin, a_comment, an_opening, an_empty, a_closing, some_text, some_space, Opened, none_open, also_open, reading, keeps, names_kept, tag, end_tag, comment_body, Content, spaces, at, node_name, name_of_node, name_inside, Attributes, no_attribute, one_attribute, AttributeList, nothing_listed, also_listed, attribute, adds_attribute, adds_element, start_tag, slice, name, adds_element, fresh, names_of, tailed, absent
 from Rattle.xml.types use Document, Node, Attribute
 from Rattle.xml.crate.proofs.Lists use slice-front, slice-back, length-append, append-assoc, append-empty, get-within, get-item
 
@@ -186,20 +186,310 @@ inside-snoc text (head ∷ tail) it inside _ _ zero n got = inside 0 n got
 inside-snoc text (head ∷ tail) it inside low high (suc k) n got =
     inside-snoc text tail it (λ j m there. inside (suc j) m there) low high k n got
 
+-- ---- The shape of the tree
+
+pub set-get : {A : Type 0} → (list : List A) (i : ℕ) (value : A) (k : ℕ) (x : A)
+    → get_elem? (set list i value) k ≡ Some x
+    → (k ≡ i) × (Some value ≡ Some x) ⊎ (k ≢ i) × (get_elem? list k ≡ Some x)
+set-get [] i value k x got = absurd (grind (got))
+set-get (head ∷ list) zero value zero x got = inl (refl, got)
+set-get (head ∷ list) zero value (suc k) x got = inr (λ no. absurd (grind (no)), got)
+set-get (head ∷ list) (suc i) value zero x got = inr (λ no. absurd (grind (no)), got)
+set-get (head ∷ list) (suc i) value (suc k) x got =
+    elim (set-get list i value k x got)
+        [ inl here ↦ inl (ap suc here.0, here.1)
+        | inr there ↦ inr (λ same. there.0 (grind (same)), there.1) ]
+
+pub one-set : (nodes : List Node) (i : ℕ) (value : Node) (stop : ℕ) → value.end ≡ stop
+    → (old : Node) → get_elem? nodes i ≡ Some old → ends_one nodes i stop (set nodes i value)
+one-set nodes i value stop ends old listed k it got =
+    elim (set-get nodes i value k it got)
+        [ inl here ↦
+            let same : value ≡ it = ap (from-some it) here.1
+            in inl (here.0, ap (λ n. n.end) (sym same) ∙ ends)
+        | inr there ↦ inr (there.0, it, there.1, refl) ]
+  where
+    from-some : Node → Option Node → Node
+    from-some fallback None = fallback
+    from-some _ (Some x) = x
+
+pub same-set : (nodes : List Node) (i : ℕ) (value old : Node)
+    → get_elem? nodes i ≡ Some old → value.end ≡ old.end → ends_same nodes (set nodes i value)
+same-set nodes i value old listed ends k it got =
+    elim (set-get nodes i value k it got)
+        [ inl here ↦
+            let same : value ≡ it = ap (from-some it) here.1
+            in ( old, ap (get_elem? nodes) here.0 ∙ listed
+               , ap (λ n. n.end) (sym same) ∙ ends )
+        | inr there ↦ (it, there.1, refl) ]
+  where
+    from-some : Node → Option Node → Node
+    from-some fallback None = fallback
+    from-some _ (Some x) = x
+
+pub item-front : {A : Type 0} → (front back : List A) (k : ℕ) (it : A)
+    → get_elem? front k ≡ Some it → get_elem? (front ++ back) k ≡ Some it
+item-front [] back k it got = absurd (grind (got))
+item-front (head ∷ front) back zero it got = got
+item-front (head ∷ front) back (suc k) it got = item-front front back k it got
+
+pub item-last : {A : Type 0} → (front : List A) (last : A)
+    → get_elem? (front ++ [ last ]) (length front) ≡ Some last
+item-last [] last = refl
+item-last (head ∷ front) last = item-last front last
+
+pub item-snoc : {A : Type 0} → (front : List A) (last : A) (i : ℕ) (x : A)
+    → get_elem? (front ++ [ last ]) i ≡ Some x
+    → (get_elem? front i ≡ Some x) ⊎ (Some last ≡ Some x) × (i ≡ length front)
+item-snoc [] last zero x got = inr (got, refl)
+item-snoc [] last (suc i) x got = absurd (grind (got))
+item-snoc (head ∷ front) last zero x got = inl got
+item-snoc (head ∷ front) last (suc i) x got =
+    elim (item-snoc front last i x got)
+        [ inl old ↦ inl old | inr new ↦ inr (new.0, ap suc new.1) ]
+
+pub length-both : {A : Type 0} → (front back : List A)
+    → length (front ++ back) ≡ length front + length back
+length-both [] back = omega
+length-both (head ∷ front) back =
+    let rest = length-both front back
+    in grind (rest)
+
+pub opened-length : (document : Document) (open_ : List ℕ) (called : List (List ℕ))
+    → Opened document open_ called → length open_ ≡ length called
+opened-length document open_ called (none_open shut empty) = ap length shut ∙ sym (ap length empty)
+opened-length document open_ called (also_open earlier names node it rest _ _ _ split spelled) =
+    let same = opened-length document earlier names rest
+    in let left : length open_ ≡ length earlier + 1 =
+            ap length split ∙ length-both earlier [ node ]
+    in let right : length called ≡ length names + 1 =
+            ap length spelled ∙ length-both names [ slice document.text it.name_start it.name_end ]
+    in grind (left, right, same)
+
+pub shaping-same : (depths : List ℕ) (before after : List Node) (open_ : List ℕ)
+    → shaping depths before open_ → ends_same before after → length after ≡ length before
+    → shaping depths after open_
+shaping-same depths before after open_ was same size =
+    ( size ∙ was.0, was.1
+    , λ k it got absent.
+        let old = same k it got
+        in let closed = was.2 k old.0 old.1 absent
+        in ( closed.0
+           , subst (λ e. spans depths closed.0 k e) (sym old.2) closed.1
+           , λ at-end. closed.2 (sym old.2 ∙ at-end) ) )
+
+pub shaping-close : (depths : List ℕ) (before after : List Node) (rest : List ℕ) (node : ℕ)
+    → shaping depths before (rest ++ [ node ]) → ends_one before node (length before) after
+    → length after ≡ length before → shaping depths after rest
+shaping-close depths before after rest node was one size =
+    let top = was.1 (length rest) node (item-last rest node)
+    in ( size ∙ was.0
+       , λ i k got. was.1 i k (item-front rest [ node ] i k got)
+       , λ k it got absent.
+            elim (one k it got)
+                [ inl ended ↦
+                    let at-depth : get_elem? depths k ≡ Some (length rest) =
+                            ap (get_elem? depths) ended.0 ∙ top.0
+                    in let within : k < length depths = at_bound depths k at-depth
+                    in let stop : it.end ≡ length depths = ended.1 ∙ was.0
+                    in let below : k < it.end = grind (within, stop)
+                    in let fits : it.end ≤ length depths = grind (stop)
+                    in let inner : deeper depths (length rest) k it.end =
+                            λ j e after-k _ there. top.1 j e (grind (after-k, ended.0)) there
+                    in let beyond : (e : ℕ) → get_elem? depths it.end ≡ Some e → e ≤ length rest =
+                            λ e there.
+                                let inside : it.end < length depths = at_bound depths it.end there
+                                in absurd (grind (inside, stop))
+                    in (length rest, (at-depth, below, fits, inner, beyond), λ _. omega)
+                | inr other ↦
+                    let unopened : (i : ℕ) → get_elem? (rest ++ [ node ]) i ≢ Some k =
+                            λ i there.
+                                elim (item-snoc rest node i k there)
+                                    [ inl old ↦ absent i old
+                                    | inr new ↦
+                                        let same : node ≡ k = ap (from-some k) new.0
+                                        in other.0 (sym same) ]
+                    in let closed = was.2 k other.1 other.2 unopened
+                    in ( closed.0
+                       , subst (λ e. spans depths closed.0 k e) (sym other.3) closed.1
+                       , λ at-end.
+                            let room = closed.2 (sym other.3 ∙ at-end)
+                            in grind (room, length-both rest [ node ]) ) ] )
+  where
+    from-some : ℕ → Option ℕ → ℕ
+    from-some fallback None = fallback
+    from-some _ (Some x) = x
+
+-- An open element's entry, once a node at the current depth is appended.
+pub still-open : (depths open_ : List ℕ) (i k : ℕ)
+    → get_elem? open_ i ≡ Some k → get_elem? depths k ≡ Some i
+    → ((j : ℕ) → (e : ℕ) → k < j → get_elem? depths j ≡ Some e → i < e)
+    → (get_elem? (depths ++ [ length open_ ]) k ≡ Some i)
+        × ((j : ℕ) → (e : ℕ) → k < j → get_elem? (depths ++ [ length open_ ]) j ≡ Some e → i < e)
+still-open depths open_ i k listed_ at-depth inner =
+    ( item-front depths [ length open_ ] k i at-depth
+    , λ j e after there.
+        elim (item-snoc depths (length open_) j e there)
+            [ inl old ↦ inner j e after old
+            | inr new ↦
+                let same : length open_ ≡ e = ap (from-some e) new.0
+                in let below : i < length open_ = at_bound open_ i listed_
+                in grind (same, below) ] )
+  where
+    from-some : ℕ → Option ℕ → ℕ
+    from-some fallback None = fallback
+    from-some _ (Some x) = x
+
+-- A complete element stays complete.
+pub still-spans : (depths : List ℕ) (deep level k stop : ℕ) → spans depths level k stop
+    → (stop ≡ length depths → deep ≤ level)
+    → spans (depths ++ [ deep ]) level k stop
+still-spans depths deep level k stop whole room =
+    let fits : stop ≤ length depths = whole.2
+    in let longer : stop ≤ length (depths ++ [ deep ]) = grind (fits, length-both depths [ deep ])
+    in let inner : deeper (depths ++ [ deep ]) level k stop =
+            λ j e after before_ there.
+                elim (item-snoc depths deep j e there)
+                    [ inl old ↦ whole.3 j e after before_ old
+                    | inr new ↦ absurd (grind (before_, fits, new.1)) ]
+    in let beyond : (e : ℕ) → get_elem? (depths ++ [ deep ]) stop ≡ Some e → e ≤ level =
+            λ e there.
+                elim (item-snoc depths deep stop e there)
+                    [ inl old ↦ whole.4 e old
+                    | inr new ↦
+                        let same : deep ≡ e = ap (from-some e) new.0
+                        in grind (same, room new.1) ]
+    in (item-front depths [ deep ] k level whole.0, whole.1, longer, inner, beyond)
+  where
+    from-some : ℕ → Option ℕ → ℕ
+    from-some fallback None = fallback
+    from-some _ (Some x) = x
+
+-- The new node, if it holds nothing.
+pub leaf-spans : (depths : List ℕ) (deep k stop : ℕ) → k ≡ length depths → stop ≡ length depths + 1
+    → spans (depths ++ [ deep ]) deep k stop
+leaf-spans depths deep k stop at_ ends =
+    let here : get_elem? (depths ++ [ deep ]) k ≡ Some deep =
+            ap (get_elem? (depths ++ [ deep ])) at_ ∙ item-last depths deep
+    in let below : k < stop = omega
+    in let fits : stop ≤ length (depths ++ [ deep ]) =
+            grind (ends, length-both depths [ deep ])
+    in let inner : deeper (depths ++ [ deep ]) deep k stop =
+            λ j e after before_ _. absurd (grind (after, before_, at_, ends))
+    in let beyond : (e : ℕ) → get_elem? (depths ++ [ deep ]) stop ≡ Some e → e ≤ deep =
+            λ e there.
+                let inside : stop < length (depths ++ [ deep ]) =
+                        at_bound (depths ++ [ deep ]) stop there
+                in absurd (grind (inside, ends, length-both depths [ deep ]))
+    in (here, below, fits, inner, beyond)
+
+-- A complete node of the old tree, once a node at the current depth is appended.
+pub still-closed : (depths : List ℕ) (nodes : List Node) (open_ : List ℕ)
+    → shaping depths nodes open_ → (k : ℕ) (it : Node) → get_elem? nodes k ≡ Some it
+    → ((i : ℕ) → get_elem? open_ i ≢ Some k)
+    → (level : ℕ) × spans (depths ++ [ length open_ ]) level k it.end
+        × (it.end ≤ length depths)
+still-closed depths nodes open_ was k it got absent =
+    let closed = was.2 k it got absent
+    in ( closed.0
+       , still-spans depths (length open_) closed.0 k it.end closed.1 closed.2
+       , closed.1.2 )
+
+-- A node that holds nothing is appended: `<a/>`.
+pub shaping-leaf : (depths : List ℕ) (nodes : List Node) (open_ : List ℕ) (node : Node)
+    → shaping depths nodes open_ → node.end ≡ length nodes + 1
+    → shaping (depths ++ [ length open_ ]) (nodes ++ [ node ]) open_
+shaping-leaf depths nodes open_ node was ends =
+    let size : length (nodes ++ [ node ]) ≡ length (depths ++ [ length open_ ]) =
+            grind (length-both nodes [ node ], length-both depths [ length open_ ], was.0)
+    in ( size
+       , λ i k got.
+            let old = was.1 i k got
+            in still-open depths open_ i k got old.0 old.1
+       , λ k it got absent.
+            elim (item-snoc nodes node k it got)
+                [ inl old ↦
+                    let closed = still-closed depths nodes open_ was k it old absent
+                    in ( closed.0, closed.1
+                       , λ at-end. absurd (grind (at-end, closed.2,
+                            length-both depths [ length open_ ])) )
+                | inr new ↦
+                    let same : node ≡ it = ap (from-some it) new.0
+                    in let stop : it.end ≡ length depths + 1 =
+                            ap (λ n. n.end) (sym same) ∙ ends ∙ ap (λ l. l + 1) was.0
+                    in ( length open_
+                       , leaf-spans depths (length open_) k it.end (new.1 ∙ was.0) stop
+                       , λ _. omega ) ] )
+  where
+    from-some : Node → Option Node → Node
+    from-some fallback None = fallback
+    from-some _ (Some x) = x
+
+-- A node that is still open is appended: `<a>`.
+pub shaping-push : (depths : List ℕ) (nodes : List Node) (open_ : List ℕ) (node : Node)
+    → shaping depths nodes open_
+    → shaping (depths ++ [ length open_ ]) (nodes ++ [ node ]) (open_ ++ [ length nodes ])
+shaping-push depths nodes open_ node was =
+    let size : length (nodes ++ [ node ]) ≡ length (depths ++ [ length open_ ]) =
+            grind (length-both nodes [ node ], length-both depths [ length open_ ], was.0)
+    in ( size
+       , λ i k got.
+            elim (item-snoc open_ (length nodes) i k got)
+                [ inl old ↦
+                    let entry = was.1 i k old
+                    in still-open depths open_ i k old entry.0 entry.1
+                | inr new ↦
+                    let same : length nodes ≡ k = ap (from-some k) new.0
+                    in let at_ : k ≡ length depths = sym same ∙ was.0
+                    in let here : get_elem? (depths ++ [ length open_ ]) k ≡ Some i =
+                            ap (get_elem? (depths ++ [ length open_ ])) at_
+                                ∙ item-last depths (length open_) ∙ ap Some (sym new.1)
+                    in ( here
+                       , λ j e after there.
+                            let inside : j < length (depths ++ [ length open_ ]) =
+                                    at_bound (depths ++ [ length open_ ]) j there
+                            in absurd (grind (inside, after, at_,
+                                length-both depths [ length open_ ])) ) ]
+       , λ k it got absent.
+            elim (item-snoc nodes node k it got)
+                [ inl old ↦
+                    let unopened : (i : ℕ) → get_elem? open_ i ≢ Some k =
+                            λ i there. absent i (item-front open_ [ length nodes ] i k there)
+                    in let closed = still-closed depths nodes open_ was k it old unopened
+                    in ( closed.0, closed.1
+                       , λ at-end. absurd (grind (at-end, closed.2,
+                            length-both depths [ length open_ ])) )
+                | inr new ↦
+                    absurd (absent (length open_)
+                        (item-last open_ (length nodes) ∙ ap Some (sym new.1))) ] )
+  where
+    from-some : ℕ → Option ℕ → ℕ
+    from-some fallback None = fallback
+    from-some _ (Some x) = x
+
+pub shaped : (depths : List ℕ) (nodes : List Node) → shaping depths nodes []
+    → tree_shaped depths nodes
+shaped depths nodes was =
+    ( was.0
+    , λ k it got.
+        let closed = was.2 k it got (λ i there. absurd (grind (there)))
+        in (closed.0, closed.1) )
+
 -- ---- The steps
 
-pub read-comment : (input : List ℕ) (start pos to : ℕ) (document : Document) (open_ : List ℕ)
-    → reading input start pos document open_ → at input pos [ 60, 33, 45, 45 ]
-    → comment_body input pos to → reading input start to document open_
-read-comment input start pos to document open_ was opened body =
-    ( was.0, was.1, a_comment pos was.2 opened body, was.3, was.4, was.5, was.6 )
+pub read-comment : (input : List ℕ) (start pos to : ℕ) (document : Document)
+    (depths open_ : List ℕ) → reading input start pos document depths open_ → at input pos [ 60, 33, 45, 45 ]
+    → comment_body input pos to → reading input start to document depths open_
+read-comment input start pos to document depths open_ was opened body =
+    ( was.0, was.1, a_comment pos was.2 opened body, was.3, was.4, was.5, was.6, was.7 )
 
-pub read-space : (input : List ℕ) (start pos to : ℕ) (document : Document)
-    → reading input start pos document [] → spaces input pos to → reading input start to document []
-read-space input start pos to document was blank =
+pub read-space : (input : List ℕ) (start pos to : ℕ) (document : Document) (depths : List ℕ)
+    → reading input start pos document depths [] → spaces input pos to
+    → reading input start to document depths []
+read-space input start pos to document depths was blank =
     ( was.0, was.1
     , some_space pos was.2 (nameless document [] was.0 was.3 refl) blank
-    , was.3, was.4, was.5, was.6 )
+    , was.3, was.4, was.5, was.6, was.7 )
 
 -- An open element means the root has started.
 pub rooted-open : (document : Document) (rest : List ℕ) (node : ℕ) (called : List (List ℕ))
@@ -227,13 +517,13 @@ still-rooted before after rooted node started held within =
        , λ not-started. absurd (grind (started, not-started)) )
 
 pub read-text : (input : List ℕ) (start pos to : ℕ) (before after : Document) (rest : List ℕ)
-    (node : ℕ) (out : List ℕ) (blank : Bool)
-    → reading input start pos before (rest ++ [ node ])
+    (node : ℕ) (out : List ℕ) (blank : Bool) (depths : List ℕ)
+    → reading input start pos before depths (rest ++ [ node ])
     → Content input false 60 pos to out blank
     → ((c : ℕ) → get_elem? input to ≡ Some c → c ≡ 60) → keeps before after
-    → length after.nodes ≡ length before.nodes
-    → reading input start to after (rest ++ [ node ])
-read-text input start pos to before after rest node out blank was content stop held size =
+    → length after.nodes ≡ length before.nodes → ends_same before.nodes after.nodes
+    → reading input start to after depths (rest ++ [ node ])
+read-text input start pos to before after rest node out blank depths was content stop held size ends =
     let top = innermost before rest node was.0 was.3
     in let root = rooted-open before rest node was.0 was.1 was.3 was.5
     in let some-open : was.0 ≢ [] =
@@ -242,39 +532,45 @@ read-text input start pos to before after rest node out blank was content stop h
     in let grown = still-rooted before after was.1 node root.0 held root.1
     in let same = kept-names before after held size was.6
     in ( was.0, was.1
-       , subst (λ s. Markup input start to was.0 was.1 s) (sym same.0)
+       , subst (λ s. Markup input start to was.0 was.1 s depths) (sym same.0)
             (some_text pos out blank was.2 some-open content stop)
-       , opened-keeps before after (rest ++ [ node ]) was.0 was.3 held, grown.0, grown.1, same.1 )
+       , opened-keeps before after (rest ++ [ node ]) was.0 was.3 held, grown.0, grown.1, same.1
+       , shaping-same depths before.nodes after.nodes (rest ++ [ node ]) was.7 ends size )
 
 -- The name of the innermost open element lies inside the text.
-pub top-inside : (input : List ℕ) (start pos : ℕ) (document : Document) (rest : List ℕ) (node : ℕ)
-    → reading input start pos document (rest ++ [ node ]) → name_inside document node
-top-inside input start pos document rest node was it got =
+pub top-inside : (input : List ℕ) (start pos : ℕ) (document : Document) (depths rest : List ℕ)
+    (node : ℕ) → reading input start pos document depths (rest ++ [ node ])
+    → name_inside document node
+top-inside input start pos document depths rest node was it got =
     let top = innermost document rest node was.0 was.3
     in let same : it ≡ top.1 = grind (got, top.3)
     in ( subst (λ n. n.name_start ≤ n.name_end) (sym same) top.4
        , subst (λ n. n.name_end ≤ length document.text) (sym same) top.5 )
 
 pub read-close : (input : List ℕ) (start pos to : ℕ) (before after : Document) (rest : List ℕ)
-    (node : ℕ) → reading input start pos before (rest ++ [ node ]) → at input pos [ 60, 47 ]
+    (node : ℕ) (depths : List ℕ) → reading input start pos before depths (rest ++ [ node ])
+    → at input pos [ 60, 47 ]
     → end_tag input pos to (node_name before node) → keeps before after
     → length after.nodes ≡ length before.nodes
-    → reading input start to after rest
-read-close input start pos to before after rest node was closing ended held size =
+    → ends_one before.nodes node (length before.nodes) after.nodes
+    → reading input start to after depths rest
+read-close input start pos to before after rest node depths was closing ended held size one =
     let top = innermost before rest node was.0 was.3
     in let root = rooted-open before rest node was.0 was.1 was.3 was.5
     in let called : node_name before node ≡ slice before.text top.1.name_start top.1.name_end =
             ap (name_of_node before) top.3
     in let so-far : Markup input start pos (top.0 ++ [ node_name before node ]) was.1
-                (node_names before.text before.nodes) =
-            subst (λ names. Markup input start pos names was.1 (node_names before.text before.nodes))
+                (node_names before.text before.nodes) depths =
+            subst (λ names. Markup input start pos names was.1 (node_names before.text before.nodes)
+                    depths)
                 (top.6 ∙ ap (λ n. top.0 ++ [ n ]) (sym called)) was.2
     in let grown = still-rooted before after was.1 node root.0 held root.1
     in let same = kept-names before after held size was.6
     in ( top.0, was.1
-       , subst (λ s. Markup input start to top.0 was.1 s) (sym same.0)
+       , subst (λ s. Markup input start to top.0 was.1 s depths) (sym same.0)
             (a_closing pos (node_name before node) so-far closing ended)
-       , opened-keeps before after rest top.0 top.2 held, grown.0, grown.1, same.1 )
+       , opened-keeps before after rest top.0 top.2 held, grown.0, grown.1, same.1
+       , shaping-close depths before.nodes after.nodes rest node was.7 one size )
 
 -- ---- A start tag
 
@@ -304,14 +600,17 @@ only-text input node from before names to after
              ∙ append-assoc before.text previous.1.0 more ) )
 
 pub read-open : (input : List ℕ) (start pos to : ℕ) (empty : Bool) (before between_ after : Document)
-    (open_ : List ℕ) → reading input start pos before open_
+    (depths open_ : List ℕ) → reading input start pos before depths open_
     → (open_ ≡ [] → length before.nodes ≡ 0)
     → get_elem? input pos ≡ Some 60
     → keeps before between_ → length between_.nodes ≡ length before.nodes
+    → ends_same before.nodes between_.nodes
     → start_tag input pos empty to between_ after
-    → (empty ≡ true → reading input start to after open_)
-        × (empty ≡ false → reading input start to after (open_ ++ [ length before.nodes ]))
-read-open input start pos to empty before between_ after open_ was top opening adopted size read =
+    → (empty ≡ true → reading input start to after (depths ++ [ length open_ ]) open_)
+        × (empty ≡ false → reading input start to after (depths ++ [ length open_ ])
+            (open_ ++ [ length before.nodes ]))
+read-open input start pos to empty before between_ after depths open_ was top opening adopted size
+    ends read =
     let name_end = read.0
     in let attributes_end = read.1
     in let close = read.2
@@ -384,20 +683,34 @@ read-open input start pos to empty before between_ after open_ was top opening a
             subst (named_inside after.text) (sym nodes)
                 (inside-snoc after.text between_.nodes it still
                     (grind (length-append between_.text called)) inside)
+    in let levels : List ℕ = depths ++ [ length open_ ]
+    in let level : length open_ ≡ length was.0 = opened-length before open_ was.0 was.3
+    in let listed-depths : levels ≡ depths ++ [ length was.0 ] =
+            ap (λ d. depths ++ [ d ]) level
+    in let adopted-shape : shaping depths between_.nodes open_ =
+            shaping-same depths before.nodes between_.nodes open_ was.7 ends size
+    in let ends-after : it.end ≡ length between_.nodes + 1 = refl
+    in let leaf : shaping levels after.nodes open_ =
+            subst (λ n. shaping levels n open_) (sym nodes)
+                (shaping-leaf depths between_.nodes open_ it adopted-shape ends-after)
+    in let pushed : shaping levels after.nodes (open_ ++ [ length before.nodes ]) =
+            subst (λ n. shaping levels n (open_ ++ [ length before.nodes ])) (sym nodes)
+                (subst (λ k. shaping levels (between_.nodes ++ [ it ]) (open_ ++ [ k ])) size
+                    (shaping-push depths between_.nodes open_ it adopted-shape))
     in ( λ is-empty.
             ( was.0, true
-            , subst (λ s. Markup input start to was.0 true s) (sym all)
-                (an_empty pos was.1 earlier called was.2 outermost
-                    (subst (λ e. tag input pos e to called) is-empty shape) refl refl)
-            , kept, rooted.0, rooted.1, all-inside )
+            , subst (λ s. Markup input start to was.0 true s levels) (sym all)
+                (an_empty pos was.1 earlier depths called was.2 outermost
+                    (subst (λ e. tag input pos e to called) is-empty shape) refl refl listed-depths)
+            , kept, rooted.0, rooted.1, all-inside, leaf )
        , λ not-empty.
             ( was.0 ++ [ called ], true
-            , subst (λ s. Markup input start to (was.0 ++ [ called ]) true s) (sym all)
-                (an_opening pos was.0 was.1 earlier called was.2 outermost
-                    (subst (λ e. tag input pos e to called) not-empty shape) refl refl refl)
+            , subst (λ s. Markup input start to (was.0 ++ [ called ]) true s levels) (sym all)
+                (an_opening pos was.0 was.1 earlier depths called was.2 outermost
+                    (subst (λ e. tag input pos e to called) not-empty shape) refl refl refl listed-depths)
             , also_open open_ was.0 (length before.nodes) it kept found omega inside refl
                 (ap (λ s. was.0 ++ [ s ]) (sym spelled))
-            , rooted.0, rooted.1, all-inside ) )
+            , rooted.0, rooted.1, all-inside, pushed ) )
   where
     settle : {n : ℕ} (rooted : Bool) → (rooted ≡ true → 0 < n) → n ≡ 0 → rooted ≡ false
     settle true has none =
@@ -416,12 +729,12 @@ root-started true _ _ _ = refl
 root-started false count none other = other (none refl)
 
 -- The loop keeps the document's parts apart; this puts them back together.
-pub carried : (input : List ℕ) (start to to' : ℕ) (document : Document) (open_ open' : List ℕ)
+pub carried : (input : List ℕ) (start to to' : ℕ) (document : Document) (depths open_ open' : List ℕ)
     (nodes : List Node) (attributes : List Attribute) (text : List ℕ)
-    → reading input start to document open_ → to' ≡ to → open' ≡ open_ → nodes ≡ document.nodes
+    → reading input start to document depths open_ → to' ≡ to → open' ≡ open_ → nodes ≡ document.nodes
     → attributes ≡ document.attributes → text ≡ document.text
-    → reading input start to' record {nodes = nodes; attributes = attributes; text = text} open'
-carried input start to to' document open_ open' nodes attributes text was at_ still same-nodes
+    → reading input start to' record {nodes = nodes; attributes = attributes; text = text} depths open'
+carried input start to to' document depths open_ open' nodes attributes text was at_ still same-nodes
     same-attributes same-text =
     let whole : record {nodes = nodes; attributes = attributes; text = text} ≡ document =
             λ i. record
@@ -429,10 +742,10 @@ carried input start to to' document open_ open' nodes attributes text was at_ st
                 ; attributes = same-attributes i
                 ; text = same-text i
                 }
-    in subst (λ t. reading input start t record {nodes = nodes; attributes = attributes; text = text} open')
+    in subst (λ t. reading input start t record {nodes = nodes; attributes = attributes; text = text} depths open')
         (sym at_)
-        (subst (λ d. reading input start to d open') (sym whole)
-            (subst (λ o. reading input start to document o) (sym still) was))
+        (subst (λ d. reading input start to d depths open') (sym whole)
+            (subst (λ o. reading input start to document depths o) (sym still) was))
 
 pub split-at : (list : List ℕ) (count value : ℕ) → length list ≡ suc count
     → get_elem? list count ≡ Some value → list ≡ take count list ++ [ value ]
