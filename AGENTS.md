@@ -206,6 +206,10 @@ and `CategoryPurpose` (code of at most 35 and 4 characters, or
 `InstructionPriority` (`HIGH`/`NORM`) and `ServiceLevel` are checked too,
 as are `Purpose` and the cheque's type, priority and delivery method.
 
+`common/address` is `PostalAddress27`: every field optional, each within its
+length, at most seven `AddressLine`s, and `AddressType` as a code or a
+`GenericIdentification30`.
+
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by
 `common/iban`, or `Other`: 1 to 34 characters with optional scheme name and

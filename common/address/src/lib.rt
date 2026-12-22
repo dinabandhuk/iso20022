@@ -1,0 +1,478 @@
+//! `PostalAddress27`, the eRepository's postal address: every field optional, each within its
+//! length. `Country` is checked for the shape of an ISO 3166 code, not for being on the list.
+
+/// `GenericIdentification30`.
+#[derive(Clone, Copy)]
+pub struct GenericIdentification<'a> {
+    /// `[a-zA-Z0-9]{4}`.
+    pub identification: &'a [u8],
+    pub issuer: &'a [u8],
+    pub scheme_name: Option<&'a [u8]>,
+}
+
+/// `AddressType3Choice`.
+#[derive(Clone, Copy)]
+pub enum AddressType<'a> {
+    /// `AddressType2Code`.
+    Code(&'a [u8]),
+    Proprietary(GenericIdentification<'a>),
+}
+
+#[derive(Clone, Copy)]
+pub struct PostalAddress<'a> {
+    pub address_type: Option<AddressType<'a>>,
+    pub care_of: Option<&'a [u8]>,
+    pub department: Option<&'a [u8]>,
+    pub sub_department: Option<&'a [u8]>,
+    pub street_name: Option<&'a [u8]>,
+    pub building_number: Option<&'a [u8]>,
+    pub building_name: Option<&'a [u8]>,
+    pub floor: Option<&'a [u8]>,
+    pub unit_number: Option<&'a [u8]>,
+    pub post_box: Option<&'a [u8]>,
+    pub room: Option<&'a [u8]>,
+    pub post_code: Option<&'a [u8]>,
+    pub town_name: Option<&'a [u8]>,
+    pub town_location_name: Option<&'a [u8]>,
+    pub district_name: Option<&'a [u8]>,
+    pub country_sub_division: Option<&'a [u8]>,
+    pub country: Option<&'a [u8]>,
+    /// `AddressLine`, at most 7 of `Max70Text`.
+    pub lines: &'a [&'a [u8]],
+}
+
+#[total]
+pub fn no_address<'a>() -> PostalAddress<'a>
+    ensures {
+        (result.lines.now ≡ []) × (specs.valid result ≡ true)
+            × (result.address_type ≡ None)
+            × (result.care_of ≡ None)
+            × (result.department ≡ None)
+            × (result.sub_department ≡ None)
+            × (result.street_name ≡ None)
+            × (result.building_number ≡ None)
+            × (result.building_name ≡ None)
+            × (result.floor ≡ None)
+            × (result.unit_number ≡ None)
+            × (result.post_box ≡ None)
+            × (result.room ≡ None)
+            × (result.post_code ≡ None)
+            × (result.town_name ≡ None)
+            × (result.town_location_name ≡ None)
+            × (result.district_name ≡ None)
+            × (result.country_sub_division ≡ None)
+            × (result.country ≡ None)
+    }
+{
+    PostalAddress {
+        address_type: None,
+        care_of: None,
+        department: None,
+        sub_department: None,
+        street_name: None,
+        building_number: None,
+        building_name: None,
+        floor: None,
+        unit_number: None,
+        post_box: None,
+        room: None,
+        post_code: None,
+        town_name: None,
+        town_location_name: None,
+        district_name: None,
+        country_sub_division: None,
+        country: None,
+        lines: &[],
+    }
+}
+
+#[total]
+fn is_word(s: &[u8], a: u8, b: u8, c: u8, d: u8) -> bool
+    ensures { result ≡ specs.word a b c d s.now }
+{
+    s.len() == 4 && s[0] == a && s[1] == b && s[2] == c && s[3] == d
+}
+
+#[total]
+fn is_alphanumeric(c: u8) -> bool
+    ensures { result ≡ specs.alphanumeric c }
+{
+    (c >= b'0' && c <= b'9') || (c >= b'A' && c <= b'Z') || (c >= b'a' && c <= b'z')
+}
+
+#[total]
+fn is_upper(c: u8) -> bool
+    ensures { result ≡ specs.upper c }
+{
+    c >= b'A' && c <= b'Z'
+}
+
+#[total]
+fn is_type(value: Option<AddressType<'_>>) -> bool
+    ensures { result ≡ specs.address_type value }
+{
+    match value {
+        None => true,
+        Some(AddressType::Code(code)) => {
+            is_word(code, b'A', b'D', b'D', b'R')
+                || is_word(code, b'P', b'B', b'O', b'X')
+                || is_word(code, b'H', b'O', b'M', b'E')
+                || is_word(code, b'B', b'I', b'Z', b'Z')
+                || is_word(code, b'M', b'L', b'T', b'O')
+                || is_word(code, b'D', b'L', b'V', b'Y')
+        }
+        Some(AddressType::Proprietary(it)) => {
+            let id = it.identification;
+            let id_ok = id.len() == 4
+                && is_alphanumeric(id[0])
+                && is_alphanumeric(id[1])
+                && is_alphanumeric(id[2])
+                && is_alphanumeric(id[3]);
+            let scheme_ok = match it.scheme_name {
+                None => true,
+                Some(free) => text::is_bounded(free, 35),
+            };
+            id_ok && text::is_bounded(it.issuer, 35) && scheme_ok
+        }
+    }
+}
+
+#[total]
+fn is_optional(value: Option<&[u8]>, max: usize) -> bool
+    ensures { result ≡ specs.optional max value }
+{
+    match value {
+        None => true,
+        Some(free) => text::is_bounded(free, max),
+    }
+}
+
+#[total]
+fn is_country(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.country value }
+{
+    match value {
+        None => true,
+        Some(code) => code.len() == 2 && is_upper(code[0]) && is_upper(code[1]),
+    }
+}
+
+#[total]
+pub fn is_valid(value: PostalAddress<'_>) -> bool
+    ensures { result ≡ specs.valid value }
+{
+    is_type(value.address_type)
+        && is_optional(value.care_of, 140)
+        && is_optional(value.department, 70)
+        && is_optional(value.sub_department, 70)
+        && is_optional(value.street_name, 140)
+        && is_optional(value.building_number, 16)
+        && is_optional(value.building_name, 140)
+        && is_optional(value.floor, 70)
+        && is_optional(value.unit_number, 16)
+        && is_optional(value.post_box, 16)
+        && is_optional(value.room, 70)
+        && is_optional(value.post_code, 16)
+        && is_optional(value.town_name, 140)
+        && is_optional(value.town_location_name, 140)
+        && is_optional(value.district_name, 140)
+        && is_optional(value.country_sub_division, 35)
+        && is_country(value.country)
+        && text::are_bounded(value.lines, 70, 7)
+}
+
+// The bounds are the dictionary's; each field is checked at and past its own.
+
+#[test]
+#[total]
+fn empty_address_is_valid() {
+    assert!(is_valid(no_address()));
+}
+
+#[test]
+#[total]
+fn care_of_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { care_of: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn care_of_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { care_of: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn department_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { department: Some(b"1111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn department_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { department: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn sub_department_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { sub_department: Some(b"1111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn sub_department_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { sub_department: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn street_name_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { street_name: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn street_name_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { street_name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn building_number_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { building_number: Some(b"1111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn building_number_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { building_number: Some(b"11111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn building_name_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { building_name: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn building_name_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { building_name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn floor_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { floor: Some(b"1111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn floor_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { floor: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn unit_number_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { unit_number: Some(b"1111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn unit_number_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { unit_number: Some(b"11111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn post_box_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { post_box: Some(b"1111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn post_box_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { post_box: Some(b"11111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn room_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { room: Some(b"1111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn room_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { room: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn post_code_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { post_code: Some(b"1111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn post_code_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { post_code: Some(b"11111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn town_name_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { town_name: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn town_name_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { town_name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn town_location_name_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { town_location_name: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn town_location_name_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { town_location_name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn district_name_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { district_name: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn district_name_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { district_name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn country_sub_division_at_its_bound_is_valid() {
+    assert!(is_valid(PostalAddress { country_sub_division: Some(b"11111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn country_sub_division_past_its_bound_is_invalid() {
+    assert!(!is_valid(PostalAddress { country_sub_division: Some(b"111111111111111111111111111111111111"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn address_type_addr_is_valid() {
+    assert!(is_valid(PostalAddress { address_type: Some(AddressType::Code(b"ADDR")), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn address_type_pbox_is_valid() {
+    assert!(is_valid(PostalAddress { address_type: Some(AddressType::Code(b"PBOX")), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn address_type_home_is_valid() {
+    assert!(is_valid(PostalAddress { address_type: Some(AddressType::Code(b"HOME")), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn address_type_bizz_is_valid() {
+    assert!(is_valid(PostalAddress { address_type: Some(AddressType::Code(b"BIZZ")), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn address_type_mlto_is_valid() {
+    assert!(is_valid(PostalAddress { address_type: Some(AddressType::Code(b"MLTO")), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn address_type_dlvy_is_valid() {
+    assert!(is_valid(PostalAddress { address_type: Some(AddressType::Code(b"DLVY")), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn unknown_address_type_is_invalid() {
+    assert!(!is_valid(PostalAddress { address_type: Some(AddressType::Code(b"HOMX")), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn proprietary_type_is_valid() {
+    assert!(is_valid(PostalAddress { address_type: Some(AddressType::Proprietary(GenericIdentification { identification: b"a1Z9", issuer: b"a", scheme_name: None })), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn short_proprietary_identification_is_invalid() {
+    assert!(!is_valid(PostalAddress { address_type: Some(AddressType::Proprietary(GenericIdentification { identification: b"a1Z", issuer: b"a", scheme_name: None })), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn punctuated_proprietary_identification_is_invalid() {
+    assert!(!is_valid(PostalAddress { address_type: Some(AddressType::Proprietary(GenericIdentification { identification: b"a1-9", issuer: b"a", scheme_name: None })), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn empty_proprietary_issuer_is_invalid() {
+    assert!(!is_valid(PostalAddress { address_type: Some(AddressType::Proprietary(GenericIdentification { identification: b"a1Z9", issuer: b"", scheme_name: None })), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn long_proprietary_scheme_is_invalid() {
+    assert!(!is_valid(PostalAddress { address_type: Some(AddressType::Proprietary(GenericIdentification { identification: b"a1Z9", issuer: b"a", scheme_name: Some(b"111111111111111111111111111111111111") })), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn country_is_valid() {
+    assert!(is_valid(PostalAddress { country: Some(b"CH"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn lowercase_country_is_invalid() {
+    assert!(!is_valid(PostalAddress { country: Some(b"ch"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn long_country_is_invalid() {
+    assert!(!is_valid(PostalAddress { country: Some(b"CHE"), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn seven_lines_are_valid() {
+    assert!(is_valid(PostalAddress { lines: &[b"1111111111111111111111111111111111111111111111111111111111111111111111", b"1111111111111111111111111111111111111111111111111111111111111111111111", b"1111111111111111111111111111111111111111111111111111111111111111111111", b"1111111111111111111111111111111111111111111111111111111111111111111111", b"1111111111111111111111111111111111111111111111111111111111111111111111", b"1111111111111111111111111111111111111111111111111111111111111111111111", b"1111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }));
+}
+
+#[test]
+#[total]
+fn eight_lines_are_invalid() {
+    assert!(!is_valid(PostalAddress { lines: &[b"a", b"a", b"a", b"a", b"a", b"a", b"a", b"a"], ..no_address() }));
+}
+
+#[test]
+#[total]
+fn long_line_is_invalid() {
+    assert!(!is_valid(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }));
+}
