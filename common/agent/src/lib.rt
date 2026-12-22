@@ -1,0 +1,339 @@
+//! `BranchAndFinancialInstitutionIdentification8`: an agent. Every identification in it is optional,
+//! the `BICFI` included.
+
+use account::CodeOrProprietary;
+use address::{PostalAddress, no_address};
+
+/// `ClearingSystemMemberIdentification2`.
+#[derive(Clone, Copy)]
+pub struct ClearingMember<'a> {
+    /// An external code of 1 to 5 characters, or `Max35Text`.
+    pub system: Option<CodeOrProprietary<'a>>,
+    pub member: &'a [u8],
+}
+
+/// `GenericFinancialIdentification1`.
+#[derive(Clone, Copy)]
+pub struct OtherIdentification<'a> {
+    pub identification: &'a [u8],
+    /// An external code of 1 to 4 characters, or `Max35Text`.
+    pub scheme: Option<CodeOrProprietary<'a>>,
+    pub issuer: Option<&'a [u8]>,
+}
+
+/// `BranchData5`.
+#[derive(Clone, Copy)]
+pub struct Branch<'a> {
+    pub identification: Option<&'a [u8]>,
+    pub lei: Option<&'a [u8]>,
+    pub name: Option<&'a [u8]>,
+    pub postal_address: Option<PostalAddress<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Agent<'a> {
+    pub bicfi: Option<&'a [u8]>,
+    pub clearing_member: Option<ClearingMember<'a>>,
+    pub lei: Option<&'a [u8]>,
+    pub name: Option<&'a [u8]>,
+    pub postal_address: Option<PostalAddress<'a>>,
+    pub other: Option<OtherIdentification<'a>>,
+    pub branch: Option<Branch<'a>>,
+}
+
+/// An agent identified by its `BICFI` alone.
+#[total]
+pub fn by_bic<'a>(bicfi: &'a [u8]) -> Agent<'a>
+    ensures { result ≡ specs.by_bic bicfi }
+{
+    Agent {
+        bicfi: Some(bicfi),
+        clearing_member: None,
+        lei: None,
+        name: None,
+        postal_address: None,
+        other: None,
+        branch: None,
+    }
+}
+
+#[total]
+fn is_lei_byte(i: usize, c: u8) -> bool
+    ensures { result ≡ specs.lei_byte i c }
+{
+    (c >= b'0' && c <= b'9') || (i < 18 && c >= b'A' && c <= b'Z')
+}
+
+/// `LEIIdentifier`: `[A-Z0-9]{18}[0-9]{2}`.
+#[total]
+pub fn is_valid_lei(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_lei s.now }
+{
+    let n = s.len();
+    let mut i: usize = 0;
+    let mut ok = true;
+    'bytes: for &c in s {
+        if !is_lei_byte(i, c) {
+            ok = false;
+        }
+        i += 1;
+    }
+    ok && n == 20
+}
+
+#[total]
+fn is_lei(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.lei value }
+{
+    match value {
+        None => true,
+        Some(code) => is_valid_lei(code),
+    }
+}
+
+#[total]
+fn is_text(value: Option<&[u8]>, max: usize) -> bool
+    ensures { result ≡ specs.optional max value }
+{
+    match value {
+        None => true,
+        Some(free) => text::is_bounded(free, max),
+    }
+}
+
+#[total]
+fn is_choice(value: Option<CodeOrProprietary<'_>>, max_code: usize) -> bool
+    ensures { result ≡ specs.choice max_code value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(code)) => text::is_bounded(code, max_code),
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_bounded(free, 35),
+    }
+}
+
+#[total]
+fn is_address(value: Option<PostalAddress<'_>>) -> bool
+    ensures { result ≡ specs.postal_address value }
+{
+    match value {
+        None => true,
+        Some(it) => address::is_valid(it),
+    }
+}
+
+#[total]
+fn is_clearing_member(value: Option<ClearingMember<'_>>) -> bool
+    ensures { result ≡ specs.clearing_member value }
+{
+    match value {
+        None => true,
+        Some(it) => is_choice(it.system, 5) && text::is_bounded(it.member, 35),
+    }
+}
+
+#[total]
+fn is_other(value: Option<OtherIdentification<'_>>) -> bool
+    ensures { result ≡ specs.other value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            text::is_bounded(it.identification, 35) && is_choice(it.scheme, 4) && is_text(it.issuer, 35)
+        }
+    }
+}
+
+#[total]
+fn is_branch(value: Option<Branch<'_>>) -> bool
+    ensures { result ≡ specs.branch value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_text(it.identification, 35)
+                && is_lei(it.lei)
+                && is_text(it.name, 140)
+                && is_address(it.postal_address)
+        }
+    }
+}
+
+#[total]
+fn is_bicfi(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.bicfi value }
+{
+    match value {
+        None => true,
+        Some(code) => bic::is_valid(code),
+    }
+}
+
+#[total]
+pub fn is_valid(value: Agent<'_>) -> bool
+    ensures { result ≡ specs.valid value }
+{
+    is_bicfi(value.bicfi)
+        && is_clearing_member(value.clearing_member)
+        && is_lei(value.lei)
+        && is_text(value.name, 140)
+        && is_address(value.postal_address)
+        && is_other(value.other)
+        && is_branch(value.branch)
+}
+
+#[total]
+pub fn is_optional(value: Option<Agent<'_>>) -> bool
+    ensures { result ≡ specs.optional_agent value }
+{
+    match value {
+        None => true,
+        Some(it) => is_valid(it),
+    }
+}
+
+// Lengths and patterns are the dictionary's.
+
+#[test]
+#[total]
+fn agent_by_bic_is_valid() {
+    assert!(is_valid(by_bic(b"DEUTDEFF")));
+}
+
+#[test]
+#[total]
+fn agent_by_bad_bic_is_invalid() {
+    assert!(!is_valid(by_bic(b"DEUT")));
+}
+
+#[test]
+#[total]
+fn agent_without_a_bicfi_is_valid() {
+    assert!(is_valid(Agent { bicfi: None, ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn lei_shape_is_valid() {
+    assert!(is_valid_lei(b"529900T8BM49AURSDO55"));
+}
+
+#[test]
+#[total]
+fn lei_ending_in_letters_is_invalid() {
+    assert!(!is_valid_lei(b"529900T8BM49AURSDOAA"));
+}
+
+#[test]
+#[total]
+fn lowercase_lei_is_invalid() {
+    assert!(!is_valid_lei(b"529900t8bm49aursdo55"));
+}
+
+#[test]
+#[total]
+fn short_lei_is_invalid() {
+    assert!(!is_valid_lei(b"529900T8BM49AURSDO5"));
+}
+
+#[test]
+#[total]
+fn long_lei_is_invalid() {
+    assert!(!is_valid_lei(b"529900T8BM49AURSDO555"));
+}
+
+#[test]
+#[total]
+fn agent_lei_is_checked() {
+    assert!(!is_valid(Agent { lei: Some(b"1"), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn long_agent_name_is_invalid() {
+    assert!(!is_valid(Agent { name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn clearing_member_at_its_bounds_is_valid() {
+    assert!(is_valid(Agent { clearing_member: Some(ClearingMember { system: Some(CodeOrProprietary::Code(b"11111")), member: b"11111111111111111111111111111111111" }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn long_clearing_system_code_is_invalid() {
+    assert!(!is_valid(Agent { clearing_member: Some(ClearingMember { system: Some(CodeOrProprietary::Code(b"111111")), member: b"1" }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn long_proprietary_clearing_system_is_invalid() {
+    assert!(!is_valid(Agent { clearing_member: Some(ClearingMember { system: Some(CodeOrProprietary::Proprietary(b"111111111111111111111111111111111111")), member: b"1" }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn long_member_identification_is_invalid() {
+    assert!(!is_valid(Agent { clearing_member: Some(ClearingMember { system: None, member: b"111111111111111111111111111111111111" }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn other_identification_at_its_bounds_is_valid() {
+    assert!(is_valid(Agent { other: Some(OtherIdentification { identification: b"11111111111111111111111111111111111", scheme: Some(CodeOrProprietary::Code(b"1111")), issuer: Some(b"11111111111111111111111111111111111") }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn empty_other_identification_is_invalid() {
+    assert!(!is_valid(Agent { other: Some(OtherIdentification { identification: b"", scheme: None, issuer: None }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn long_scheme_code_is_invalid() {
+    assert!(!is_valid(Agent { other: Some(OtherIdentification { identification: b"1", scheme: Some(CodeOrProprietary::Code(b"11111")), issuer: None }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn long_other_issuer_is_invalid() {
+    assert!(!is_valid(Agent { other: Some(OtherIdentification { identification: b"1", scheme: None, issuer: Some(b"111111111111111111111111111111111111") }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn branch_at_its_bounds_is_valid() {
+    assert!(is_valid(Agent { branch: Some(Branch { identification: Some(b"11111111111111111111111111111111111"), lei: None, name: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), postal_address: None }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn long_branch_identification_is_invalid() {
+    assert!(!is_valid(Agent { branch: Some(Branch { identification: Some(b"111111111111111111111111111111111111"), lei: None, name: None, postal_address: None }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn branch_lei_is_checked() {
+    assert!(!is_valid(Agent { branch: Some(Branch { identification: None, lei: Some(b"1"), name: None, postal_address: None }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn long_branch_name_is_invalid() {
+    assert!(!is_valid(Agent { branch: Some(Branch { identification: None, lei: None, name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), postal_address: None }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn agent_address_is_checked() {
+    assert!(!is_valid(Agent { postal_address: Some(PostalAddress { country: Some(b"ch"), ..no_address() }), ..by_bic(b"DEUTDEFF") }));
+}
+
+#[test]
+#[total]
+fn branch_address_is_checked() {
+    assert!(!is_valid(Agent { branch: Some(Branch { identification: None, lei: None, name: None, postal_address: Some(PostalAddress { country: Some(b"ch"), ..no_address() }) }), ..by_bic(b"DEUTDEFF") }));
+}

@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.agent.crate.given use is_valid_lei-given
+from Rattle.agent.specs use lei_fold
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use true, ◌≡◌, ◌≤◌, ◌+◌
+from native.List use length
+
+abbrev pub is_valid_lei {𝓁} : is_valid_lei-given {𝓁, _}
+is_valid_lei = record {
+  bytes = λ now.
+      now.i + length now.bytes-iterator ≤ length now.s.now
+          × lei_fold (now.i, now.ok) now.bytes-iterator ≡ lei_fold (0, true) now.s.now;
+}

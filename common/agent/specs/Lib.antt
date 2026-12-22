@@ -1,0 +1,75 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
+from native.List use length
+from RattleOwnership.References use RefValue
+from Rattle.account.types use Code, CodeOrProprietary, Proprietary
+from Rattle.address.types use PostalAddress
+from Rattle.agent.types use Agent, Branch, ClearingMember, OtherIdentification
+
+abbrev pub by_bic : RefValue (List ℕ) → Agent
+by_bic bicfi = record {
+  bicfi = Some bicfi;
+  clearing_member = None;
+  lei = None;
+  name = None;
+  postal_address = None;
+  other = None;
+  branch = None;
+}
+
+abbrev pub lei_byte : ℕ → ℕ → Bool
+lei_byte i c = (leb 48 c && leb c 57) || (leb (i + 1) 18 && leb 65 c && leb c 90)
+
+abbrev pub lei_fold : (ℕ × Bool) → List ℕ → (ℕ × Bool)
+lei_fold st [] = st
+lei_fold (i, ok) (c ∷ rest) = lei_fold (i + 1, cond (lei_byte i c) ok false) rest
+
+abbrev pub lei_done : ℕ → (ℕ × Bool) → Bool
+lei_done n (_, ok) = ok && eqb n 20
+
+abbrev pub valid_lei : List ℕ → Bool
+valid_lei s = lei_done (length s) (lei_fold (0, true) s)
+
+abbrev pub lei : Option (RefValue (List ℕ)) → Bool
+lei None = true
+lei (Some code) = valid_lei code.now
+
+abbrev pub optional : ℕ → Option (RefValue (List ℕ)) → Bool
+optional _ None = true
+optional max (Some free) = Rattle.text.specs.bounded max free.now
+
+abbrev pub choice : ℕ → Option CodeOrProprietary → Bool
+choice _ None = true
+choice max_code (Some (Code code)) = Rattle.text.specs.bounded max_code code.now
+choice _ (Some (Proprietary free)) = Rattle.text.specs.bounded 35 free.now
+
+abbrev pub postal_address : Option PostalAddress → Bool
+postal_address None = true
+postal_address (Some it) = Rattle.address.specs.valid it
+
+abbrev pub clearing_member : Option ClearingMember → Bool
+clearing_member None = true
+clearing_member (Some it) = choice 5 it.system && Rattle.text.specs.bounded 35 it.member.now
+
+abbrev pub other : Option OtherIdentification → Bool
+other None = true
+other (Some it) =
+    Rattle.text.specs.bounded 35 it.identification.now && choice 4 it.scheme && optional 35 it.issuer
+
+abbrev pub branch : Option Branch → Bool
+branch None = true
+branch (Some it) =
+    optional 35 it.identification && lei it.lei && optional 140 it.name && postal_address it.postal_address
+
+abbrev pub bicfi : Option (RefValue (List ℕ)) → Bool
+bicfi None = true
+bicfi (Some code) = Rattle.bic.specs.valid code.now
+
+abbrev pub valid : Agent → Bool
+valid it =
+    bicfi it.bicfi && clearing_member it.clearing_member && lei it.lei && optional 140 it.name
+        && postal_address it.postal_address && other it.other && branch it.branch
+
+abbrev pub optional_agent : Option Agent → Bool
+optional_agent None = true
+optional_agent (Some it) = valid it
