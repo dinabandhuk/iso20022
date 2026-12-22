@@ -4,7 +4,14 @@ rattle_library(
     name = "pain001_reader",
     visibility = ["//visibility:public"],
     deps = [
+        "//common/account",
+        "//common/address",
+        "//common/agent",
+        "//common/party",
+        "//common/remittance",
+        "//common/tax",
         "//common/xml",
+        "//messages/pain/pain.001:pain001",
         "@rattle//library/std",
     ],
 )

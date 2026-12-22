@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.xml.crate.given use attributes_fit-given, children_fit-given, conforms-given, is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, declaration-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
+from Rattle.xml.crate.given use attributes_from-given, attributes_fit-given, children_fit-given, conforms-given, is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, declaration-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
 from RattleGenerated.Prelude use ⊤, ◌-◌
 
 abbrev pub is_at {𝓁} : is_at-given {𝓁, _}
@@ -96,4 +96,10 @@ conforms = record {
   loop-i-measure = λ now. now.n - now.i;
   loop-node = λ now. ⊤;
   loop-node-measure = λ now. now.n - now.node;
+}
+
+abbrev pub attributes_from {𝓁} : attributes_from-given {𝓁, _}
+attributes_from = record {
+  loop-low = λ now. ⊤;
+  loop-low-measure = λ now. now.high - now.low;
 }

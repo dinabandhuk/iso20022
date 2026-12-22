@@ -1,0 +1,19 @@
+//! `check < message.xml`: prints whether a `pain.001.001.13` document on standard input passes.
+
+#![dialect(Rust)]
+
+use std::io::Read;
+
+fn main() {
+    let mut input = Vec::new();
+    if std::io::stdin().read_to_end(&mut input).is_err() {
+        println!("cannot read standard input");
+        std::process::exit(2);
+    }
+    if pain001_reader::is_valid(&input) {
+        println!("valid");
+    } else {
+        println!("invalid");
+        std::process::exit(1);
+    }
+}

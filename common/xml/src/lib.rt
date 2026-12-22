@@ -492,16 +492,33 @@ pub fn has_tag(document: &Document, node: usize, tag: &[u8]) -> bool {
         && &document.text[it.name_start..it.name_end] == tag
 }
 
+/// The index of the first attribute of element `node` or a later one. Attributes are in the order
+/// of their elements.
+#[total]
+pub fn attributes_from(document: &Document, node: usize) -> usize {
+    let mut low: usize = 0;
+    let mut high = document.attributes.len();
+    while low < high && high <= document.attributes.len() {
+        let middle = low + (high - low) / 2;
+        if document.attributes[middle].node < node {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
 /// Whether `node` has exactly the attributes its type allows: `Ccy` for an amount, none for another
 /// element. The root may also declare namespaces and name a schema.
 #[total]
 fn attributes_fit(document: &Document, node: usize, currency: bool) -> bool {
     let mut found = false;
-    let mut i: usize = 0;
+    let mut i = attributes_from(document, node);
     let n = document.attributes.len();
-    while i < n && i < document.attributes.len() {
+    while i < n && i < document.attributes.len() && document.attributes[i].node == node {
         let a = document.attributes[i];
-        if a.node == node {
+        {
             if a.name_start > a.name_end || a.name_end > document.text.len() {
                 return false;
             }
@@ -566,12 +583,17 @@ fn children_fit(
 }
 
 /// Whether the document is a `root` element of type `types_table[0]`, with every element's children
-/// and attributes as the tables say. Elements not in them are refused.
+/// and attributes as the tables say. Elements not in them are refused. Gives each element's type.
 #[total]
-pub fn conforms(document: &Document, root: &[u8], table: &[Type], fields: &[Field<'_>]) -> bool {
+pub fn conforms(
+    document: &Document,
+    root: &[u8],
+    table: &[Type],
+    fields: &[Field<'_>],
+) -> Option<Vec<usize>> {
     let n = document.nodes.len();
     if !has_tag(document, 0, root) {
-        return false;
+        return None;
     }
     // The type of each element, filled in by its parent before it is reached.
     let mut types: Vec<usize> = Vec::new();
@@ -583,25 +605,89 @@ pub fn conforms(document: &Document, root: &[u8], table: &[Type], fields: &[Fiel
     let mut node: usize = 0;
     while node < n {
         if node >= types.len() || node >= document.nodes.len() || types[node] >= table.len() {
-            return false;
+            return None;
         }
         let of = table[types[node]];
         let it = document.nodes[node];
         if of.count == 0 {
             if it.has_children {
-                return false;
+                return None;
             }
         } else if !is_blank(&document.text, it.text_start, it.text_end) {
-            return false;
+            return None;
         } else if !children_fit(document, node, of, fields, &mut types) {
-            return false;
+            return None;
         }
         if !attributes_fit(document, node, of.currency) {
-            return false;
+            return None;
         }
         node += 1;
     }
-    true
+    Some(types)
+}
+
+#[total]
+fn base64_value(c: u8) -> Option<u32> {
+    if c >= b'A' && c <= b'Z' {
+        Some((c - b'A') as u32)
+    } else if c >= b'a' && c <= b'z' {
+        Some((c - b'a') as u32 + 26)
+    } else if c >= b'0' && c <= b'9' {
+        Some((c - b'0') as u32 + 52)
+    } else if c == b'+' {
+        Some(62)
+    } else if c == b'/' {
+        Some(63)
+    } else {
+        None
+    }
+}
+
+/// XML Schema's `base64Binary`: white space is ignored, padding is required, and the bits the
+/// padding leaves over must be zero.
+#[total]
+pub fn base64(value: &[u8]) -> Option<Vec<u8>> {
+    let mut out: Vec<u8> = Vec::new();
+    // Characters so far in the current group of four, and the bits not yet written.
+    let mut phase: u8 = 0;
+    let mut held: u32 = 0;
+    let mut padding: u8 = 0;
+    for &c in value {
+        if is_space(c) {
+        } else if c == b'=' {
+            if padding >= 2 {
+                return None;
+            }
+            padding += 1;
+        } else {
+            if padding != 0 {
+                return None;
+            }
+            let v = base64_value(c)?;
+            if v >= 64 || held >= 64 {
+                return None;
+            }
+            if phase == 0 {
+                held = v;
+                phase = 1;
+            } else if phase == 1 {
+                out.push(((held * 4 + v / 16) & 0xFF) as u8);
+                held = v % 16;
+                phase = 2;
+            } else if phase == 2 {
+                out.push(((held * 16 + v / 4) & 0xFF) as u8);
+                held = v % 4;
+                phase = 3;
+            } else {
+                out.push(((held * 64 + v) & 0xFF) as u8);
+                held = 0;
+                phase = 0;
+            }
+        }
+    }
+    let complete = (phase == 0 && padding == 0)
+        || (held == 0 && ((phase == 2 && padding == 2) || (phase == 3 && padding == 1)));
+    if complete { Some(out) } else { None }
 }
 
 /// Reads one document. `None` if it isn't well formed, or uses what the module doesn't accept.
@@ -1047,4 +1133,98 @@ fn descendants_end_where_the_next_sibling_starts() {
 #[test]
 fn double_hyphen_in_a_comment_inside_an_element_is_refused() {
     assert!(!accepts(b"<a><!-- a -- b --></a>"));
+}
+
+#[cfg(test)]
+fn decodes(input: &[u8], expected: Option<&[u8]>) -> bool {
+    match (base64(input), expected) {
+        (None, None) => true,
+        (Some(out), Some(want)) => &out[..] == want,
+        _ => false,
+    }
+}
+
+#[test]
+fn rfc_4648_vector_0_decodes() {
+    assert!(decodes(b"", Some(b"")));
+}
+
+#[test]
+fn rfc_4648_vector_1_decodes() {
+    assert!(decodes(b"Zg==", Some(b"f")));
+}
+
+#[test]
+fn rfc_4648_vector_2_decodes() {
+    assert!(decodes(b"Zm8=", Some(b"fo")));
+}
+
+#[test]
+fn rfc_4648_vector_3_decodes() {
+    assert!(decodes(b"Zm9v", Some(b"foo")));
+}
+
+#[test]
+fn rfc_4648_vector_4_decodes() {
+    assert!(decodes(b"Zm9vYg==", Some(b"foob")));
+}
+
+#[test]
+fn rfc_4648_vector_5_decodes() {
+    assert!(decodes(b"Zm9vYmE=", Some(b"fooba")));
+}
+
+#[test]
+fn rfc_4648_vector_6_decodes() {
+    assert!(decodes(b"Zm9vYmFy", Some(b"foobar")));
+}
+
+#[test]
+fn base64_with_spaces_decodes() {
+    assert!(decodes(b"Zm9v\n Yg==", Some(b"foob")));
+}
+
+#[test]
+fn base64_with_missing_padding_is_refused() {
+    assert!(decodes(b"Zg", None));
+}
+
+#[test]
+fn base64_with_one_pad_too_few_is_refused() {
+    assert!(decodes(b"Zg=", None));
+}
+
+#[test]
+fn base64_with_three_pads_is_refused() {
+    assert!(decodes(b"Z===", None));
+}
+
+#[test]
+fn base64_with_padding_first_is_refused() {
+    assert!(decodes(b"=Zg=", None));
+}
+
+#[test]
+fn base64_with_data_after_padding_is_refused() {
+    assert!(decodes(b"Zg==Zg==", None));
+}
+
+#[test]
+fn base64_with_bad_character_is_refused() {
+    assert!(decodes(b"Zm9*", None));
+}
+
+#[test]
+fn base64_with_leftover_bits_two_pads_is_refused() {
+    assert!(decodes(b"Zh==", None));
+}
+
+#[test]
+fn base64_with_leftover_bits_one_pad_is_refused() {
+    assert!(decodes(b"Zm9=", None));
+}
+
+#[test]
+fn base64_with_lone_character_is_refused() {
+    assert!(decodes(b"Z", None));
 }

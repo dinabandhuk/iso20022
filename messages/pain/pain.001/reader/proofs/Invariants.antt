@@ -1,11 +1,35 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pain001_reader.crate.given use has_namespace-given
+from Rattle.pain001_reader.crate.given use bind-currency-given, bind-count_under-given, has_namespace-given, bind-child-given, bind-tagged-given
 from RattleGenerated.Prelude use ⊤, ◌-◌
 
 abbrev pub has_namespace {𝓁} : has_namespace-given {𝓁, _}
 has_namespace = record {
   loop-i = λ now. ⊤;
   loop-i-measure = λ now. now.n - now.i;
+}
+
+abbrev pub bind-child {𝓁} : bind-child-given {𝓁, _}
+bind-child = record {
+  loop-at = λ now. ⊤;
+  loop-at-measure = λ now. now.end - now.at;
+}
+
+abbrev pub bind-tagged {𝓁} : bind-tagged-given {𝓁, _}
+bind-tagged = record {
+  loop-node = λ now. ⊤;
+  loop-node-measure = λ now. now.n - now.node;
+}
+
+abbrev pub bind-currency {𝓁} : bind-currency-given {𝓁, _}
+bind-currency = record {
+  loop-i = λ now. ⊤;
+  loop-i-measure = λ now. now.n - now.i;
+}
+
+abbrev pub bind-count_under {𝓁} : bind-count_under-given {𝓁, _}
+bind-count_under = record {
+  loop-low = λ now. ⊤;
+  loop-low-measure = λ now. now.high - now.low;
 }
