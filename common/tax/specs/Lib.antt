@@ -1,0 +1,129 @@
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
+from native.List use get_or, length
+from RattleOwnership.References use RefValue
+from Rattle.tax.types use Money, Tax, TaxAmount, TaxAuthorisation, TaxDebtor, TaxDetail, TaxParty, TaxPeriod, TaxRecord
+
+abbrev pub word : ℕ → ℕ → ℕ → ℕ → List ℕ → Bool
+word a b c d s =
+    eqb (length s) 4 && eqb (get_or s 0 0) a && eqb (get_or s 1 0) b && eqb (get_or s 2 0) c
+        && eqb (get_or s 3 0) d
+
+abbrev pub digit : ℕ → Bool
+digit c = leb 48 c && leb c 57
+
+abbrev pub optional : ℕ → Option (RefValue (List ℕ)) → Bool
+optional _ None = true
+optional max (Some free) = Rattle.text.specs.bounded max free.now
+
+abbrev pub party : TaxParty → Bool
+party it = optional 35 it.identification && optional 35 it.registration && optional 35 it.tax_type
+
+abbrev pub creditor : Option TaxParty → Bool
+creditor None = true
+creditor (Some it) = party it
+
+abbrev pub authorisation : Option TaxAuthorisation → Bool
+authorisation None = true
+authorisation (Some by_) = optional 35 by_.title && optional 140 by_.name
+
+abbrev pub debtor : Option TaxDebtor → Bool
+debtor None = true
+debtor (Some it) = party it.party && authorisation it.authorisation
+
+abbrev pub money : Money → Bool
+money it = Rattle.amount.specs.valid it.number.now && Rattle.currency.specs.valid it.currency.now
+
+abbrev pub optional_money : Option Money → Bool
+optional_money None = true
+optional_money (Some it) = money it
+
+abbrev pub year : Option (RefValue (List ℕ)) → Bool
+year None = true
+year (Some s) =
+    let s = s.now in
+    eqb (length s) 4 && digit (get_or s 0 0) && digit (get_or s 1 0) && digit (get_or s 2 0)
+        && digit (get_or s 3 0)
+
+-- MM01, MM02, MM03, MM04, MM05, MM06, MM07, MM08, MM09, MM10, MM11, MM12, QTR1, QTR2, QTR3, QTR4, HLF1, HLF2
+abbrev pub period_code : Option (RefValue (List ℕ)) → Bool
+period_code None = true
+period_code (Some code) =
+    let code = code.now in
+    word 77 77 48 49 code
+        || word 77 77 48 50 code
+        || word 77 77 48 51 code
+        || word 77 77 48 52 code
+        || word 77 77 48 53 code
+        || word 77 77 48 54 code
+        || word 77 77 48 55 code
+        || word 77 77 48 56 code
+        || word 77 77 48 57 code
+        || word 77 77 49 48 code
+        || word 77 77 49 49 code
+        || word 77 77 49 50 code
+        || word 81 84 82 49 code
+        || word 81 84 82 50 code
+        || word 81 84 82 51 code
+        || word 81 84 82 52 code
+        || word 72 76 70 49 code
+        || word 72 76 70 50 code
+
+abbrev pub from_to : Option (RefValue (List ℕ) × RefValue (List ℕ)) → Bool
+from_to None = true
+from_to (Some (from_, to_)) = Rattle.date.specs.valid from_.now && Rattle.date.specs.valid to_.now
+
+abbrev pub period : Option TaxPeriod → Bool
+period None = true
+period (Some it) = year it.year && period_code it.kind && from_to it.from_to
+
+abbrev pub details : Bool → List TaxDetail → Bool
+details ok [] = ok
+details ok (item ∷ rest) = details (cond (period item.period && money item.amount) ok false) rest
+
+abbrev pub digits : Bool → List ℕ → Bool
+digits ok [] = ok
+digits ok (c ∷ rest) = digits (cond (digit c) ok false) rest
+
+abbrev pub sequence_number : List ℕ → Bool
+sequence_number s = digits true s && leb 1 (length s) && leb (length s) 18
+
+abbrev pub sequence : Option (RefValue (List ℕ)) → Bool
+sequence None = true
+sequence (Some number) = sequence_number number.now
+
+abbrev pub rate : Option (RefValue (List ℕ)) → Bool
+rate None = true
+rate (Some r) = Rattle.decimal.specs.valid 11 10 r.now
+
+abbrev pub tax_amount : Option TaxAmount → Bool
+tax_amount None = true
+tax_amount (Some it) =
+    rate it.rate && optional_money it.taxable_base && optional_money it.total
+        && details true it.details.now
+
+abbrev pub tax_record : TaxRecord → Bool
+tax_record it =
+    optional 35 it.kind
+        && optional 35 it.category
+        && optional 35 it.category_details
+        && optional 35 it.debtor_status
+        && optional 35 it.certificate_identification
+        && optional 35 it.forms_code
+        && period it.period && tax_amount it.amount && optional 140 it.additional_information
+
+abbrev pub records : Bool → List TaxRecord → Bool
+records ok [] = ok
+records ok (item ∷ rest) = records (cond (tax_record item) ok false) rest
+
+abbrev pub date_of : Option (RefValue (List ℕ)) → Bool
+date_of None = true
+date_of (Some day) = Rattle.date.specs.valid day.now
+
+abbrev pub valid : Tax → Bool
+valid it =
+    creditor it.creditor && debtor it.debtor && debtor it.ultimate_debtor
+        && optional 35 it.administration_zone && optional 140 it.reference_number
+        && optional 35 it.method && optional_money it.total_taxable_base_amount
+        && optional_money it.total_tax_amount && date_of it.date && sequence it.sequence_number
+        && records true it.records.now

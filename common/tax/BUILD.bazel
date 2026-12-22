@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "tax",
+    deps = [
+        "//common/amount",
+        "//common/currency",
+        "//common/date",
+        "//common/decimal",
+        "//common/text",
+        "@rattle//library/std",
+    ],
+)

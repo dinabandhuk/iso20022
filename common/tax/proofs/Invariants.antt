@@ -1,0 +1,21 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.tax.crate.given use are_details-given, is_sequence_number-given, are_records-given
+from Rattle.tax.specs use details, digits, records
+from RattleGenerated.Prelude use true, ◌≡◌
+
+abbrev pub are_details {𝓁} : are_details-given {𝓁, _}
+are_details = record {
+  loop-item = λ now. details now.ok now.item-iterator ≡ details true now.items.now;
+}
+
+abbrev pub are_records {𝓁} : are_records-given {𝓁, _}
+are_records = record {
+  loop-item = λ now. records now.ok now.item-iterator ≡ records true now.items.now;
+}
+
+abbrev pub is_sequence_number {𝓁} : is_sequence_number-given {𝓁, _}
+is_sequence_number = record {
+  loop-c = λ now. digits now.ok now.c-iterator ≡ digits true now.s.now;
+}

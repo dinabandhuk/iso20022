@@ -1,0 +1,754 @@
+//! `TaxData1`: the tax data of a remittance. `ISOYear` is taken as four digits, as `common/date`
+//! takes a date's.
+
+/// `TaxParty1`.
+#[derive(Clone, Copy)]
+pub struct TaxParty<'a> {
+    pub identification: Option<&'a [u8]>,
+    pub registration: Option<&'a [u8]>,
+    pub tax_type: Option<&'a [u8]>,
+}
+
+/// `TaxAuthorisation1`.
+#[derive(Clone, Copy)]
+pub struct TaxAuthorisation<'a> {
+    pub title: Option<&'a [u8]>,
+    pub name: Option<&'a [u8]>,
+}
+
+/// `TaxParty2`.
+#[derive(Clone, Copy)]
+pub struct TaxDebtor<'a> {
+    pub party: TaxParty<'a>,
+    pub authorisation: Option<TaxAuthorisation<'a>>,
+}
+
+/// `ActiveOrHistoricCurrencyAndAmount`.
+#[derive(Clone, Copy)]
+pub struct Money<'a> {
+    pub number: &'a [u8],
+    pub currency: &'a [u8],
+}
+
+/// `TaxPeriod3`.
+#[derive(Clone, Copy)]
+pub struct TaxPeriod<'a> {
+    pub year: Option<&'a [u8]>,
+    /// `TaxRecordPeriod1Code`.
+    pub kind: Option<&'a [u8]>,
+    /// `DatePeriod2`: from and to.
+    pub from_to: Option<(&'a [u8], &'a [u8])>,
+}
+
+/// `TaxRecordDetails3`.
+#[derive(Clone, Copy)]
+pub struct TaxDetail<'a> {
+    pub period: Option<TaxPeriod<'a>>,
+    pub amount: Money<'a>,
+}
+
+/// `TaxAmount3`.
+#[derive(Clone, Copy)]
+pub struct TaxAmount<'a> {
+    pub rate: Option<&'a [u8]>,
+    pub taxable_base: Option<Money<'a>>,
+    pub total: Option<Money<'a>>,
+    pub details: &'a [TaxDetail<'a>],
+}
+
+/// `TaxRecord3`.
+#[derive(Clone, Copy)]
+pub struct TaxRecord<'a> {
+    pub kind: Option<&'a [u8]>,
+    pub category: Option<&'a [u8]>,
+    pub category_details: Option<&'a [u8]>,
+    pub debtor_status: Option<&'a [u8]>,
+    pub certificate_identification: Option<&'a [u8]>,
+    pub forms_code: Option<&'a [u8]>,
+    pub period: Option<TaxPeriod<'a>>,
+    pub amount: Option<TaxAmount<'a>>,
+    pub additional_information: Option<&'a [u8]>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Tax<'a> {
+    pub creditor: Option<TaxParty<'a>>,
+    pub debtor: Option<TaxDebtor<'a>>,
+    pub ultimate_debtor: Option<TaxDebtor<'a>>,
+    pub administration_zone: Option<&'a [u8]>,
+    pub reference_number: Option<&'a [u8]>,
+    pub method: Option<&'a [u8]>,
+    pub total_taxable_base_amount: Option<Money<'a>>,
+    pub total_tax_amount: Option<Money<'a>>,
+    pub date: Option<&'a [u8]>,
+    pub sequence_number: Option<&'a [u8]>,
+    pub records: &'a [TaxRecord<'a>],
+}
+
+#[total]
+pub fn no_tax<'a>() -> Tax<'a>
+    ensures {
+        (result.records.now ≡ [])
+            × (result.creditor ≡ None)
+            × (result.debtor ≡ None)
+            × (result.ultimate_debtor ≡ None)
+            × (result.administration_zone ≡ None)
+            × (result.reference_number ≡ None)
+            × (result.method ≡ None)
+            × (result.total_taxable_base_amount ≡ None)
+            × (result.total_tax_amount ≡ None)
+            × (result.date ≡ None)
+            × (result.sequence_number ≡ None)
+    }
+{
+    Tax {
+        creditor: None,
+        debtor: None,
+        ultimate_debtor: None,
+        administration_zone: None,
+        reference_number: None,
+        method: None,
+        total_taxable_base_amount: None,
+        total_tax_amount: None,
+        date: None,
+        sequence_number: None,
+        records: &[],
+    }
+}
+
+#[total]
+pub fn no_record<'a>() -> TaxRecord<'a>
+    ensures {
+        (result.kind ≡ None)
+            × (result.category ≡ None)
+            × (result.category_details ≡ None)
+            × (result.debtor_status ≡ None)
+            × (result.certificate_identification ≡ None)
+            × (result.forms_code ≡ None)
+            × (result.period ≡ None)
+            × (result.amount ≡ None)
+            × (result.additional_information ≡ None)
+    }
+{
+    TaxRecord {
+        kind: None,
+        category: None,
+        category_details: None,
+        debtor_status: None,
+        certificate_identification: None,
+        forms_code: None,
+        period: None,
+        amount: None,
+        additional_information: None,
+    }
+}
+
+#[total]
+pub fn no_party<'a>() -> TaxParty<'a>
+    ensures {
+        (result.identification ≡ None)
+            × (result.registration ≡ None)
+            × (result.tax_type ≡ None)
+    }
+{
+    TaxParty {
+        identification: None,
+        registration: None,
+        tax_type: None,
+    }
+}
+
+#[total]
+fn is_text(value: Option<&[u8]>, max: usize) -> bool
+    ensures { result ≡ specs.optional max value }
+{
+    match value {
+        None => true,
+        Some(free) => text::is_bounded(free, max),
+    }
+}
+
+#[total]
+fn is_word(s: &[u8], a: u8, b: u8, c: u8, d: u8) -> bool
+    ensures { result ≡ specs.word a b c d s.now }
+{
+    s.len() == 4 && s[0] == a && s[1] == b && s[2] == c && s[3] == d
+}
+
+#[total]
+fn is_party(value: TaxParty<'_>) -> bool
+    ensures { result ≡ specs.party value }
+{
+    is_text(value.identification, 35) && is_text(value.registration, 35) && is_text(value.tax_type, 35)
+}
+
+#[total]
+fn is_creditor(value: Option<TaxParty<'_>>) -> bool
+    ensures { result ≡ specs.creditor value }
+{
+    match value {
+        None => true,
+        Some(it) => is_party(it),
+    }
+}
+
+#[total]
+fn is_debtor(value: Option<TaxDebtor<'_>>) -> bool
+    ensures { result ≡ specs.debtor value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            let authorisation_ok = match it.authorisation {
+                None => true,
+                Some(by) => is_text(by.title, 35) && is_text(by.name, 140),
+            };
+            is_party(it.party) && authorisation_ok
+        }
+    }
+}
+
+#[total]
+fn is_money(value: Money<'_>) -> bool
+    ensures { result ≡ specs.money value }
+{
+    amount::is_valid(value.number) && currency::is_valid(value.currency)
+}
+
+#[total]
+fn is_optional_money(value: Option<Money<'_>>) -> bool
+    ensures { result ≡ specs.optional_money value }
+{
+    match value {
+        None => true,
+        Some(it) => is_money(it),
+    }
+}
+
+#[total]
+fn is_year(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.year value }
+{
+    match value {
+        None => true,
+        Some(s) => {
+            s.len() == 4
+                && s[0] >= b'0' && s[0] <= b'9'
+                && s[1] >= b'0' && s[1] <= b'9'
+                && s[2] >= b'0' && s[2] <= b'9'
+                && s[3] >= b'0' && s[3] <= b'9'
+        }
+    }
+}
+
+#[total]
+fn is_period_code(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.period_code value }
+{
+    match value {
+        None => true,
+        Some(code) => {
+            is_word(code, b'M', b'M', b'0', b'1')
+                || is_word(code, b'M', b'M', b'0', b'2')
+                || is_word(code, b'M', b'M', b'0', b'3')
+                || is_word(code, b'M', b'M', b'0', b'4')
+                || is_word(code, b'M', b'M', b'0', b'5')
+                || is_word(code, b'M', b'M', b'0', b'6')
+                || is_word(code, b'M', b'M', b'0', b'7')
+                || is_word(code, b'M', b'M', b'0', b'8')
+                || is_word(code, b'M', b'M', b'0', b'9')
+                || is_word(code, b'M', b'M', b'1', b'0')
+                || is_word(code, b'M', b'M', b'1', b'1')
+                || is_word(code, b'M', b'M', b'1', b'2')
+                || is_word(code, b'Q', b'T', b'R', b'1')
+                || is_word(code, b'Q', b'T', b'R', b'2')
+                || is_word(code, b'Q', b'T', b'R', b'3')
+                || is_word(code, b'Q', b'T', b'R', b'4')
+                || is_word(code, b'H', b'L', b'F', b'1')
+                || is_word(code, b'H', b'L', b'F', b'2')
+        }
+    }
+}
+
+#[total]
+fn is_period(value: Option<TaxPeriod<'_>>) -> bool
+    ensures { result ≡ specs.period value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            let range_ok = match it.from_to {
+                None => true,
+                Some((from, to)) => date::is_valid(from) && date::is_valid(to),
+            };
+            is_year(it.year) && is_period_code(it.kind) && range_ok
+        }
+    }
+}
+
+#[total]
+fn are_details(items: &[TaxDetail<'_>]) -> bool
+    ensures { result ≡ specs.details true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !(is_period(item.period) && is_money(item.amount)) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+/// `SequenceNumber`: digits only, 1 to 18 of them, following the project's non-negative reading.
+#[total]
+pub fn is_sequence_number(s: &[u8]) -> bool
+    ensures { result ≡ specs.sequence_number s.now }
+{
+    let mut ok = true;
+    for &c in s {
+        if !(c >= b'0' && c <= b'9') {
+            ok = false;
+        }
+    }
+    ok && s.len() >= 1 && s.len() <= 18
+}
+
+#[total]
+fn is_tax_amount(value: Option<TaxAmount<'_>>) -> bool
+    ensures { result ≡ specs.tax_amount value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            let rate_ok = match it.rate {
+                None => true,
+                Some(rate) => decimal::is_valid(rate, 11, 10),
+            };
+            rate_ok
+                && is_optional_money(it.taxable_base)
+                && is_optional_money(it.total)
+                && are_details(it.details)
+        }
+    }
+}
+
+#[total]
+pub fn is_record(value: TaxRecord<'_>) -> bool
+    ensures { result ≡ specs.tax_record value }
+{
+    is_text(value.kind, 35)
+        && is_text(value.category, 35)
+        && is_text(value.category_details, 35)
+        && is_text(value.debtor_status, 35)
+        && is_text(value.certificate_identification, 35)
+        && is_text(value.forms_code, 35)
+        && is_period(value.period)
+        && is_tax_amount(value.amount)
+        && is_text(value.additional_information, 140)
+}
+
+#[total]
+fn are_records(items: &[TaxRecord<'_>]) -> bool
+    ensures { result ≡ specs.records true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_record(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+pub fn is_valid(value: Tax<'_>) -> bool
+    ensures { result ≡ specs.valid value }
+{
+    let date_ok = match value.date {
+        None => true,
+        Some(day) => date::is_valid(day),
+    };
+    let sequence_ok = match value.sequence_number {
+        None => true,
+        Some(number) => is_sequence_number(number),
+    };
+    is_creditor(value.creditor)
+        && is_debtor(value.debtor)
+        && is_debtor(value.ultimate_debtor)
+        && is_text(value.administration_zone, 35)
+        && is_text(value.reference_number, 140)
+        && is_text(value.method, 35)
+        && is_optional_money(value.total_taxable_base_amount)
+        && is_optional_money(value.total_tax_amount)
+        && date_ok
+        && sequence_ok
+        && are_records(value.records)
+}
+
+// Lengths, digits and codes are the dictionary's.
+
+#[test]
+#[total]
+fn empty_tax_is_valid() {
+    assert!(is_valid(no_tax()));
+}
+
+#[test]
+#[total]
+fn administration_zone_at_its_bound_is_valid() {
+    assert!(is_valid(Tax { administration_zone: Some(b"11111111111111111111111111111111111"), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn administration_zone_past_its_bound_is_invalid() {
+    assert!(!is_valid(Tax { administration_zone: Some(b"111111111111111111111111111111111111"), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn reference_number_at_its_bound_is_valid() {
+    assert!(is_valid(Tax { reference_number: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn reference_number_past_its_bound_is_invalid() {
+    assert!(!is_valid(Tax { reference_number: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn method_at_its_bound_is_valid() {
+    assert!(is_valid(Tax { method: Some(b"11111111111111111111111111111111111"), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn method_past_its_bound_is_invalid() {
+    assert!(!is_valid(Tax { method: Some(b"111111111111111111111111111111111111"), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn sequence_number_of_eighteen_digits_is_valid() {
+    assert!(is_valid(Tax { sequence_number: Some(b"111111111111111111"), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn sequence_number_of_nineteen_digits_is_invalid() {
+    assert!(!is_valid(Tax { sequence_number: Some(b"1111111111111111111"), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn empty_sequence_number_is_invalid() {
+    assert!(!is_sequence_number(b""));
+}
+
+#[test]
+#[total]
+fn signed_sequence_number_is_invalid() {
+    assert!(!is_sequence_number(b"-1"));
+}
+
+#[test]
+#[total]
+fn tax_date_is_checked() {
+    assert!(!is_valid(Tax { date: Some(b"2023-02-29"), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn total_amounts_are_valid() {
+    assert!(is_valid(Tax { total_tax_amount: Some(Money { number: b"1", currency: b"EUR" }), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn negative_total_tax_amount_is_invalid() {
+    assert!(!is_valid(Tax { total_tax_amount: Some(Money { number: b"-1", currency: b"EUR" }), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn total_taxable_base_needs_a_currency() {
+    assert!(!is_valid(Tax { total_taxable_base_amount: Some(Money { number: b"1", currency: b"EU" }), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn long_creditor_identification_is_invalid() {
+    assert!(!is_valid(Tax { creditor: Some(TaxParty { identification: Some(b"111111111111111111111111111111111111"), ..no_party() }), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn long_creditor_registration_is_invalid() {
+    assert!(!is_valid(Tax { creditor: Some(TaxParty { registration: Some(b"111111111111111111111111111111111111"), ..no_party() }), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn long_creditor_tax_type_is_invalid() {
+    assert!(!is_valid(Tax { creditor: Some(TaxParty { tax_type: Some(b"111111111111111111111111111111111111"), ..no_party() }), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn debtor_with_authorisation_is_valid() {
+    assert!(is_valid(Tax { debtor: Some(TaxDebtor { party: no_party(), authorisation: Some(TaxAuthorisation { title: Some(b"11111111111111111111111111111111111"), name: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111") }) }), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn long_debtor_identification_is_invalid() {
+    assert!(!is_valid(Tax { debtor: Some(TaxDebtor { party: TaxParty { identification: Some(b"111111111111111111111111111111111111"), ..no_party() }, authorisation: None }), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn long_authorisation_title_is_invalid() {
+    assert!(!is_valid(Tax { debtor: Some(TaxDebtor { party: no_party(), authorisation: Some(TaxAuthorisation { title: Some(b"111111111111111111111111111111111111"), name: None }) }), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn long_authorisation_name_is_invalid() {
+    assert!(!is_valid(Tax { ultimate_debtor: Some(TaxDebtor { party: no_party(), authorisation: Some(TaxAuthorisation { title: None, name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111") }) }), ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn long_record_kind_is_invalid() {
+    assert!(!is_record(TaxRecord { kind: Some(b"111111111111111111111111111111111111"), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn long_record_category_is_invalid() {
+    assert!(!is_record(TaxRecord { category: Some(b"111111111111111111111111111111111111"), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn long_record_category_details_is_invalid() {
+    assert!(!is_record(TaxRecord { category_details: Some(b"111111111111111111111111111111111111"), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn long_record_debtor_status_is_invalid() {
+    assert!(!is_record(TaxRecord { debtor_status: Some(b"111111111111111111111111111111111111"), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn long_record_certificate_identification_is_invalid() {
+    assert!(!is_record(TaxRecord { certificate_identification: Some(b"111111111111111111111111111111111111"), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn long_record_forms_code_is_invalid() {
+    assert!(!is_record(TaxRecord { forms_code: Some(b"111111111111111111111111111111111111"), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn long_record_additional_information_is_invalid() {
+    assert!(!is_record(TaxRecord { additional_information: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm01_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM01"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm02_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM02"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm03_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM03"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm04_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM04"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm05_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM05"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm06_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM06"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm07_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM07"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm08_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM08"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm09_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM09"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm10_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM10"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm11_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM11"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_mm12_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM12"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_qtr1_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"QTR1"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_qtr2_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"QTR2"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_qtr3_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"QTR3"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_qtr4_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"QTR4"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_hlf1_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"HLF1"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_period_hlf2_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"HLF2"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn unknown_tax_period_is_invalid() {
+    assert!(!is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: Some(b"MM13"), from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn tax_year_is_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: Some(b"2023"), kind: None, from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn short_tax_year_is_invalid() {
+    assert!(!is_record(TaxRecord { period: Some(TaxPeriod { year: Some(b"202"), kind: None, from_to: None }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn period_dates_are_checked() {
+    assert!(!is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: None, from_to: Some((b"2023-01-01", b"2023-13-01")) }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn rate_at_eleven_digits_is_valid() {
+    assert!(is_record(TaxRecord { amount: Some(TaxAmount { rate: Some(b"1.0123456789"), taxable_base: None, total: None, details: &[] }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn rate_past_eleven_digits_is_invalid() {
+    assert!(!is_record(TaxRecord { amount: Some(TaxAmount { rate: Some(b"12.0123456789"), taxable_base: None, total: None, details: &[] }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn bad_taxable_base_is_invalid() {
+    assert!(!is_record(TaxRecord { amount: Some(TaxAmount { rate: None, taxable_base: Some(Money { number: b"x", currency: b"EUR" }), total: None, details: &[] }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn bad_record_total_is_invalid() {
+    assert!(!is_record(TaxRecord { amount: Some(TaxAmount { rate: None, taxable_base: None, total: Some(Money { number: b"x", currency: b"EUR" }), details: &[] }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn record_detail_amount_is_checked() {
+    assert!(!is_record(TaxRecord { amount: Some(TaxAmount { rate: None, taxable_base: None, total: None, details: &[TaxDetail { period: None, amount: Money { number: b"x", currency: b"EUR" } }] }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn record_detail_period_is_checked() {
+    assert!(!is_record(TaxRecord { amount: Some(TaxAmount { rate: None, taxable_base: None, total: None, details: &[TaxDetail { period: Some(TaxPeriod { year: Some(b"1"), kind: None, from_to: None }), amount: Money { number: b"1", currency: b"EUR" } }] }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn records_are_checked() {
+    assert!(!is_valid(Tax { records: &[no_record(), TaxRecord { kind: Some(b""), ..no_record() }], ..no_tax() }));
+}
+
+#[test]
+#[total]
+fn bad_period_from_date_is_invalid() {
+    assert!(!is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: None, from_to: Some((b"2023-13-01", b"2023-12-31")) }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn bad_period_to_date_is_invalid() {
+    assert!(!is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: None, from_to: Some((b"2023-01-01", b"2023-02-30")) }), ..no_record() }));
+}
+
+#[test]
+#[total]
+fn good_period_dates_are_valid() {
+    assert!(is_record(TaxRecord { period: Some(TaxPeriod { year: None, kind: None, from_to: Some((b"2023-01-01", b"2023-12-31")) }), ..no_record() }));
+}

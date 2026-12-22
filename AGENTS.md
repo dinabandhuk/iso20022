@@ -237,6 +237,9 @@ about `PaymentMethod` and the cheque rules being left out.
 set restricted from a parent takes only its own codes, so list them from
 the restricted set's entries, not the parent's.
 
+`common/tax` is `TaxData1` in full, records and their amounts included, each
+amount with its currency. `ISOYear` is taken as four digits.
+
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by
 `common/iban`, or `Other`: 1 to 34 characters with optional scheme name and
