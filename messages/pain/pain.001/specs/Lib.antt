@@ -5,10 +5,11 @@ from Rattle.agent.types use Agent
 from Rattle.party.types use Party
 from Rattle.tax.types use Tax
 from Rattle.remittance.types use Structured
-from Rattle.pain001.types use Amount, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TransactionDetails, Every
+from Rattle.pain001.types use AdviceType, Amount, AtDateTime, Cheque, CreditorAgentInstruction, CreditTransfer, DebtorAgentInstruction, Equivalent, Every, ExchangeRate, ExecutionDate, Frequency, GroupHeader, InitiationSource, Instructed, Mandate, MandateType, Message, OnDate, PaymentInstruction, PaymentType, Period, PointInTime, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, drop, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌∷◌, []
 from native.List use get_or, length
+
 
 abbrev pub is_digit : ℕ → Bool
 is_digit c = leb 48 c && leb c 57
@@ -66,37 +67,6 @@ optional_name (Some free) = valid_name free.now
 abbrev pub optional_country : Option (RefValue (List ℕ)) → Bool
 optional_country None = true
 optional_country (Some code) = valid_country_code code.now
-
-abbrev pub valid_mandate_related_information :
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
-valid_mandate_related_information
-    identification_present identification
-    date_of_signature_present date_of_signature
-    date_of_verification_present date_of_verification
-    electronic_signature_present electronic_signature
-    first_payment_date_present first_payment_date
-    final_payment_date_present final_payment_date =
-    cond identification_present (Rattle.text.specs.valid identification) true
-        && cond date_of_signature_present (Rattle.date.specs.valid date_of_signature) true
-        && cond date_of_verification_present (Rattle.datetime.specs.valid date_of_verification) true
-        && cond electronic_signature_present (valid_electronic_signature electronic_signature) true
-        && cond first_payment_date_present (Rattle.date.specs.valid first_payment_date) true
-        && cond final_payment_date_present (Rattle.date.specs.valid final_payment_date) true
-
-abbrev pub valid_cheque_instruction :
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
-valid_cheque_instruction
-    cheque_number_present cheque_number
-    forms_code_present forms_code
-    regional_clearing_zone_present regional_clearing_zone
-    print_location_present print_location
-    cheque_maturity_date_present cheque_maturity_date =
-    cond cheque_number_present (Rattle.text.specs.valid cheque_number) true
-        && cond forms_code_present (Rattle.text.specs.valid forms_code) true
-        && cond regional_clearing_zone_present (Rattle.text.specs.valid regional_clearing_zone) true
-        && cond print_location_present (Rattle.text.specs.valid print_location) true
-        && cond cheque_maturity_date_present (Rattle.date.specs.valid cheque_maturity_date) true
 
 abbrev pub iban_ok : List ℕ → Bool
 iban_ok number = Rattle.iban.specs.valid number
@@ -184,10 +154,6 @@ uetr_done n (_, ok) = ok && eqb n 36
 abbrev pub valid_uetr : List ℕ → Bool
 valid_uetr s = uetr_done (length s) (uetr_fold (0, true) s)
 
-abbrev pub source_ok : Option InitiationSource → Bool
-source_ok None = true
-source_ok (Some it) = valid_name it.name.now && optional_text35 it.provider && optional_text35 it.version
-
 -- AUTH, FDET, FSUM, ILEV
 abbrev pub authorisation : CodeOrProprietary → Bool
 authorisation (Code code) =
@@ -201,11 +167,6 @@ authorisation_fold ok (item ∷ rest) = authorisation_fold (cond (authorisation 
 
 abbrev pub authorisations : List CodeOrProprietary → Bool
 authorisations items = authorisation_fold true items && leb (length items) 2
-
-abbrev pub header_details_ok : HeaderDetails → Bool
-header_details_ok it =
-    Rattle.agent.specs.optional_agent it.forwarding_agent && source_ok it.initiation_source
-        && authorisations it.authorisations.now
 
 abbrev pub valid_uetr_option : Option (RefValue (List ℕ)) → Bool
 valid_uetr_option None = true
@@ -419,29 +380,6 @@ abbrev pub all_structured : Bool → List Structured → Bool
 all_structured ok [] = ok
 all_structured ok (it ∷ rest) = all_structured (cond (Rattle.remittance.specs.valid it) ok false) rest
 
-abbrev pub valid_transaction_details : TransactionDetails → Bool
-valid_transaction_details it =
-    optional_text35 it.instruction_identification
-        && valid_uetr_option it.uetr
-        && charge_bearer it.charge_bearer
-        && mandate_type it.mandate_type
-        && frequency it.mandate_frequency
-        && mandate_reason it.mandate_reason
-        && Rattle.text.specs.all_bounded 2 35 it.cheque_memo_fields.now
-        && Rattle.text.specs.all_bounded 5 70 it.cheque_signatures.now
-        && instructions_ok true it.creditor_agent_instructions.now
-        && Rattle.text.specs.all_bounded (length it.remittance_unstructured.now) 140
-            it.remittance_unstructured.now
-        && locations it.related_remittance.now
-        && regulatories it.regulatory_reporting.now
-        && valid_choice 4 it.purpose
-        && cheque_type it.cheque_type
-        && priority it.cheque_instruction_priority
-        && delivery_method it.cheque_delivery_method
-        && Rattle.address.specs.named it.cheque_from
-        && Rattle.address.specs.named it.cheque_deliver_to
-        && all_structured true it.remittance_structured.now
-
 abbrev pub chqb_rule : List CreditorAgentInstruction → Option CashAccount → Bool
 chqb_rule _ None = true
 chqb_rule items (Some _) = cond (any_chqb false items) false true
@@ -455,106 +393,12 @@ abbrev pub optional_tax : Option Tax → Bool
 optional_tax None = true
 optional_tax (Some it) = Rattle.tax.specs.valid it
 
-abbrev pub valid_credit_transfer :
-    List ℕ → Option PaymentType → Amount → Option CashAccount → Option CashAccount → Option CashAccount →
-    Option CashAccount → Option CashAccount → Option Agent → Option Agent → Option Agent → Option Agent →
-    Party → Party → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Option Tax → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → TransactionDetails → Bool
-valid_credit_transfer
-    end_to_end_id payment_type_information
-    amount creditor_account
-    intermediary_agent_1_account intermediary_agent_2_account
-    intermediary_agent_3_account creditor_agent_account
-    creditor_agent intermediary_agent_1
-    intermediary_agent_2 intermediary_agent_3
-    creditor ultimate_creditor
-    exchange_rate_unit_currency_present exchange_rate_unit_currency
-    exchange_rate_present exchange_rate
-    exchange_rate_contract_identification_present exchange_rate_contract_identification
-    mandate_identification_present mandate_identification
-    mandate_date_of_signature_present mandate_date_of_signature
-    mandate_date_of_verification_present mandate_date_of_verification
-    mandate_electronic_signature_present mandate_electronic_signature
-    mandate_first_payment_date_present mandate_first_payment_date
-    mandate_final_payment_date_present mandate_final_payment_date
-    tax cheque_number_present
-    cheque_number forms_code_present
-    forms_code regional_clearing_zone_present
-    regional_clearing_zone print_location_present
-    print_location cheque_maturity_date_present
-    cheque_maturity_date transaction =
-    chqb_rule transaction.creditor_agent_instructions.now creditor_account
-        && Rattle.text.specs.valid end_to_end_id
-        && valid_payment_type payment_type_information
-        && valid_amount amount
-        && valid_transfer_accounts
-            creditor_account
-            (present intermediary_agent_1) intermediary_agent_1_account
-            (present intermediary_agent_2) intermediary_agent_2_account
-            (present intermediary_agent_3) intermediary_agent_3_account
-            creditor_agent_account
-        && Rattle.agent.specs.optional_agent creditor_agent
-        && Rattle.agent.specs.optional_agent intermediary_agent_1
-        && Rattle.agent.specs.optional_agent intermediary_agent_2
-        && Rattle.agent.specs.optional_agent intermediary_agent_3
-        && cond (present intermediary_agent_2) (present intermediary_agent_1) true
-        && cond (present intermediary_agent_3) (present intermediary_agent_2) true
-        && Rattle.party.specs.valid creditor
-        && Rattle.party.specs.valid ultimate_creditor
-        && cond exchange_rate_unit_currency_present (Rattle.currency.specs.valid exchange_rate_unit_currency) true
-        && valid_exchange_rate exchange_rate_present exchange_rate
-        && cond exchange_rate_contract_identification_present
-            (Rattle.text.specs.valid exchange_rate_contract_identification) true
-        && valid_mandate_related_information
-            mandate_identification_present mandate_identification
-            mandate_date_of_signature_present mandate_date_of_signature
-            mandate_date_of_verification_present mandate_date_of_verification
-            mandate_electronic_signature_present mandate_electronic_signature
-            mandate_first_payment_date_present mandate_first_payment_date
-            mandate_final_payment_date_present mandate_final_payment_date
-        && optional_tax tax
-        && valid_cheque_instruction
-            cheque_number_present cheque_number
-            forms_code_present forms_code
-            regional_clearing_zone_present regional_clearing_zone
-            print_location_present print_location
-            cheque_maturity_date_present cheque_maturity_date
-        && valid_transaction_details transaction
-        && maturity_rule cheque_maturity_date_present transaction.cheque_type
-
 abbrev pub valid_requested_execution_date : Bool → List ℕ → Bool
 valid_requested_execution_date is_datetime s =
     cond is_datetime (Rattle.datetime.specs.valid s) (Rattle.date.specs.valid s)
 
 abbrev pub three : ℕ → ℕ → ℕ → List ℕ → Bool
 three a b c s = eqb (length s) 3 && eqb (get_or s 0 0) a && eqb (get_or s 1 0) b && eqb (get_or s 2 0) c
-
-abbrev pub given_value : Option (RefValue (List ℕ)) → Bool
-given_value None = false
-given_value (Some _) = true
-
-abbrev pub given_choice : Option CodeOrProprietary → Bool
-given_choice None = false
-given_choice (Some _) = true
-
-abbrev pub given_named : Option NameAndAddress → Bool
-given_named None = false
-given_named (Some _) = true
-
-abbrev pub given_address : Option PostalAddress → Bool
-given_address None = false
-given_address (Some _) = true
-
-abbrev pub cheque_details : TransactionDetails → Bool
-cheque_details it =
-    given_value it.cheque_type || given_value it.cheque_instruction_priority
-        || given_choice it.cheque_delivery_method || leb 1 (length it.cheque_memo_fields.now)
-        || leb 1 (length it.cheque_signatures.now) || given_named it.cheque_from
-        || given_named it.cheque_deliver_to
 
 -- MLFA, CRFA, RGFA, PUFA
 abbrev pub to_agent : List ℕ → Bool
@@ -574,211 +418,175 @@ payment_method_rules method creditor account agent cheque delivery =
         ((three 84 82 70 method || three 84 82 65 method) && cond cheque false true
             && (creditor || account))
 
-abbrev pub has_party : Party → Bool
-has_party party =
-    given_value party.name || given_address party.postal_address || given_value party.country_of_residence
+abbrev pub advice_choice : Option CodeOrProprietary → Bool
+advice_choice None = true
+advice_choice (Some (Code code)) = word 65 68 87 68 code.now || word 65 68 78 68 code.now
+advice_choice (Some (Proprietary free)) = Rattle.text.specs.valid free.now
 
-abbrev pub has_account : Option CashAccount → Bool
-has_account None = false
-has_account (Some _) = true
+abbrev pub advice : Option AdviceType → Bool
+advice None = true
+advice (Some it) = advice_choice it.credit && advice_choice it.debit
 
-abbrev pub valid_payment_instruction :
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Party → Agent → CashAccount →
-    Option CashAccount → Option CashAccount → Party → Option Agent → Option PaymentType → Bool →
-    List ℕ → List ℕ → Option PaymentType → Amount → Option CashAccount → Option CashAccount →
-    Option CashAccount → Option CashAccount → Option CashAccount → Option Agent → Option Agent → Option Agent →
-    Option Agent → Party → Party → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Option Tax → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → Bool → Bool → PaymentDetails →
-    TransactionDetails → Bool
-valid_payment_instruction
-    payment_information_identification payment_information_number_of_transactions_present
-    payment_information_number_of_transactions payment_information_control_sum_present
-    payment_information_control_sum pooling_adjustment_date_present
-    pooling_adjustment_date instruction_for_debtor_agent_present
-    instruction_for_debtor_agent debtor
-    debtor_agent debtor_account
-    debtor_agent_account charges_account
-    ultimate_debtor charges_account_agent
-    payment_level_payment_type_information requested_execution_date_is_datetime
-    requested_execution_date end_to_end_id
-    payment_type_information amount
-    creditor_account intermediary_agent_1_account
-    intermediary_agent_2_account intermediary_agent_3_account
-    creditor_agent_account creditor_agent
-    intermediary_agent_1 intermediary_agent_2
-    intermediary_agent_3 creditor
-    ultimate_creditor exchange_rate_unit_currency_present
-    exchange_rate_unit_currency exchange_rate_present
-    exchange_rate exchange_rate_contract_identification_present
-    exchange_rate_contract_identification mandate_identification_present
-    mandate_identification mandate_date_of_signature_present
-    mandate_date_of_signature mandate_date_of_verification_present
-    mandate_date_of_verification mandate_electronic_signature_present
-    mandate_electronic_signature mandate_first_payment_date_present
-    mandate_first_payment_date mandate_final_payment_date_present
-    mandate_final_payment_date tax
-    cheque_number_present cheque_number
-    forms_code_present forms_code
-    regional_clearing_zone_present regional_clearing_zone
-    print_location_present print_location
-    cheque_maturity_date_present cheque_maturity_date
-    ultimate_debtor_present credit_transfer_ultimate_debtor_present
-    credit_transfer_instruction_for_debtor_agent_present payment
-    transaction =
-    Rattle.text.specs.valid payment_information_identification
-        && cond payment_information_number_of_transactions_present
-            (valid_number_of_transactions payment_information_number_of_transactions) true
-        && valid_control_sum payment_information_control_sum_present payment_information_control_sum
-        && cond pooling_adjustment_date_present (Rattle.date.specs.valid pooling_adjustment_date) true
-        && cond instruction_for_debtor_agent_present (valid_name instruction_for_debtor_agent) true
-        && Rattle.party.specs.valid debtor
-        && Rattle.agent.specs.valid debtor_agent
-        && valid_payment_accounts
-            debtor_account debtor_agent_account charges_account (present charges_account_agent)
-        && Rattle.party.specs.valid ultimate_debtor
-        && Rattle.agent.specs.optional_agent charges_account_agent
-        && valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
-        && valid_payment_type payment_level_payment_type_information
-        && at_one_level payment_level_payment_type_information payment_type_information
-        && cond ultimate_debtor_present (cond credit_transfer_ultimate_debtor_present false true) true
-        && cond instruction_for_debtor_agent_present
-            (cond credit_transfer_instruction_for_debtor_agent_present false true) true
-        && valid_credit_transfer
-            end_to_end_id payment_type_information amount creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_agent
-            intermediary_agent_1
-            intermediary_agent_2
-            intermediary_agent_3
-            creditor
-            ultimate_creditor
-            exchange_rate_unit_currency_present exchange_rate_unit_currency
-            exchange_rate_present exchange_rate
-            exchange_rate_contract_identification_present exchange_rate_contract_identification
-            mandate_identification_present mandate_identification
-            mandate_date_of_signature_present mandate_date_of_signature
-            mandate_date_of_verification_present mandate_date_of_verification
-            mandate_electronic_signature_present mandate_electronic_signature
-            mandate_first_payment_date_present mandate_first_payment_date
-            mandate_final_payment_date_present mandate_final_payment_date
-            tax
-            cheque_number_present cheque_number
-            forms_code_present forms_code
-            regional_clearing_zone_present regional_clearing_zone
-            print_location_present print_location
-            cheque_maturity_date_present cheque_maturity_date transaction
-        && charge_bearer payment.charge_bearer
-        && charge_bearer_once payment.charge_bearer transaction.charge_bearer
-        && payment_method_rules payment.method.now (has_party creditor) (has_account creditor_account)
-            (present creditor_agent)
-            (cheque_number_present || forms_code_present || regional_clearing_zone_present || print_location_present || cheque_maturity_date_present || cheque_details transaction)
-            transaction.cheque_delivery_method
+abbrev pub debtor_instruction : Option DebtorAgentInstruction → Bool
+debtor_instruction None = true
+debtor_instruction (Some it) = optional_code4 it.code && optional_name it.information
 
-abbrev pub valid_group_header :
-    List ℕ → List ℕ → List ℕ → Bool → List ℕ → Party →
-    HeaderDetails → Bool
-valid_group_header
-    message_id creation_date_time
-    number_of_transactions control_sum_present
-    control_sum initiating_party
-    header =
-    Rattle.text.specs.valid message_id
-        && Rattle.datetime.specs.valid creation_date_time
-        && valid_number_of_transactions number_of_transactions
-        && valid_control_sum control_sum_present control_sum
-        && Rattle.party.specs.valid initiating_party
-        && header_details_ok header
+abbrev pub unit_currency_ok : Option (RefValue (List ℕ)) → Bool
+unit_currency_ok None = true
+unit_currency_ok (Some code) = Rattle.currency.specs.valid code.now
 
-abbrev pub valid_message :
-    List ℕ → List ℕ → List ℕ → Bool → List ℕ → Party →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Party → Agent → CashAccount →
-    Option CashAccount → Option CashAccount → Party → Option Agent → Option PaymentType → Bool →
-    List ℕ → List ℕ → Option PaymentType → Amount → Option CashAccount → Option CashAccount →
-    Option CashAccount → Option CashAccount → Option CashAccount → Option Agent → Option Agent → Option Agent →
-    Option Agent → Party → Party → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Option Tax → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → Bool → Bool → HeaderDetails →
-    PaymentDetails → TransactionDetails → Bool
-valid_message
-    message_id creation_date_time
-    number_of_transactions control_sum_present
-    control_sum initiating_party
-    payment_information_identification payment_information_number_of_transactions_present
-    payment_information_number_of_transactions payment_information_control_sum_present
-    payment_information_control_sum pooling_adjustment_date_present
-    pooling_adjustment_date instruction_for_debtor_agent_present
-    instruction_for_debtor_agent debtor
-    debtor_agent debtor_account
-    debtor_agent_account charges_account
-    ultimate_debtor charges_account_agent
-    payment_level_payment_type_information requested_execution_date_is_datetime
-    requested_execution_date end_to_end_id
-    payment_type_information amount
-    creditor_account intermediary_agent_1_account
-    intermediary_agent_2_account intermediary_agent_3_account
-    creditor_agent_account creditor_agent
-    intermediary_agent_1 intermediary_agent_2
-    intermediary_agent_3 creditor
-    ultimate_creditor exchange_rate_unit_currency_present
-    exchange_rate_unit_currency exchange_rate_present
-    exchange_rate exchange_rate_contract_identification_present
-    exchange_rate_contract_identification mandate_identification_present
-    mandate_identification mandate_date_of_signature_present
-    mandate_date_of_signature mandate_date_of_verification_present
-    mandate_date_of_verification mandate_electronic_signature_present
-    mandate_electronic_signature mandate_first_payment_date_present
-    mandate_first_payment_date mandate_final_payment_date_present
-    mandate_final_payment_date tax
-    cheque_number_present cheque_number
-    forms_code_present forms_code
-    regional_clearing_zone_present regional_clearing_zone
-    print_location_present print_location
-    cheque_maturity_date_present cheque_maturity_date
-    ultimate_debtor_present credit_transfer_ultimate_debtor_present
-    credit_transfer_instruction_for_debtor_agent_present header
-    payment transaction =
-    valid_group_header
-        message_id creation_date_time number_of_transactions control_sum_present control_sum
-        initiating_party header
-        && valid_payment_instruction
-            payment_information_identification
-            payment_information_number_of_transactions_present payment_information_number_of_transactions
-            payment_information_control_sum_present payment_information_control_sum
-            pooling_adjustment_date_present pooling_adjustment_date
-            instruction_for_debtor_agent_present instruction_for_debtor_agent
-            debtor
-            debtor_agent
-            debtor_account debtor_agent_account charges_account
-            ultimate_debtor
-            charges_account_agent
-            payment_level_payment_type_information requested_execution_date_is_datetime requested_execution_date
-            end_to_end_id payment_type_information amount creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_agent
-            intermediary_agent_1
-            intermediary_agent_2
-            intermediary_agent_3
-            creditor
-            ultimate_creditor
-            exchange_rate_unit_currency_present exchange_rate_unit_currency
-            exchange_rate_present exchange_rate
-            exchange_rate_contract_identification_present exchange_rate_contract_identification
-            mandate_identification_present mandate_identification
-            mandate_date_of_signature_present mandate_date_of_signature
-            mandate_date_of_verification_present mandate_date_of_verification
-            mandate_electronic_signature_present mandate_electronic_signature
-            mandate_first_payment_date_present mandate_first_payment_date
-            mandate_final_payment_date_present mandate_final_payment_date
-            tax
-            cheque_number_present cheque_number
-            forms_code_present forms_code
-            regional_clearing_zone_present regional_clearing_zone
-            print_location_present print_location
-            cheque_maturity_date_present cheque_maturity_date
-            ultimate_debtor_present credit_transfer_ultimate_debtor_present
-            credit_transfer_instruction_for_debtor_agent_present payment transaction
+abbrev pub rate_ok : Option (RefValue (List ℕ)) → Bool
+rate_ok None = true
+rate_ok (Some rate) = valid_exchange_rate true rate.now
+
+abbrev pub exchange_rate_info : Option ExchangeRate → Bool
+exchange_rate_info None = true
+exchange_rate_info (Some it) =
+    unit_currency_ok it.unit_currency && rate_ok it.rate && optional_text35 it.contract_identification
+
+abbrev pub optional_date : Option (RefValue (List ℕ)) → Bool
+optional_date None = true
+optional_date (Some day) = Rattle.date.specs.valid day.now
+
+abbrev pub verification_ok : Option (RefValue (List ℕ)) → Bool
+verification_ok None = true
+verification_ok (Some at_) = Rattle.datetime.specs.valid at_.now
+
+abbrev pub signature_ok : Option (RefValue (List ℕ)) → Bool
+signature_ok None = true
+signature_ok (Some signature) = valid_electronic_signature signature.now
+
+abbrev pub mandate : Option Mandate → Bool
+mandate None = true
+mandate (Some it) =
+    optional_text35 it.identification && optional_date it.date_of_signature
+        && verification_ok it.date_of_verification && signature_ok it.electronic_signature
+        && optional_date it.first_payment_date && optional_date it.final_payment_date
+        && mandate_type it.kind && frequency it.frequency && mandate_reason it.reason
+
+abbrev pub given_value : Option (RefValue (List ℕ)) → Bool
+given_value None = false
+given_value (Some _) = true
+
+abbrev pub cheque : Option Cheque → Bool
+cheque None = true
+cheque (Some it) =
+    maturity_rule (given_value it.maturity_date) it.kind && cheque_type it.kind && optional_text35 it.number
+        && Rattle.address.specs.named it.from && delivery_method it.delivery_method
+        && Rattle.address.specs.named it.deliver_to && priority it.instruction_priority
+        && optional_date it.maturity_date && optional_text35 it.forms_code
+        && Rattle.text.specs.all_bounded 2 35 it.memo_fields.now
+        && optional_text35 it.regional_clearing_zone && optional_text35 it.print_location
+        && Rattle.text.specs.all_bounded 5 70 it.signatures.now
+
+abbrev pub optional_party : Option Party → Bool
+optional_party None = true
+optional_party (Some it) = Rattle.party.specs.valid it
+
+abbrev pub valid_credit_transfer : CreditTransfer → Bool
+valid_credit_transfer it =
+    chqb_rule it.instructions_for_creditor_agent.now it.creditor_account
+        && optional_text35 it.instruction_identification
+        && Rattle.text.specs.valid it.end_to_end_identification.now && valid_uetr_option it.uetr
+        && valid_payment_type it.payment_type && valid_amount it.amount
+        && exchange_rate_info it.exchange_rate && charge_bearer it.charge_bearer && mandate it.mandate
+        && cheque it.cheque && optional_party it.ultimate_debtor
+        && valid_transfer_accounts it.creditor_account
+            (present it.intermediary_agent_1) it.intermediary_agent_1_account
+            (present it.intermediary_agent_2) it.intermediary_agent_2_account
+            (present it.intermediary_agent_3) it.intermediary_agent_3_account
+            it.creditor_agent_account
+        && Rattle.agent.specs.optional_agent it.intermediary_agent_1
+        && Rattle.agent.specs.optional_agent it.intermediary_agent_2
+        && Rattle.agent.specs.optional_agent it.intermediary_agent_3
+        && cond (present it.intermediary_agent_2) (present it.intermediary_agent_1) true
+        && cond (present it.intermediary_agent_3) (present it.intermediary_agent_2) true
+        && Rattle.agent.specs.optional_agent it.creditor_agent && optional_party it.creditor
+        && optional_party it.ultimate_creditor
+        && instructions_ok true it.instructions_for_creditor_agent.now
+        && debtor_instruction it.instruction_for_debtor_agent && valid_choice 4 it.purpose
+        && regulatories it.regulatory_reporting.now && optional_tax it.tax
+        && locations it.related_remittance.now
+        && Rattle.text.specs.all_bounded (length it.unstructured.now) 140 it.unstructured.now
+        && all_structured true it.structured.now
+
+abbrev pub delivery_of : Option Cheque → Option CodeOrProprietary
+delivery_of None = None
+delivery_of (Some it) = it.delivery_method
+
+abbrev pub given_party : Option Party → Bool
+given_party None = false
+given_party (Some _) = true
+
+abbrev pub given_account : Option CashAccount → Bool
+given_account None = false
+given_account (Some _) = true
+
+abbrev pub given_cheque : Option Cheque → Bool
+given_cheque None = false
+given_cheque (Some _) = true
+
+abbrev pub given_instruction : Option DebtorAgentInstruction → Bool
+given_instruction None = false
+given_instruction (Some _) = true
+
+abbrev pub fitting : PaymentInstruction → CreditTransfer → Bool
+fitting payment transfer =
+    at_one_level payment.payment_type transfer.payment_type
+        && charge_bearer_once payment.charge_bearer transfer.charge_bearer
+        && cond (given_party payment.ultimate_debtor && given_party transfer.ultimate_debtor) false true
+        && cond (given_value payment.instruction_for_debtor_agent
+            && given_instruction transfer.instruction_for_debtor_agent) false true
+        && payment_method_rules payment.method.now (given_party transfer.creditor)
+            (given_account transfer.creditor_account) (present transfer.creditor_agent)
+            (given_cheque transfer.cheque) (delivery_of transfer.cheque)
+        && valid_credit_transfer transfer
+
+abbrev pub all_fitting : PaymentInstruction → Bool → List CreditTransfer → Bool
+all_fitting payment ok [] = ok
+all_fitting payment ok (it ∷ rest) = all_fitting payment (cond (fitting payment it) ok false) rest
+
+abbrev pub count_ok : Option (RefValue (List ℕ)) → Bool
+count_ok None = true
+count_ok (Some count) = valid_number_of_transactions count.now
+
+abbrev pub sum_ok : Option (RefValue (List ℕ)) → Bool
+sum_ok None = true
+sum_ok (Some sum) = valid_decimal_number sum.now
+
+abbrev pub execution_date : ExecutionDate → Bool
+execution_date (OnDate day) = Rattle.date.specs.valid day.now
+execution_date (AtDateTime at_) = Rattle.datetime.specs.valid at_.now
+
+abbrev pub valid_payment_instruction : PaymentInstruction → Bool
+valid_payment_instruction it =
+    Rattle.text.specs.valid it.identification.now && advice it.requested_advice
+        && count_ok it.number_of_transactions && sum_ok it.control_sum
+        && valid_payment_type it.payment_type && execution_date it.requested_execution_date
+        && optional_date it.pooling_adjustment_date && Rattle.party.specs.valid it.debtor
+        && Rattle.agent.specs.valid it.debtor_agent
+        && valid_payment_accounts it.debtor_account it.debtor_agent_account it.charges_account
+            (present it.charges_account_agent)
+        && optional_name it.instruction_for_debtor_agent && optional_party it.ultimate_debtor
+        && charge_bearer it.charge_bearer && Rattle.agent.specs.optional_agent it.charges_account_agent
+        && leb 1 (length it.transactions.now) && all_fitting it true it.transactions.now
+
+abbrev pub source_ok : Option InitiationSource → Bool
+source_ok None = true
+source_ok (Some it) = valid_name it.name.now && optional_text35 it.provider && optional_text35 it.version
+
+abbrev pub valid_group_header : GroupHeader → Bool
+valid_group_header it =
+    Rattle.text.specs.valid it.message_identification.now
+        && Rattle.datetime.specs.valid it.creation_date_time.now && authorisations it.authorisations.now
+        && valid_number_of_transactions it.number_of_transactions.now && sum_ok it.control_sum
+        && Rattle.party.specs.valid it.initiating_party
+        && Rattle.agent.specs.optional_agent it.forwarding_agent && source_ok it.initiation_source
+
+abbrev pub all_instructions : Bool → List PaymentInstruction → Bool
+all_instructions ok [] = ok
+all_instructions ok (it ∷ rest) = all_instructions (cond (valid_payment_instruction it) ok false) rest
+
+abbrev pub valid_message : Message → Bool
+valid_message it =
+    valid_group_header it.header && leb 1 (length it.payments.now) && all_instructions true it.payments.now

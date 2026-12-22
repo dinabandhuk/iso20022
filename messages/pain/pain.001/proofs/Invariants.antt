@@ -1,8 +1,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pain001.crate.given use are_structured-given, are_location_data-given, are_locations-given, are_regulatory_details-given, are_regulatory_reportings-given, are_service_levels-given, are_authorisations-given, are_creditor_agent_instructions-given, has_chqb-given, is_valid_number_of_transactions-given, is_valid_uetr-given
-from Rattle.pain001.specs use all_structured, location_data_fold, location_fold, regulatory_details_fold, regulatory_fold, service_levels, authorisation_fold, instructions_ok, any_chqb, fold, uetr_fold
+from Rattle.pain001.crate.given use are_fitting-given, are_instructions-given, are_structured-given, are_location_data-given, are_locations-given, are_regulatory_details-given, are_regulatory_reportings-given, are_service_levels-given, are_authorisations-given, are_creditor_agent_instructions-given, has_chqb-given, is_valid_number_of_transactions-given, is_valid_uetr-given
+from Rattle.pain001.specs use all_fitting, all_instructions, all_structured, location_data_fold, location_fold, regulatory_details_fold, regulatory_fold, service_levels, authorisation_fold, instructions_ok, any_chqb, fold, uetr_fold
 from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use Bool, true, false, ◌≡◌, ◌≤◌, ◌+◌
 from native.List use length
@@ -62,4 +62,14 @@ are_regulatory_reportings = record {
 abbrev pub are_structured {𝓁} : are_structured-given {𝓁, _}
 are_structured = record {
   loop-item = λ now. all_structured now.ok now.item-iterator ≡ all_structured true now.items.now;
+}
+
+abbrev pub are_fitting {𝓁} : are_fitting-given {𝓁, _}
+are_fitting = record {
+  loop-item = λ now. all_fitting now.payment now.ok now.item-iterator ≡ all_fitting now.payment true now.items.now;
+}
+
+abbrev pub are_instructions {𝓁} : are_instructions-given {𝓁, _}
+are_instructions = record {
+  loop-item = λ now. all_instructions now.ok now.item-iterator ≡ all_instructions true now.items.now;
 }

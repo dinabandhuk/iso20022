@@ -9,8 +9,6 @@ rattle_binary(
         "//common/agent",
         "//common/bic",
         "//common/iban",
-        "//common/party",
-        "//common/tax",
         "//common/currency",
         "//common/amount",
         "//messages/pain/pain.001:pain001",
