@@ -424,3 +424,15 @@ start_tag input from empty to before after =
         × spaces input attributes_end close
         × ((empty ≡ false) × (get_elem? input close ≡ Some 62) × (to ≡ close + 1)
             ⊎ (empty ≡ true) × at input close [ 47, 62 ] × (to ≡ close + 2))
+
+-- Every element is still there with the same name range.
+abbrev pub names_kept : List Node → List Node → Type 0
+names_kept before after =
+    (k : ℕ) → (it : Node) → get_elem? before k ≡ Some it
+        → (now : Node) × (get_elem? after k ≡ Some now) × (now.name_start ≡ it.name_start)
+            × (now.name_end ≡ it.name_end)
+
+-- The text only grew, and no element lost its name.
+abbrev pub keeps : Document → Document → Type 0
+keeps before after =
+    ((extra : List ℕ) × (after.text ≡ before.text ++ extra)) × names_kept before.nodes after.nodes

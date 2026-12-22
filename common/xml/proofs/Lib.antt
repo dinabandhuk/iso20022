@@ -9,19 +9,19 @@ from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
 from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
-from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
+from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, keeps, names_kept, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
 from std.Bool use cond, Bool, false
-from native.List use take, get_elem?
+from native.List use take, get_elem?, set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Prim.Native.Nat use ◌%◌, ◌/◌, ◌*◌, ◌+◌
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, adopt-returns-clause-stays-goal, content-returns-then-has_children-clause-read-goal, content-returns-clause-read-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
-from Rattle.xml.crate.proofs.Lists use length-append, take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
+from Rattle.xml.crate.proofs.Lists use keeps-same-text, names-set, names-same, length-append, take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
 pub ruleset default_tactic = (auto)
@@ -761,11 +761,22 @@ end_tag-returns-clause-kept known end got =
     in let mark : known.len-mark.result ≡ length old.text = grind (known.len-mark.ensures.value)
     in let cut : known.borrow-truncate.new ≡ take known.len-mark.result known.borrow-name.new =
             known.truncate.ensures.keeps
-    in ap (λ d. d.text) known.end-document ∙ cut ∙ ap (take known.len-mark.result) named.1
-        ∙ ap (λ count. take count (old.text ++ slice known.args.input.now
+    in let text : known.args.document.new.text ≡ old.text =
+            ap (λ d. d.text) known.end-document ∙ cut ∙ ap (take known.len-mark.result) named.1
+                        ∙ ap (λ count. take count (old.text ++ slice known.args.input.now
                 known.in_ok-checked_add.field-0 known.in_ok-pos.field-0)) mark
-        ∙ take-back old.text (slice known.args.input.now known.in_ok-checked_add.field-0
+                ∙ take-back old.text (slice known.args.input.now known.in_ok-checked_add.field-0
                 known.in_ok-pos.field-0)
+    in let it = known.element-value.value
+    in let now = record it {end = known.len-end.result}
+    in let listed : get_elem? old.nodes known.args.node ≡ Some it = grind (known.element-value.is)
+    in let updated : known.args.document.new.nodes ≡ set old.nodes known.args.node now =
+            ap (λ d. d.nodes) known.end-document ∙ sym known.deref_mut.ensures.after
+                ∙ known.end-value
+                ∙ ap (λ l. set l known.args.node now) known.deref_mut.ensures.before
+    in keeps-same-text old known.args.document.new text
+        (subst (names_kept old.nodes) (sym updated)
+            (names-set old.nodes known.args.node it now listed refl refl))
 
 pub attribute-returns-clause-read : attribute-returns-clause-read-goal {𝓁}
 attribute-returns-clause-read known end got =
@@ -915,3 +926,72 @@ start_tag-loop-pos-preserved known =
     in ( known.loop-pos.invariant.0
        , ( inv.0, inv.1
          , one_attribute pos known.loop-pos.document after read.0 read.1 inv.2 moved spaced read.2 read.3 ) )
+
+pub adopt-returns-clause-stays : adopt-returns-clause-stays-goal {𝓁}
+adopt-returns-clause-stays known got =
+    let old = known.args.document.old
+    in let nodes = known.if-not-has_children.document-nodes
+    in let text : known.args.document.new.text ≡ old.text = ap (λ d. d.text) known.end-document
+    in let held : names_kept old.nodes nodes =
+            elim known.if-not-has_children.branch
+                [ inl changed ↦
+                    let it = known.element-value.value
+                    in let now = record it {text_start = 0; text_end = 0; has_children = true}
+                    in let listed : get_elem? old.nodes known.args.node ≡ Some it =
+                            grind (known.element-value.is)
+                    in let updated : nodes ≡ set old.nodes known.args.node now =
+                            changed.document-nodes-is ∙ sym changed.deref_mut.ensures.after
+                                ∙ changed.end-value
+                                ∙ ap (λ l. set l known.args.node now) changed.deref_mut.ensures.before
+                    in subst (names_kept old.nodes) (sym updated)
+                        (names-set old.nodes known.args.node it now listed refl refl)
+                | inr same ↦ subst (names_kept old.nodes) (sym same.document-nodes-is) (names-same old.nodes) ]
+    in keeps-same-text old known.args.document.new text
+        (subst (names_kept old.nodes) (sym (ap (λ d. d.nodes) known.end-document)) held)
+
+pub content-returns-then-has_children-clause-read : content-returns-then-has_children-clause-read-goal {𝓁}
+content-returns-then-has_children-clause-read known end got =
+    let old = known.args.document.old
+    in let found = known.in_ok-end.field-0
+    in let read = known.characters-end.ensures.read found.0 found.1 known.in_ok-end.is
+    in let out = read.0
+    in let same : found.0 ≡ end =
+            elim known.if-blank.branch
+                [ inl was-blank ↦ grind (was-blank.value-is, got)
+                | inr solid-text ↦ absurd (grind (solid-text.value-is, got)) ]
+    in let mark : known.len-mark.result ≡ length old.text = grind (known.len-mark.ensures.value)
+    in let text : known.args.document.new.text ≡ old.text =
+            ap (λ d. d.text) known.end-document ∙ known.truncate.ensures.keeps
+                ∙ ap (take known.len-mark.result) read.2
+                ∙ ap (λ count. take count (old.text ++ out)) mark
+                ∙ take-back old.text out
+    in ( out, found.1
+       , subst (λ e. Content known.args.input.now false 60 known.args.start e out found.1) same read.1
+       , λ c there. read.3 c (subst (λ e. get_elem? known.args.input.now e ≡ Some c) (sym same) there)
+       , keeps-same-text old known.args.document.new text
+            (subst (names_kept old.nodes) (sym (ap (λ d. d.nodes) known.end-document))
+                (names-same old.nodes)) )
+
+pub content-returns-clause-read : content-returns-clause-read-goal {𝓁}
+content-returns-clause-read known end got =
+    let old = known.args.document.old
+    in let found = known.in_ok-end.field-0
+    in let read = known.characters-end.ensures.read found.0 found.1 known.in_ok-end.is
+    in let out = read.0
+    in let same : found.0 ≡ end = grind (got)
+    in let text : known.args.document.new.text ≡ old.text ++ out =
+            ap (λ d. d.text) known.end-document ∙ read.2
+    in let it = known.element-value.value
+    in let now = record it {text_start = known.if-text_start-text_end.element-text_start
+                          ; text_end = known.len-text_end.result}
+    in let listed : get_elem? old.nodes known.args.node ≡ Some it = grind (known.element-value.is)
+    in let updated : known.args.document.new.nodes ≡ set old.nodes known.args.node now =
+            ap (λ d. d.nodes) known.end-document ∙ sym known.deref_mut.ensures.after
+                ∙ known.end-value
+                ∙ ap (λ l. set l known.args.node now) known.deref_mut.ensures.before
+    in ( out, found.1
+       , subst (λ e. Content known.args.input.now false 60 known.args.start e out found.1) same read.1
+       , λ c there. read.3 c (subst (λ e. get_elem? known.args.input.now e ≡ Some c) (sym same) there)
+       , ( (out, text)
+         , subst (names_kept old.nodes) (sym updated)
+            (names-set old.nodes known.args.node it now listed refl refl) ) )

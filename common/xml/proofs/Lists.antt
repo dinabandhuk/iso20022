@@ -3,12 +3,12 @@
 from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌*◌, ◌+◌, ◌-◌
 from RattleGenerated.Prelude use Bool, true, false, List, [], Option, Some, None, take, drop, refl, ◌∷◌, ◌≡◌, ◌≢◌, ◌++◌, ◌≤◌
 from native.List use length, replicate, get_elem?, set
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_other, at_bound
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_other, at_set_same, at_bound
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, sym, subst, ◌∙◌, ◌∙◌
 from Rattle.core.crate.declarations use slice-RefSlice-Value
-from Rattle.xml.specs use names, kept, Numeral, one_digit, more_digits, digit_value, radix, slice, typed_by, satisfies, satisfied_upto, fields_of
-from Rattle.xml.types use Field, Document, «Type» as ContentType
+from Rattle.xml.specs use names, kept, Numeral, one_digit, more_digits, digit_value, radix, slice, names_kept, keeps, typed_by, satisfies, satisfied_upto, fields_of
+from Rattle.xml.types use Field, Document, Node, «Type» as ContentType
 
 pub names-length : (tags : List (slice-RefSlice-Value ℕ)) → length (names tags) ≡ length tags
 names-length [] = refl
@@ -275,3 +275,28 @@ length-append [] back =
 length-append (head ∷ front) back =
     let step : suc (length front + length back) ≡ suc (length front) + length back = omega
     in ap suc (length-append front back) ∙ step
+
+pub names-same : (nodes : List Node) → names_kept nodes nodes
+names-same nodes k it got = (it, got, refl, refl)
+
+-- Replacing one element by one with the same name keeps every name.
+pub names-set : (nodes : List Node) (index : ℕ) (old new : Node) → get_elem? nodes index ≡ Some old
+    → new.name_start ≡ old.name_start → new.name_end ≡ old.name_end
+    → names_kept nodes (set nodes index new)
+names-set nodes index old new listed first last k it got =
+    let cases : (k ≡ index) ⊎ (k ≢ index) = omega
+    in elim cases
+        [ inl same ↦
+            let is-old : it ≡ old =
+                    grind (got, listed, same)
+            in ( new
+               , ap (get_elem? (set nodes index new)) same
+                    ∙ at_set_same nodes index new (at_bound nodes index listed)
+               , first ∙ ap (λ n. n.name_start) (sym is-old)
+               , last ∙ ap (λ n. n.name_end) (sym is-old) )
+        | inr other ↦ (it, at_set_other nodes index k new other ∙ got, refl, refl) ]
+
+pub keeps-same-text : (before after : Document) → after.text ≡ before.text
+    → names_kept before.nodes after.nodes → keeps before after
+keeps-same-text before after same held =
+    (([], same ∙ sym (append-empty before.text)), held)

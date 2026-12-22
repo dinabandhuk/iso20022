@@ -540,7 +540,7 @@ fn end_tag(input: &[u8], start: usize, node: usize, document: &mut Document) -> 
         (end : ℕ) → result ≡ Some end → specs.name_inside document.old node
             → specs.end_tag input.now start end (specs.node_name document.old node)
     }
-    ensures kept { (end : ℕ) → result ≡ Some end → document.new.text ≡ document.old.text }
+    ensures kept { (end : ℕ) → result ≡ Some end → specs.keeps document.old document.new }
 {
     let mark = document.text.len();
     let mut pos = name(input, start.checked_add(2)?, &mut document.text)?;
@@ -580,7 +580,9 @@ fn is_blank(text: &[u8], start: usize, end: usize) -> bool {
 
 /// Records that `node` has a child: refused if it has text, and white space before it is dropped.
 #[total]
-fn adopt(node: usize, document: &mut Document) -> bool {
+fn adopt(node: usize, document: &mut Document) -> bool
+    ensures stays { result ≡ true → specs.keeps document.old document.new }
+{
     if node >= document.nodes.len() {
         return false;
     }
@@ -599,7 +601,14 @@ fn adopt(node: usize, document: &mut Document) -> bool {
 
 /// The text at `start` inside the element `node`.
 #[total]
-fn content(input: &[u8], start: usize, node: usize, document: &mut Document) -> Option<usize> {
+fn content(input: &[u8], start: usize, node: usize, document: &mut Document) -> Option<usize>
+    ensures read {
+        (end : ℕ) → result ≡ Some end
+            → (out : List ℕ) × (blank : Bool) × specs.Content input.now false 60 start end out blank
+                × ((c : ℕ) → get_elem? input.now end ≡ Some c → c ≡ 60)
+                × specs.keeps document.old document.new
+    }
+{
     if node >= document.nodes.len() {
         return None;
     }
