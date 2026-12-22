@@ -1,0 +1,22 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "elements",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//common/account",
+        "//common/address",
+        "//common/agent",
+        "//common/mandate",
+        "//common/party",
+        "//common/remittance",
+        "//common/tax",
+        "//common/xml",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "elements_test",
+    crate = ":elements",
+)

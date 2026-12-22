@@ -10,6 +10,7 @@ use agent::Agent;
 use mandate::{Frequency, Mandate};
 use party::Party;
 use remittance::Structured;
+use tax::Money;
 
 /// `StatusReasonInformation14`.
 #[derive(Clone, Copy)]
@@ -25,13 +26,6 @@ pub struct CountPerStatus<'a> {
     pub count: &'a [u8],
     pub status: &'a [u8],
     pub control_sum: Option<&'a [u8]>,
-}
-
-/// `ActiveOrHistoricCurrencyAndAmount` and `ActiveCurrencyAndAmount`, which have the same limits.
-#[derive(Clone, Copy)]
-pub struct Money<'a> {
-    pub number: &'a [u8],
-    pub currency: &'a [u8],
 }
 
 /// `ChargeType3Choice`.

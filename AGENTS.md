@@ -55,6 +55,10 @@ named by the set's `trace` attribute.
   `minOccurs`/`maxOccurs`, or all one field's tag for a choice, each child
   having the type that the field with its name gives.
 
+- `elements`: from a checked tree to the shared types (parties, agents,
+  accounts, mandates, tax, remittance), and `document`, which parses a whole
+  file and checks it against a message's element table. Both readers use it.
+
 ### `messages/pain/pain.001`: `CustomerCreditTransferInitiationV13`
 
 One struct per dictionary component: `Message` holds a `GroupHeader` and at
@@ -112,7 +116,7 @@ cross-field rules and `SeqNb`'s sign.
 
 ### `messages/pain/pain.002`: `CustomerPaymentStatusReportV15`
 
-Every field but `SupplementaryData`, as structs (no XML reader yet): the group
+Every field but `SupplementaryData`, as structs: the group
 header, the original group's status, and each original payment instruction's
 and transaction's status with reasons, counts, charges, tracker data and the
 original transaction reference. Rules checked: the four `GroupStatus` rules,
@@ -123,6 +127,10 @@ no additional information), the nine `SettlementInstruction15` rules and the
 two amendment indicator rules. `NumberOfTransactionPerStatusGuideline` is
 advice and isn't checked. External codes are checked for length only.
 Mandate types shared with `pain.001` are in `common/mandate`.
+
+`reader` and `check` are as `pain.001`'s, with the same proofs and the same
+limits on what is proved. `MESSAGE=pain.002 python3 -I tools/sweep_reader.py`
+is the field-placement test.
 
 ## Toolchain
 

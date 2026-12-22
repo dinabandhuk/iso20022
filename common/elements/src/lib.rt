@@ -1,0 +1,843 @@
+//! From a checked XML tree to the shared types, for the message readers: moving about the tree,
+//! reading parties, agents, accounts, mandates, tax and remittance information, and reading a
+//! whole document against a message's element table.
+//!
+//! An absent mandatory value becomes an empty one, which the validators refuse; the element table
+//! already rules that out.
+
+use account::{AccountId, CashAccount, CodeOrProprietary, Proxy};
+use address::{AddressType, GenericIdentification, NameAndAddress, PostalAddress};
+use agent::{Agent, Branch, ClearingMember, OtherIdentification};
+use party::{Birth, Contact, GenericId, Identification, OtherContact, Party};
+use mandate::{Frequency, Mandate, MandateType};
+use remittance::{
+    Adjustment, CreditorReference, DocumentType, Garnishment, Line, LineIdentification, RelatedDate,
+    RemittanceAmount, Securities, Structured, TypedAmount,
+};
+use tax::{Money, Tax, TaxAmount, TaxAuthorisation, TaxDebtor, TaxDetail, TaxParty, TaxPeriod, TaxRecord};
+use xml::{Document, Field, Type};
+
+ghost { from Rattle.xml.specs use well_formed };
+
+// ---- navigating the tree ----
+
+#[total]
+pub fn child(document: &Document, node: usize, tag: &[u8]) -> Option<usize> {
+    if node >= document.nodes.len() {
+        return None;
+    }
+    let end = document.nodes[node].end;
+    let mut at = node.checked_add(1)?;
+    while at < end && at < document.nodes.len() {
+        if xml::has_tag(document, at, tag) {
+            return Some(at);
+        }
+        let next = document.nodes[at].end;
+        if next <= at {
+            return None;
+        }
+        at = next;
+    }
+    None
+}
+
+#[total]
+pub fn text(document: &Document, node: usize) -> &[u8] {
+    if node >= document.nodes.len() {
+        return b"";
+    }
+    let it = document.nodes[node];
+    if it.text_start > it.text_end || it.text_end > document.text.len() {
+        return b"";
+    }
+    &document.text[it.text_start..it.text_end]
+}
+
+/// The value of the element's `Ccy` attribute.
+#[total]
+pub fn currency(document: &Document, node: usize) -> &[u8] {
+    let mut i = xml::attributes_from(document, node);
+    let n = document.attributes.len();
+    while i < n && i < document.attributes.len() && document.attributes[i].node == node {
+        let a = document.attributes[i];
+        if a.value_start <= a.value_end
+            && a.value_end <= document.text.len()
+            && a.name_start <= a.name_end
+            && a.name_end <= document.text.len()
+            && &document.text[a.name_start..a.name_end] == b"Ccy"
+        {
+            return &document.text[a.value_start..a.value_end];
+        }
+        i += 1;
+    }
+    b""
+}
+
+#[total]
+pub fn optional<'d>(document: &'d Document, node: usize, tag: &[u8]) -> Option<&'d [u8]> {
+    match child(document, node, tag) {
+        None => None,
+        Some(at) => Some(text(document, at)),
+    }
+}
+
+#[total]
+pub fn required<'d>(document: &'d Document, node: usize, tag: &[u8]) -> &'d [u8] {
+    match child(document, node, tag) {
+        None => b"",
+        Some(at) => text(document, at),
+    }
+}
+
+#[total]
+pub fn choice(document: &Document, node: usize) -> Option<CodeOrProprietary<'_>> {
+    match child(document, node, b"Cd") {
+        Some(at) => Some(CodeOrProprietary::Code(text(document, at))),
+        None => match child(document, node, b"Prtry") {
+            Some(at) => Some(CodeOrProprietary::Proprietary(text(document, at))),
+            None => None,
+        },
+    }
+}
+
+#[total]
+pub fn optional_choice<'d>(document: &'d Document, node: usize, tag: &[u8]) -> Option<CodeOrProprietary<'d>> {
+    match child(document, node, tag) {
+        None => None,
+        Some(at) => choice(document, at),
+    }
+}
+
+#[total]
+pub fn required_choice<'d>(document: &'d Document, node: usize, tag: &[u8]) -> CodeOrProprietary<'d> {
+    match optional_choice(document, node, tag) {
+        None => CodeOrProprietary::Code(b""),
+        Some(it) => it,
+    }
+}
+
+#[total]
+pub fn money(document: &Document, node: usize) -> Money<'_> {
+    Money { number: text(document, node), currency: currency(document, node) }
+}
+
+#[total]
+pub fn optional_money<'d>(document: &'d Document, node: usize, tag: &[u8]) -> Option<Money<'d>> {
+    match child(document, node, tag) {
+        None => None,
+        Some(at) => Some(money(document, at)),
+    }
+}
+
+#[total]
+pub fn required_money<'d>(document: &'d Document, node: usize, tag: &[u8]) -> Money<'d> {
+    match child(document, node, tag) {
+        None => Money { number: b"", currency: b"" },
+        Some(at) => money(document, at),
+    }
+}
+
+// ---- repeated elements ----
+
+#[total]
+pub fn of_type(types: &[usize], of: usize) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut node: usize = 0;
+    for &t in types {
+        if t == of {
+            out.push(node);
+        }
+        node = node.saturating_add(1);
+    }
+    out
+}
+
+#[total]
+pub fn tagged(document: &Document, tag: &[u8]) -> Vec<usize> {
+    let mut out = Vec::new();
+    let n = document.nodes.len();
+    let mut node: usize = 0;
+    while node < n {
+        if xml::has_tag(document, node, tag) {
+            out.push(node);
+        }
+        node += 1;
+    }
+    out
+}
+
+#[total]
+pub fn texts<'d>(document: &'d Document, nodes: &[usize]) -> Vec<&'d [u8]> {
+    let mut out = Vec::new();
+    for &node in nodes {
+        out.push(text(document, node));
+    }
+    out
+}
+
+/// How many of the ascending `nodes` are less than `bound`.
+#[total]
+pub fn count_under(nodes: &[usize], bound: usize) -> usize {
+    let mut low: usize = 0;
+    let mut high = nodes.len();
+    while low < high && high <= nodes.len() {
+        let middle = low + (high - low) / 2;
+        if nodes[middle] < bound {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
+/// The items below `node`: `items[i]` is element `nodes[i]`, and `nodes` is in document order, so
+/// they are contiguous.
+#[total]
+pub fn below<'a, T>(document: &Document, node: usize, nodes: &[usize], items: &'a [T]) -> &'a [T] {
+    if node >= document.nodes.len() {
+        return &[];
+    }
+    let Some(after) = node.checked_add(1) else { return &[] };
+    let first = count_under(nodes, after);
+    let last = count_under(nodes, document.nodes[node].end);
+    if first > last || last > items.len() {
+        return &[];
+    }
+    &items[first..last]
+}
+
+/// The items whose elements lie after `node` and before `bound`, where `below` would also take
+/// those inside a later child at `bound`.
+#[total]
+pub fn before<'a, T>(node: usize, bound: usize, nodes: &[usize], items: &'a [T]) -> &'a [T] {
+    let Some(after) = node.checked_add(1) else { return &[] };
+    let first = count_under(nodes, after);
+    let last = count_under(nodes, bound);
+    if first > last || last > items.len() {
+        return &[];
+    }
+    &items[first..last]
+}
+
+/// Lists whose items hold no list of structs, with their elements.
+#[derive(Clone, Copy)]
+pub struct Leaves<'a> {
+    pub document: &'a Document,
+    pub lines: &'a [&'a [u8]],
+    pub line_nodes: &'a [usize],
+    pub organisation_ids: &'a [GenericId<'a>],
+    pub organisation_id_nodes: &'a [usize],
+    pub person_ids: &'a [GenericId<'a>],
+    pub person_id_nodes: &'a [usize],
+    pub contacts: &'a [OtherContact<'a>],
+    pub contact_nodes: &'a [usize],
+}
+
+// ---- parties, agents, accounts ----
+
+#[total]
+pub fn address<'a>(l: Leaves<'a>, node: usize) -> PostalAddress<'a> {
+    let d = l.document;
+    let address_type = match child(d, node, b"AdrTp") {
+        None => None,
+        Some(at) => match child(d, at, b"Cd") {
+            Some(code) => Some(AddressType::Code(text(d, code))),
+            None => match child(d, at, b"Prtry") {
+                Some(p) => Some(AddressType::Proprietary(GenericIdentification {
+                    identification: required(d, p, b"Id"),
+                    issuer: required(d, p, b"Issr"),
+                    scheme_name: optional(d, p, b"SchmeNm"),
+                })),
+                None => None,
+            },
+        },
+    };
+    PostalAddress {
+        address_type,
+        care_of: optional(d, node, b"CareOf"),
+        department: optional(d, node, b"Dept"),
+        sub_department: optional(d, node, b"SubDept"),
+        street_name: optional(d, node, b"StrtNm"),
+        building_number: optional(d, node, b"BldgNb"),
+        building_name: optional(d, node, b"BldgNm"),
+        floor: optional(d, node, b"Flr"),
+        unit_number: optional(d, node, b"UnitNb"),
+        post_box: optional(d, node, b"PstBx"),
+        room: optional(d, node, b"Room"),
+        post_code: optional(d, node, b"PstCd"),
+        town_name: optional(d, node, b"TwnNm"),
+        town_location_name: optional(d, node, b"TwnLctnNm"),
+        district_name: optional(d, node, b"DstrctNm"),
+        country_sub_division: optional(d, node, b"CtrySubDvsn"),
+        country: optional(d, node, b"Ctry"),
+        lines: below(d, node, l.line_nodes, l.lines),
+    }
+}
+
+#[total]
+pub fn optional_address<'a>(l: Leaves<'a>, node: usize, tag: &[u8]) -> Option<PostalAddress<'a>> {
+    match child(l.document, node, tag) {
+        None => None,
+        Some(at) => Some(address(l, at)),
+    }
+}
+
+#[total]
+pub fn name_and_address<'a>(l: Leaves<'a>, node: usize, tag: &[u8]) -> Option<NameAndAddress<'a>> {
+    let at = child(l.document, node, tag)?;
+    let inner = child(l.document, at, b"Adr")?;
+    Some(NameAndAddress { name: required(l.document, at, b"Nm"), address: address(l, inner) })
+}
+
+#[total]
+pub fn generic_id(document: &Document, node: usize) -> GenericId<'_> {
+    GenericId {
+        identification: required(document, node, b"Id"),
+        scheme: optional_choice(document, node, b"SchmeNm"),
+        issuer: optional(document, node, b"Issr"),
+    }
+}
+
+#[total]
+pub fn party<'a>(l: Leaves<'a>, node: usize) -> Party<'a> {
+    let d = l.document;
+    let identification = match child(d, node, b"Id") {
+        None => None,
+        Some(at) => match child(d, at, b"OrgId") {
+            Some(org) => Some(Identification::Organisation {
+                any_bic: optional(d, org, b"AnyBIC"),
+                lei: optional(d, org, b"LEI"),
+                other: below(d, org, l.organisation_id_nodes, l.organisation_ids),
+            }),
+            None => match child(d, at, b"PrvtId") {
+                Some(person) => {
+                    let birth = match child(d, person, b"DtAndPlcOfBirth") {
+                        None => None,
+                        Some(b) => Some(Birth {
+                            date: required(d, b, b"BirthDt"),
+                            province: optional(d, b, b"PrvcOfBirth"),
+                            city: required(d, b, b"CityOfBirth"),
+                            country: required(d, b, b"CtryOfBirth"),
+                        }),
+                    };
+                    Some(Identification::Private {
+                        birth,
+                        other: below(d, person, l.person_id_nodes, l.person_ids),
+                    })
+                }
+                None => None,
+            },
+        },
+    };
+    let contact = match child(d, node, b"CtctDtls") {
+        None => None,
+        Some(c) => Some(Contact {
+            name_prefix: optional(d, c, b"NmPrfx"),
+            name: optional(d, c, b"Nm"),
+            phone: optional(d, c, b"PhneNb"),
+            mobile: optional(d, c, b"MobNb"),
+            fax: optional(d, c, b"FaxNb"),
+            url: optional(d, c, b"URLAdr"),
+            email: optional(d, c, b"EmailAdr"),
+            email_purpose: optional(d, c, b"EmailPurp"),
+            job_title: optional(d, c, b"JobTitl"),
+            responsibility: optional(d, c, b"Rspnsblty"),
+            department: optional(d, c, b"Dept"),
+            other: below(d, c, l.contact_nodes, l.contacts),
+            preferred_method: optional(d, c, b"PrefrdMtd"),
+        }),
+    };
+    Party {
+        name: optional(d, node, b"Nm"),
+        postal_address: optional_address(l, node, b"PstlAdr"),
+        identification,
+        country_of_residence: optional(d, node, b"CtryOfRes"),
+        contact,
+    }
+}
+
+#[total]
+pub fn optional_party<'a>(l: Leaves<'a>, node: usize, tag: &[u8]) -> Option<Party<'a>> {
+    match child(l.document, node, tag) {
+        None => None,
+        Some(at) => Some(party(l, at)),
+    }
+}
+
+/// A mandatory party; an absent one has an empty name, which is refused.
+#[total]
+pub fn required_party<'a>(l: Leaves<'a>, node: usize, tag: &[u8]) -> Party<'a> {
+    match optional_party(l, node, tag) {
+        Some(it) => it,
+        None => Party {
+            name: Some(b""),
+            postal_address: None,
+            identification: None,
+            country_of_residence: None,
+            contact: None,
+        },
+    }
+}
+
+#[total]
+pub fn agent<'a>(l: Leaves<'a>, node: usize) -> Agent<'a> {
+    let d = l.document;
+    let mut bicfi = None;
+    let mut clearing_member = None;
+    let mut lei = None;
+    let mut name = None;
+    let mut postal_address = None;
+    let mut other = None;
+    if let Some(f) = child(d, node, b"FinInstnId") {
+        bicfi = optional(d, f, b"BICFI");
+        lei = optional(d, f, b"LEI");
+        name = optional(d, f, b"Nm");
+        postal_address = optional_address(l, f, b"PstlAdr");
+        if let Some(c) = child(d, f, b"ClrSysMmbId") {
+            clearing_member = Some(ClearingMember {
+                system: optional_choice(d, c, b"ClrSysId"),
+                member: required(d, c, b"MmbId"),
+            });
+        }
+        if let Some(o) = child(d, f, b"Othr") {
+            other = Some(OtherIdentification {
+                identification: required(d, o, b"Id"),
+                scheme: optional_choice(d, o, b"SchmeNm"),
+                issuer: optional(d, o, b"Issr"),
+            });
+        }
+    }
+    let branch = match child(d, node, b"BrnchId") {
+        None => None,
+        Some(b) => Some(Branch {
+            identification: optional(d, b, b"Id"),
+            lei: optional(d, b, b"LEI"),
+            name: optional(d, b, b"Nm"),
+            postal_address: optional_address(l, b, b"PstlAdr"),
+        }),
+    };
+    Agent { bicfi, clearing_member, lei, name, postal_address, other, branch }
+}
+
+#[total]
+pub fn optional_agent<'a>(l: Leaves<'a>, node: usize, tag: &[u8]) -> Option<Agent<'a>> {
+    match child(l.document, node, tag) {
+        None => None,
+        Some(at) => Some(agent(l, at)),
+    }
+}
+
+#[total]
+pub fn account(document: &Document, node: usize) -> CashAccount<'_> {
+    let id = match child(document, node, b"Id") {
+        None => None,
+        Some(at) => match child(document, at, b"IBAN") {
+            Some(iban) => Some(AccountId::Iban(text(document, iban))),
+            None => match child(document, at, b"Othr") {
+                Some(o) => Some(AccountId::Other(
+                    required(document, o, b"Id"),
+                    optional_choice(document, o, b"SchmeNm"),
+                    optional(document, o, b"Issr"),
+                )),
+                None => None,
+            },
+        },
+    };
+    let proxy = match child(document, node, b"Prxy") {
+        None => None,
+        Some(p) => Some(Proxy { kind: optional_choice(document, p, b"Tp"), id: required(document, p, b"Id") }),
+    };
+    CashAccount {
+        id,
+        kind: optional_choice(document, node, b"Tp"),
+        currency: optional(document, node, b"Ccy"),
+        name: optional(document, node, b"Nm"),
+        proxy,
+    }
+}
+
+#[total]
+pub fn optional_account<'d>(document: &'d Document, node: usize, tag: &[u8]) -> Option<CashAccount<'d>> {
+    match child(document, node, tag) {
+        None => None,
+        Some(at) => Some(account(document, at)),
+    }
+}
+
+// ---- tax ----
+
+#[total]
+pub fn tax_party(document: &Document, node: usize) -> TaxParty<'_> {
+    TaxParty {
+        identification: optional(document, node, b"TaxId"),
+        registration: optional(document, node, b"RegnId"),
+        tax_type: optional(document, node, b"TaxTp"),
+    }
+}
+
+#[total]
+pub fn tax_debtor<'d>(document: &'d Document, node: usize, tag: &[u8]) -> Option<TaxDebtor<'d>> {
+    let at = child(document, node, tag)?;
+    let authorisation = match child(document, at, b"Authstn") {
+        None => None,
+        Some(a) => Some(TaxAuthorisation {
+            title: optional(document, a, b"Titl"),
+            name: optional(document, a, b"Nm"),
+        }),
+    };
+    Some(TaxDebtor { party: tax_party(document, at), authorisation })
+}
+
+#[total]
+pub fn tax_period<'d>(document: &'d Document, node: usize, tag: &[u8]) -> Option<TaxPeriod<'d>> {
+    let at = child(document, node, tag)?;
+    let from_to = match child(document, at, b"FrToDt") {
+        None => None,
+        Some(f) => Some((required(document, f, b"FrDt"), required(document, f, b"ToDt"))),
+    };
+    Some(TaxPeriod { year: optional(document, at, b"Yr"), kind: optional(document, at, b"Tp"), from_to })
+}
+
+#[total]
+pub fn tax_record<'a>(
+    document: &'a Document,
+    node: usize,
+    detail_nodes: &[usize],
+    details: &'a [TaxDetail<'a>],
+) -> TaxRecord<'a> {
+    let amount = match child(document, node, b"TaxAmt") {
+        None => None,
+        Some(a) => Some(TaxAmount {
+            rate: optional(document, a, b"Rate"),
+            taxable_base: optional_money(document, a, b"TaxblBaseAmt"),
+            total: optional_money(document, a, b"TtlAmt"),
+            details: below(document, a, detail_nodes, details),
+        }),
+    };
+    TaxRecord {
+        kind: optional(document, node, b"Tp"),
+        category: optional(document, node, b"Ctgy"),
+        category_details: optional(document, node, b"CtgyDtls"),
+        debtor_status: optional(document, node, b"DbtrSts"),
+        certificate_identification: optional(document, node, b"CertId"),
+        forms_code: optional(document, node, b"FrmsCd"),
+        period: tax_period(document, node, b"Prd"),
+        amount,
+        additional_information: optional(document, node, b"AddtlInf"),
+    }
+}
+
+#[total]
+pub fn tax<'a>(
+    document: &'a Document,
+    parent: usize,
+    tag: &[u8],
+    record_nodes: &[usize],
+    records: &'a [TaxRecord<'a>],
+) -> Option<Tax<'a>> {
+    let node = child(document, parent, tag)?;
+    let creditor = match child(document, node, b"Cdtr") {
+        None => None,
+        Some(c) => Some(tax_party(document, c)),
+    };
+    Some(Tax {
+        creditor,
+        debtor: tax_debtor(document, node, b"Dbtr"),
+        ultimate_debtor: tax_debtor(document, node, b"UltmtDbtr"),
+        administration_zone: optional(document, node, b"AdmstnZone"),
+        reference_number: optional(document, node, b"RefNb"),
+        method: optional(document, node, b"Mtd"),
+        total_taxable_base_amount: optional_money(document, node, b"TtlTaxblBaseAmt"),
+        total_tax_amount: optional_money(document, node, b"TtlTaxAmt"),
+        date: optional(document, node, b"Dt"),
+        sequence_number: optional(document, node, b"SeqNb"),
+        records: below(document, node, record_nodes, records),
+    })
+}
+
+// ---- remittance ----
+
+/// The lists inside structured remittance information, with their elements.
+#[derive(Clone, Copy)]
+pub struct Parts<'a> {
+    pub typed: &'a [TypedAmount<'a>],
+    pub typed_nodes: &'a [usize],
+    pub adjustments: &'a [Adjustment<'a>],
+    pub adjustment_nodes: &'a [usize],
+}
+
+#[total]
+pub fn document_type<'d>(document: &'d Document, node: usize) -> DocumentType<'d> {
+    DocumentType {
+        kind: required_choice(document, node, b"CdOrPrtry"),
+        issuer: optional(document, node, b"Issr"),
+    }
+}
+
+#[total]
+pub fn optional_type<'d>(document: &'d Document, node: usize) -> Option<DocumentType<'d>> {
+    match child(document, node, b"Tp") {
+        None => None,
+        Some(at) => Some(document_type(document, at)),
+    }
+}
+
+#[total]
+pub fn remittance_amount<'a>(
+    document: &'a Document,
+    node: usize,
+    tag: &[u8],
+    p: Parts<'a>,
+) -> Option<RemittanceAmount<'a>> {
+    let at = child(document, node, tag)?;
+    Some(RemittanceAmount {
+        amounts: below(document, at, p.typed_nodes, p.typed),
+        adjustments: below(document, at, p.adjustment_nodes, p.adjustments),
+    })
+}
+
+#[total]
+pub fn garnishment<'a>(l: Leaves<'a>, parent: usize) -> Option<Garnishment<'a>> {
+    let d = l.document;
+    let node = child(d, parent, b"GrnshmtRmt")?;
+    let at = child(d, node, b"Tp")?;
+    Some(Garnishment {
+        kind: document_type(d, at),
+        garnishee: optional_party(l, node, b"Grnshee"),
+        administrator: optional_party(l, node, b"GrnshmtAdmstr"),
+        reference_number: optional(d, node, b"RefNb"),
+        date: optional(d, node, b"Dt"),
+        remitted_amount: optional_money(d, node, b"RmtdAmt"),
+    })
+}
+
+#[total]
+pub fn optional_frequency<'d>(document: &'d Document, node: usize, tag: &[u8]) -> Option<Frequency<'d>> {
+    match child(document, node, tag) {
+        None => None,
+        Some(f) => match child(document, f, b"Tp") {
+            Some(code) => Some(Frequency::Every(text(document, code))),
+            None => match child(document, f, b"Prd") {
+                Some(p) => Some(Frequency::Period(
+                    required(document, p, b"Tp"),
+                    required(document, p, b"CntPerPrd"),
+                )),
+                None => match child(document, f, b"PtInTm") {
+                    Some(p) => Some(Frequency::PointInTime(
+                        required(document, p, b"Tp"),
+                        required(document, p, b"PtInTm"),
+                    )),
+                    None => None,
+                },
+            },
+        },
+    }
+}
+
+#[total]
+pub fn mandate<'d>(
+    document: &'d Document,
+    node: usize,
+    signature_nodes: &[usize],
+    signatures: &'d [Vec<u8>],
+) -> Mandate<'d> {
+    let kind = match child(document, node, b"Tp") {
+        None => None,
+        Some(t) => Some(MandateType {
+            service_level: optional_choice(document, t, b"SvcLvl"),
+            local_instrument: optional_choice(document, t, b"LclInstrm"),
+            category_purpose: optional_choice(document, t, b"CtgyPurp"),
+            classification: optional_choice(document, t, b"Clssfctn"),
+        }),
+    };
+    let frequency = optional_frequency(document, node, b"Frqcy");
+    Mandate {
+        identification: optional(document, node, b"MndtId"),
+        kind,
+        date_of_signature: optional(document, node, b"DtOfSgntr"),
+        date_of_verification: optional(document, node, b"DtOfVrfctn"),
+        electronic_signature: match child(document, node, b"ElctrncSgntr") {
+            None => None,
+            Some(at) => {
+                let i = count_under(signature_nodes, at);
+                if i < signatures.len() { Some(&signatures[i]) } else { Some(b"") }
+            }
+        },
+        first_payment_date: optional(document, node, b"FrstPmtDt"),
+        final_payment_date: optional(document, node, b"FnlPmtDt"),
+        frequency,
+        reason: optional_choice(document, node, b"Rsn"),
+    }
+}
+
+
+/// An XML Schema `boolean`.
+#[total]
+pub fn is_boolean(value: &[u8]) -> bool {
+    value == b"true" || value == b"false" || value == b"1" || value == b"0"
+}
+
+/// The lists inside one `StructuredRemittanceInformation`, with their elements.
+#[derive(Clone, Copy)]
+pub struct Lists<'a> {
+    pub parts: Parts<'a>,
+    pub referred: &'a [remittance::Document<'a>],
+    pub referred_nodes: &'a [usize],
+    pub records: &'a [TaxRecord<'a>],
+    pub record_nodes: &'a [usize],
+    pub securities: &'a [Securities<'a>],
+    pub securities_nodes: &'a [usize],
+    pub additional: &'a [&'a [u8]],
+    pub additional_nodes: &'a [usize],
+}
+
+#[total]
+pub fn tax_detail(d: &Document, node: usize) -> TaxDetail<'_> {
+    TaxDetail {
+        period: tax_period(d, node, b"Prd"),
+        amount: required_money(d, node, b"Amt"),
+    }
+}
+
+#[total]
+pub fn typed_amount(d: &Document, node: usize) -> TypedAmount<'_> {
+    TypedAmount {
+        kind: required_choice(d, node, b"Tp"),
+        amount: required_money(d, node, b"Amt"),
+    }
+}
+
+#[total]
+pub fn adjustment(d: &Document, node: usize) -> Adjustment<'_> {
+    Adjustment {
+        amount: required_money(d, node, b"Amt"),
+        indicator: optional(d, node, b"CdtDbtInd"),
+        reason: optional(d, node, b"Rsn"),
+        additional_information: optional(d, node, b"AddtlInf"),
+    }
+}
+
+#[total]
+pub fn line_identification(d: &Document, node: usize) -> LineIdentification<'_> {
+    LineIdentification {
+        kind: optional_type(d, node),
+        number: optional(d, node, b"Nb"),
+        date: optional(d, node, b"RltdDt"),
+    }
+}
+
+#[total]
+pub fn document_line<'a>(
+    d: &'a Document,
+    node: usize,
+    line_id_nodes: &[usize],
+    line_ids: &'a [LineIdentification<'a>],
+    parts: Parts<'a>,
+) -> Line<'a> {
+    Line {
+        identification: below(d, node, line_id_nodes, line_ids),
+        description: optional(d, node, b"Desc"),
+        amount: remittance_amount(d, node, b"Amt", parts),
+    }
+}
+
+#[total]
+pub fn referred_document<'a>(
+    d: &'a Document,
+    node: usize,
+    document_line_nodes: &[usize],
+    document_lines: &'a [Line<'a>],
+) -> remittance::Document<'a> {
+    let related_date = match child(d, node, b"RltdDt") {
+        None => None,
+        Some(r) => Some(RelatedDate { kind: required_choice(d, r, b"Tp"), date: required(d, r, b"Dt") }),
+    };
+    remittance::Document {
+        kind: optional_type(d, node),
+        number: optional(d, node, b"Nb"),
+        related_date,
+        lines: below(d, node, document_line_nodes, document_lines),
+    }
+}
+
+#[total]
+pub fn security(d: &Document, node: usize) -> Securities<'_> {
+    Securities {
+        identifier: required(d, node, b"UnqTxIdr"),
+        amount: optional_money(d, node, b"Amt"),
+    }
+}
+
+#[total]
+pub fn structured_remittance<'a>(
+    l: Leaves<'a>,
+    node: usize,
+    lists: Lists<'a>,
+) -> Structured<'a> {
+    let d = l.document;
+    let parts = lists.parts;
+    let creditor_reference = match child(d, node, b"CdtrRefInf") {
+        None => None,
+        Some(c) => Some(CreditorReference { kind: optional_type(d, c), reference: optional(d, c, b"Ref") }),
+    };
+    Structured {
+        documents: below(d, node, lists.referred_nodes, lists.referred),
+        amount: remittance_amount(d, node, b"RfrdDocAmt", parts),
+        creditor_reference,
+        invoicer: optional_party(l, node, b"Invcr"),
+        invoicee: optional_party(l, node, b"Invcee"),
+        tax: tax(d, node, b"TaxRmt", lists.record_nodes, lists.records),
+        garnishment: garnishment(l, node),
+        securities: below(d, node, lists.securities_nodes, lists.securities),
+        additional_information: below(d, node, lists.additional_nodes, lists.additional),
+    }
+}
+
+// ---- the document ----
+
+/// Whether the root declares the message's namespace as the default one.
+#[total]
+pub fn has_namespace(document: &Document, namespace: &[u8]) -> bool {
+    let n = document.attributes.len();
+    let mut i: usize = 0;
+    while i < n && i < document.attributes.len() {
+        let a = document.attributes[i];
+        if a.node == 0
+            && a.name_start <= a.name_end
+            && a.name_end <= document.text.len()
+            && a.value_start <= a.value_end
+            && a.value_end <= document.text.len()
+            && &document.text[a.name_start..a.name_end] == b"xmlns"
+        {
+            return &document.text[a.value_start..a.value_end] == namespace;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// The tree of a well-formed document in `namespace` whose elements follow the table, with each
+/// element's type.
+#[total]
+pub fn document(
+    input: &[u8],
+    namespace: &[u8],
+    table: &[Type],
+    fields: &[Field<'static>],
+) -> Option<(Document, Vec<usize>)>
+    ensures read { (pair : _) → result ≡ Some pair → well_formed input.now }
+{
+    let document = xml::parse(input)?;
+    if !has_namespace(&document, namespace) {
+        return None;
+    }
+    let types = xml::conforms(&document, b"Document", table, fields)?;
+    Some((document, types))
+}
+
+#[test]
+fn items_before_a_bound_stop_there() {
+    assert!(before(1, 5, &[2, 3, 7], &[10, 11, 12]) == [10, 11]);
+    assert!(before(3, 9, &[2, 3, 7], &[10, 11, 12]) == [12]);
+}

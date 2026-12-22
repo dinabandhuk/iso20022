@@ -24,38 +24,12 @@ mod schema;
 
 pub const NAMESPACE: &[u8] = b"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13";
 
-/// Whether the root declares the message's namespace as the default one.
-#[total]
-fn has_namespace(document: &Document) -> bool {
-    let n = document.attributes.len();
-    let mut i: usize = 0;
-    while i < n && i < document.attributes.len() {
-        let a = document.attributes[i];
-        if a.node == 0
-            && a.name_start <= a.name_end
-            && a.name_end <= document.text.len()
-            && a.value_start <= a.value_end
-            && a.value_end <= document.text.len()
-            && &document.text[a.name_start..a.name_end] == b"xmlns"
-        {
-            return &document.text[a.value_start..a.value_end] == NAMESPACE;
-        }
-        i += 1;
-    }
-    false
-}
-
 /// The tree of a well-formed `pain.001` document, with each element's type.
 #[total]
 pub fn document(input: &[u8]) -> Option<(Document, Vec<usize>)>
     ensures read { (pair : _) → result ≡ Some pair → well_formed input.now }
 {
-    let document = xml::parse(input)?;
-    if !has_namespace(&document) {
-        return None;
-    }
-    let types = xml::conforms(&document, b"Document", schema::TYPES, schema::FIELDS)?;
-    Some((document, types))
+    elements::document(input, NAMESPACE, schema::TYPES, schema::FIELDS)
 }
 
 mod bind;

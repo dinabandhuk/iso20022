@@ -1,0 +1,24 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "pain002_reader",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//common/account",
+        "//common/address",
+        "//common/agent",
+        "//common/elements",
+        "//common/mandate",
+        "//common/party",
+        "//common/remittance",
+        "//common/tax",
+        "//common/xml",
+        "//messages/pain/pain.002:pain002",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "pain002_reader_test",
+    crate = ":pain002_reader",
+)

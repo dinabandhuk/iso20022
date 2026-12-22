@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Checks that the pain.001 reader looks at every value.
+"""Checks that a message reader looks at every value.
 
 Builds documents holding every element of the generated table, two of each repeated one, and
 confirms that the checker accepts each document and refuses it with any one value emptied.
 
     bazel build //messages/pain/pain.001/check && python3 -I tools/sweep_reader.py
+    bazel build //messages/pain/pain.002/check && MESSAGE=pain.002 python3 -I tools/sweep_reader.py
 """
 import concurrent.futures
 import os
@@ -12,7 +13,9 @@ import re
 import subprocess
 import sys
 
-ROOT = 'messages/pain/pain.001/'
+MESSAGE = os.environ.get('MESSAGE', 'pain.001')
+ROOT = 'messages/pain/%s/' % MESSAGE
+VERSION = {'pain.001': 'pain.001.001.13', 'pain.002': 'pain.002.001.15'}[MESSAGE]
 CHECK = os.environ.get('CHECK', 'bazel-bin/' + ROOT + 'check/check')
 schema = open(ROOT + 'reader/src/schema.rt').read()
 types = [(n, int(f), int(c), ch == 'true', cur == 'true') for n, f, c, ch, cur in re.findall(
@@ -36,22 +39,33 @@ SAMPLES = {
     'RemittanceLocationMethod2Code': 'POST', 'AddressType2Code': 'HOME', 'CreditDebitCode': 'CRDT',
     'NamePrefix2Code': 'DOCT', 'PreferredContactMethod2Code': 'MAIL', 'ExchangeRateType1Code': 'SPOT',
     'TaxRecordPeriod1Code': 'MM01',
+    'ClearingChannel2Code': 'RTGS', 'SequenceType3Code': 'RCUR', 'PaymentMethod4Code': 'TRF',
 }
 
 def sample(name, method):
-    if name == 'PaymentMethod3Code':
+    if name == 'PaymentMethod3Code' or name == 'SettlementMethod1Code':
         return method
+    # Every direct debit mandate here has amendment details, which only `true` allows.
+    if name == 'TrueFalseIndicator' and MESSAGE == 'pain.002':
+        return 'true'
     if name in SAMPLES:
         return SAMPLES[name]
     assert re.fullmatch(r'Max\d+Text|External\w+Code', name), name
     return 'ab'
 
 # What the message's cross-field rules keep out of a document of each kind, by path suffix.
+REIMBURSEMENT = [a + b for a in ('InstgRmbrsmntAgt', 'InstdRmbrsmntAgt', 'ThrdRmbrsmntAgt') for b in ('', 'Acct')]
 EXCLUDED = {
+    'INDA': ['SttlmInf/ClrSys', 'OrgnlGrpInfAndSts/GrpSts'] + REIMBURSEMENT,
+    'COVE': ['SttlmInf/ClrSys', 'SttlmInf/SttlmAcct', 'OrgnlGrpInfAndSts/StsRsnInf/AddtlInf'],
+    'CLRG': ['SttlmInf/SttlmAcct', 'OrgnlGrpInfAndSts/GrpSts'] + REIMBURSEMENT,
+}
+METHODS = ('INDA', 'COVE', 'CLRG') if MESSAGE == 'pain.002' else ('TRF', 'CHK')
+EXCLUDED.update({
     'TRF': ['CdtTrfTxInf/PmtTpInf', 'CdtTrfTxInf/UltmtDbtr', 'CdtTrfTxInf/InstrForDbtrAgt', 'CdtTrfTxInf/ChrgBr',
             'ChqInstr'],
     'CHK': ['PmtInf/PmtTpInf', 'PmtInf/UltmtDbtr', 'PmtInf/InstrForDbtrAgt', 'PmtInf/ChrgBr', 'CdtrAcct'],
-}
+})
 
 def build(of, path, variant, method):
     """A node: [tag, value or None, attribute or None, children]."""
@@ -84,7 +98,7 @@ def render(node):
     return '<%s%s>%s</%s>' % (tag, attribute, body, tag)
 
 def text_of(root):
-    return render(root).replace('<Document>', '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.13">', 1)
+    return render(root).replace('<Document>', '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:%s">' % VERSION, 1)
 
 def accepted(text):
     result = subprocess.run([CHECK], input=text.encode(), capture_output=True, timeout=60)
@@ -93,7 +107,7 @@ def accepted(text):
 
 def main():
     failures, cases = [], 0
-    for method in ('TRF', 'CHK'):
+    for method in METHODS:
         for variant in range(3):
             root = build(0, 'Document', variant, method)
             if not accepted(text_of(root)):

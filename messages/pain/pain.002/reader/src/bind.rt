@@ -1,0 +1,457 @@
+//! From the checked tree to `pain002`'s structs. What it shares with other messages is in
+//! `common/elements`.
+
+use account::CodeOrProprietary;
+use agent::Agent;
+use elements::{Leaves, Lists, Parts, before, below, child, choice, generic_id, is_boolean, mandate, of_type, optional, optional_account, optional_agent, optional_choice, optional_frequency, optional_money, optional_party, required, required_money, tagged, tax_record, text, texts};
+use mandate::Mandate;
+use pain002::{
+    Amendment, Charge, ChargeType, CountPerStatus, CurrencyExchange, DateOrDateTime, DebitMandate,
+    GroupHeader, MandateData, Message, Original, OriginalGroup, OriginalPayment, PartyOrAgent,
+    PaymentType, Remittance, Settlement, StatusReason, Tracker, TrackerRecord, TransactionAmount,
+    TransactionStatus,
+};
+use party::OtherContact;
+use remittance::Structured;
+use xml::Document;
+use super::schema;
+
+#[total]
+fn date_or_time<'d>(d: &'d Document, node: usize, tag: &[u8]) -> Option<DateOrDateTime<'d>> {
+    let at = child(d, node, tag)?;
+    match child(d, at, b"Dt") {
+        Some(day) => Some(DateOrDateTime::OnDate(text(d, day))),
+        None => Some(DateOrDateTime::AtDateTime(required(d, at, b"DtTm"))),
+    }
+}
+
+#[total]
+fn party_or_agent<'a>(l: Leaves<'a>, node: usize, tag: &[u8]) -> Option<PartyOrAgent<'a>> {
+    let at = child(l.document, node, tag)?;
+    match optional_party(l, at, b"Pty") {
+        Some(it) => Some(PartyOrAgent::Party(it)),
+        None => match optional_agent(l, at, b"Agt") {
+            Some(it) => Some(PartyOrAgent::Agent(it)),
+            None => None,
+        },
+    }
+}
+
+#[total]
+fn charge<'a>(l: Leaves<'a>, node: usize) -> Option<Charge<'a>> {
+    let d = l.document;
+    let kind = match child(d, node, b"Tp") {
+        None => None,
+        Some(at) => match child(d, at, b"Cd") {
+            Some(code) => Some(ChargeType::Code(text(d, code))),
+            None => match child(d, at, b"Prtry") {
+                Some(p) => Some(ChargeType::Proprietary {
+                    identification: required(d, p, b"Id"),
+                    issuer: optional(d, p, b"Issr"),
+                }),
+                None => None,
+            },
+        },
+    };
+    let agent = optional_agent(l, node, b"Agt")?;
+    Some(Charge { amount: required_money(d, node, b"Amt"), agent, kind })
+}
+
+#[total]
+fn tracker_record<'a>(l: Leaves<'a>, node: usize) -> Option<TrackerRecord<'a>> {
+    let d = l.document;
+    let exchange = match child(d, node, b"XchgRateData") {
+        None => None,
+        Some(x) => Some(CurrencyExchange {
+            source: required(d, x, b"SrcCcy"),
+            target: required(d, x, b"TrgtCcy"),
+            rate: required(d, x, b"XchgRate"),
+            unit: optional(d, x, b"UnitCcy"),
+        }),
+    };
+    let agent = optional_agent(l, node, b"Agt")?;
+    Some(TrackerRecord {
+        agent,
+        charge_bearer: optional(d, node, b"ChrgBr"),
+        charges: optional_money(d, node, b"ChrgsAmt"),
+        exchange,
+    })
+}
+
+#[total]
+fn amount<'d>(d: &'d Document, node: usize) -> Option<TransactionAmount<'d>> {
+    let at = child(d, node, b"Amt")?;
+    match optional_money(d, at, b"InstdAmt") {
+        Some(it) => Some(TransactionAmount::Instructed(it)),
+        None => {
+            let e = child(d, at, b"EqvtAmt")?;
+            Some(TransactionAmount::Equivalent {
+                amount: required_money(d, e, b"Amt"),
+                currency_of_transfer: required(d, e, b"CcyOfTrf"),
+            })
+        }
+    }
+}
+
+#[total]
+fn settlement<'a>(l: Leaves<'a>, node: usize) -> Option<Settlement<'a>> {
+    let d = l.document;
+    let at = child(d, node, b"SttlmInf")?;
+    Some(Settlement {
+        method: required(d, at, b"SttlmMtd"),
+        account: optional_account(d, at, b"SttlmAcct"),
+        clearing_system: optional_choice(d, at, b"ClrSys"),
+        instructing_agent: optional_agent(l, at, b"InstgRmbrsmntAgt"),
+        instructing_agent_account: optional_account(d, at, b"InstgRmbrsmntAgtAcct"),
+        instructed_agent: optional_agent(l, at, b"InstdRmbrsmntAgt"),
+        instructed_agent_account: optional_account(d, at, b"InstdRmbrsmntAgtAcct"),
+        third_agent: optional_agent(l, at, b"ThrdRmbrsmntAgt"),
+        third_agent_account: optional_account(d, at, b"ThrdRmbrsmntAgtAcct"),
+    })
+}
+
+#[total]
+fn payment_type<'a>(
+    d: &'a Document,
+    node: usize,
+    service_nodes: &[usize],
+    services: &'a [CodeOrProprietary<'a>],
+) -> Option<PaymentType<'a>> {
+    let at = child(d, node, b"PmtTpInf")?;
+    Some(PaymentType {
+        instruction_priority: optional(d, at, b"InstrPrty"),
+        clearing_channel: optional(d, at, b"ClrChanl"),
+        service_levels: below(d, at, service_nodes, services),
+        local_instrument: optional_choice(d, at, b"LclInstrm"),
+        sequence_type: optional(d, at, b"SeqTp"),
+        category_purpose: optional_choice(d, at, b"CtgyPurp"),
+    })
+}
+
+#[total]
+fn amendment<'a>(l: Leaves<'a>, node: usize) -> Option<Amendment<'a>> {
+    let d = l.document;
+    let at = child(d, node, b"AmdmntInfDtls")?;
+    Some(Amendment {
+        mandate_identification: optional(d, at, b"OrgnlMndtId"),
+        creditor_scheme: optional_party(l, at, b"OrgnlCdtrSchmeId"),
+        creditor_agent: optional_agent(l, at, b"OrgnlCdtrAgt"),
+        creditor_agent_account: optional_account(d, at, b"OrgnlCdtrAgtAcct"),
+        debtor: optional_party(l, at, b"OrgnlDbtr"),
+        debtor_account: optional_account(d, at, b"OrgnlDbtrAcct"),
+        debtor_agent: optional_agent(l, at, b"OrgnlDbtrAgt"),
+        debtor_agent_account: optional_account(d, at, b"OrgnlDbtrAgtAcct"),
+        final_collection_date: optional(d, at, b"OrgnlFnlColltnDt"),
+        frequency: optional_frequency(d, at, b"OrgnlFrqcy"),
+        reason: optional_choice(d, at, b"OrgnlRsn"),
+        tracking_days: optional(d, at, b"OrgnlTrckgDays"),
+    })
+}
+
+#[total]
+fn mandate_data<'a>(
+    l: Leaves<'a>,
+    node: usize,
+    binary_nodes: &[usize],
+    binary: &'a [Vec<u8>],
+) -> Option<MandateData<'a>> {
+    let d = l.document;
+    let at = child(d, node, b"MndtRltdInf")?;
+    match child(d, at, b"DrctDbtMndt") {
+        Some(m) => Some(MandateData::DirectDebit(DebitMandate {
+            identification: optional(d, m, b"MndtId"),
+            date_of_signature: optional(d, m, b"DtOfSgntr"),
+            amendment_indicator: optional(d, m, b"AmdmntInd"),
+            amendment: amendment(l, m),
+            electronic_signature: optional(d, m, b"ElctrncSgntr"),
+            first_collection_date: optional(d, m, b"FrstColltnDt"),
+            final_collection_date: optional(d, m, b"FnlColltnDt"),
+            frequency: optional_frequency(d, m, b"Frqcy"),
+            reason: optional_choice(d, m, b"Rsn"),
+            tracking_days: optional(d, m, b"TrckgDays"),
+        })),
+        None => {
+            let m = child(d, at, b"CdtTrfMndt")?;
+            Some(MandateData::CreditTransfer(mandate(d, m, binary_nodes, binary)))
+        }
+    }
+}
+
+/// Builds the report, lists innermost first, and checks it.
+#[total]
+pub fn is_valid(document: &Document, types: &[usize]) -> bool {
+    let d = document;
+    // These indicators have no field that keeps their text, so they are checked here.
+    for &node in &of_type(types, schema::TRUEFALSEINDICATOR) {
+        if !is_boolean(text(d, node)) {
+            return false;
+        }
+    }
+
+    // The credit transfer mandate's `ElectronicSignature` is base64 in XML; the message holds the
+    // bytes. The direct debit mandate's is text.
+    let binary_nodes = of_type(types, schema::MAX10KBINARY);
+    let mut binary: Vec<Vec<u8>> = Vec::new();
+    for &node in &binary_nodes {
+        match xml::base64(text(d, node)) {
+            Some(bytes) => binary.push(bytes),
+            None => return false,
+        }
+    }
+
+    let line_nodes = tagged(d, b"AdrLine");
+    let lines = texts(d, &line_nodes);
+    let organisation_id_nodes = of_type(types, schema::GENERICORGANISATIONIDENTIFICATION3);
+    let mut organisation_ids = Vec::new();
+    for &node in &organisation_id_nodes {
+        organisation_ids.push(generic_id(d, node));
+    }
+    let person_id_nodes = of_type(types, schema::GENERICPERSONIDENTIFICATION2);
+    let mut person_ids = Vec::new();
+    for &node in &person_id_nodes {
+        person_ids.push(generic_id(d, node));
+    }
+    let contact_nodes = of_type(types, schema::OTHERCONTACT1);
+    let mut contacts = Vec::new();
+    for &node in &contact_nodes {
+        contacts.push(OtherContact { channel: required(d, node, b"ChanlTp"), identification: optional(d, node, b"Id") });
+    }
+    let l = Leaves {
+        document,
+        lines: &lines,
+        line_nodes: &line_nodes,
+        organisation_ids: &organisation_ids,
+        organisation_id_nodes: &organisation_id_nodes,
+        person_ids: &person_ids,
+        person_id_nodes: &person_id_nodes,
+        contacts: &contacts,
+        contact_nodes: &contact_nodes,
+    };
+
+    let detail_nodes = of_type(types, schema::TAXRECORDDETAILS3);
+    let mut details = Vec::new();
+    for &node in &detail_nodes {
+        details.push(elements::tax_detail(d, node));
+    }
+    let record_nodes = of_type(types, schema::TAXRECORD3);
+    let mut records = Vec::new();
+    for &node in &record_nodes {
+        records.push(tax_record(d, node, &detail_nodes, &details));
+    }
+    let typed_nodes = of_type(types, schema::DOCUMENTAMOUNT1);
+    let mut typed = Vec::new();
+    for &node in &typed_nodes {
+        typed.push(elements::typed_amount(d, node));
+    }
+    let adjustment_nodes = of_type(types, schema::DOCUMENTADJUSTMENT1);
+    let mut adjustments = Vec::new();
+    for &node in &adjustment_nodes {
+        adjustments.push(elements::adjustment(d, node));
+    }
+    let parts = Parts {
+        typed: &typed,
+        typed_nodes: &typed_nodes,
+        adjustments: &adjustments,
+        adjustment_nodes: &adjustment_nodes,
+    };
+    let line_id_nodes = of_type(types, schema::DOCUMENTLINEIDENTIFICATION1);
+    let mut line_ids = Vec::new();
+    for &node in &line_id_nodes {
+        line_ids.push(elements::line_identification(d, node));
+    }
+    let document_line_nodes = of_type(types, schema::DOCUMENTLINEINFORMATION2);
+    let mut document_lines = Vec::new();
+    for &node in &document_line_nodes {
+        document_lines.push(elements::document_line(d, node, &line_id_nodes, &line_ids, parts));
+    }
+    let referred_nodes = of_type(types, schema::REFERREDDOCUMENTINFORMATION8);
+    let mut referred = Vec::new();
+    for &node in &referred_nodes {
+        referred.push(elements::referred_document(d, node, &document_line_nodes, &document_lines));
+    }
+    let securities_nodes = of_type(types, schema::SECURITIESATTRIBUTES1);
+    let mut securities = Vec::new();
+    for &node in &securities_nodes {
+        securities.push(elements::security(d, node));
+    }
+    let additional_nodes = tagged(d, b"AddtlRmtInf");
+    let additional = texts(d, &additional_nodes);
+    let lists = Lists {
+        parts,
+        referred: &referred,
+        referred_nodes: &referred_nodes,
+        records: &records,
+        record_nodes: &record_nodes,
+        securities: &securities,
+        securities_nodes: &securities_nodes,
+        additional: &additional,
+        additional_nodes: &additional_nodes,
+    };
+    let structured_nodes = of_type(types, schema::STRUCTUREDREMITTANCEINFORMATION22);
+    let mut structured = Vec::new();
+    for &node in &structured_nodes {
+        structured.push(elements::structured_remittance(l, node, lists));
+    }
+    let unstructured_nodes = tagged(d, b"Ustrd");
+    let unstructured = texts(d, &unstructured_nodes);
+
+    let service_nodes = of_type(types, schema::SERVICELEVEL8CHOICE);
+    let mut services = Vec::new();
+    for &node in &service_nodes {
+        match choice(d, node) {
+            Some(it) => services.push(it),
+            None => return false,
+        }
+    }
+    let information_nodes = tagged(d, b"AddtlInf");
+    let information = texts(d, &information_nodes);
+    let reason_nodes = of_type(types, schema::STATUSREASONINFORMATION14);
+    let mut reasons = Vec::new();
+    for &node in &reason_nodes {
+        reasons.push(StatusReason {
+            originator: optional_party(l, node, b"Orgtr"),
+            reason: optional_choice(d, node, b"Rsn"),
+            additional_information: below(d, node, &information_nodes, &information),
+        });
+    }
+    let count_nodes = of_type(types, schema::NUMBEROFTRANSACTIONSPERSTATUS5);
+    let mut counts = Vec::new();
+    for &node in &count_nodes {
+        counts.push(CountPerStatus {
+            count: required(d, node, b"DtldNbOfTxs"),
+            status: required(d, node, b"DtldSts"),
+            control_sum: optional(d, node, b"DtldCtrlSum"),
+        });
+    }
+    let charge_nodes = of_type(types, schema::CHARGES16);
+    let mut charges = Vec::new();
+    for &node in &charge_nodes {
+        match charge(l, node) {
+            Some(it) => charges.push(it),
+            None => return false,
+        }
+    }
+    let tracker_nodes = of_type(types, schema::TRACKERRECORD5);
+    let mut tracked = Vec::new();
+    for &node in &tracker_nodes {
+        match tracker_record(l, node) {
+            Some(it) => tracked.push(it),
+            None => return false,
+        }
+    }
+
+    let transaction_nodes = of_type(types, schema::PAYMENTTRANSACTION178);
+    let mut transactions = Vec::new();
+    for &node in &transaction_nodes {
+        let tracker = match child(d, node, b"TrckrData") {
+            None => None,
+            Some(t) => {
+                let Some(confirmed_date) = date_or_time(d, t, b"ConfdDt") else { return false };
+                Some(Tracker {
+                    confirmed_date,
+                    confirmed_amount: required_money(d, t, b"ConfdAmt"),
+                    records: below(d, t, &tracker_nodes, &tracked),
+                })
+            }
+        };
+        let original = match child(d, node, b"OrgnlTxRef") {
+            None => None,
+            Some(o) => {
+                let remittance = match child(d, o, b"RmtInf") {
+                    None => None,
+                    Some(r) => Some(Remittance {
+                        unstructured: below(d, r, &unstructured_nodes, &unstructured),
+                        structured: below(d, r, &structured_nodes, &structured),
+                    }),
+                };
+                Some(Original {
+                    interbank_amount: optional_money(d, o, b"IntrBkSttlmAmt"),
+                    amount: amount(d, o),
+                    interbank_date: optional(d, o, b"IntrBkSttlmDt"),
+                    collection_date: optional(d, o, b"ReqdColltnDt"),
+                    execution_date: date_or_time(d, o, b"ReqdExctnDt"),
+                    creditor_scheme: optional_party(l, o, b"CdtrSchmeId"),
+                    settlement: settlement(l, o),
+                    payment_method: optional(d, o, b"PmtMtd"),
+                    remittance,
+                    ultimate_debtor: party_or_agent(l, o, b"UltmtDbtr"),
+                    debtor: party_or_agent(l, o, b"Dbtr"),
+                    debtor_account: optional_account(d, o, b"DbtrAcct"),
+                    debtor_agent: optional_agent(l, o, b"DbtrAgt"),
+                    debtor_agent_account: optional_account(d, o, b"DbtrAgtAcct"),
+                    creditor_agent: optional_agent(l, o, b"CdtrAgt"),
+                    creditor_agent_account: optional_account(d, o, b"CdtrAgtAcct"),
+                    creditor: party_or_agent(l, o, b"Cdtr"),
+                    creditor_account: optional_account(d, o, b"CdtrAcct"),
+                    ultimate_creditor: party_or_agent(l, o, b"UltmtCdtr"),
+                    purpose: optional_choice(d, o, b"Purp"),
+                    payment_type: payment_type(d, o, &service_nodes, &services),
+                    mandate: mandate_data(l, o, &binary_nodes, &binary),
+                })
+            }
+        };
+        transactions.push(TransactionStatus {
+            status_identification: optional(d, node, b"StsId"),
+            original_instruction_identification: optional(d, node, b"OrgnlInstrId"),
+            original_end_to_end_identification: optional(d, node, b"OrgnlEndToEndId"),
+            original_uetr: optional(d, node, b"OrgnlUETR"),
+            status: optional(d, node, b"TxSts"),
+            reasons: below(d, node, &reason_nodes, &reasons),
+            charges: below(d, node, &charge_nodes, &charges),
+            tracker,
+            acceptance_date_time: optional(d, node, b"AccptncDtTm"),
+            account_servicer_reference: optional(d, node, b"AcctSvcrRef"),
+            clearing_system_reference: optional(d, node, b"ClrSysRef"),
+            original,
+        });
+    }
+
+    let payment_nodes = of_type(types, schema::ORIGINALPAYMENTINSTRUCTION56);
+    let mut payments = Vec::new();
+    for &node in &payment_nodes {
+        if node >= d.nodes.len() {
+            return false;
+        }
+        // The payment's own reasons come before its first transaction.
+        let own = match child(d, node, b"TxInfAndSts") {
+            Some(first) => first,
+            None => d.nodes[node].end,
+        };
+        payments.push(OriginalPayment {
+            identification: required(d, node, b"OrgnlPmtInfId"),
+            number_of_transactions: optional(d, node, b"OrgnlNbOfTxs"),
+            control_sum: optional(d, node, b"OrgnlCtrlSum"),
+            status: optional(d, node, b"PmtInfSts"),
+            reasons: before(node, own, &reason_nodes, &reasons),
+            counts: below(d, node, &count_nodes, &counts),
+            transactions: below(d, node, &transaction_nodes, &transactions),
+        });
+    }
+
+    let header_nodes = of_type(types, schema::GROUPHEADER128);
+    let group_nodes = of_type(types, schema::ORIGINALGROUPHEADER22);
+    for &node in &header_nodes {
+        let header = GroupHeader {
+            message_identification: required(d, node, b"MsgId"),
+            creation_date_time: required(d, node, b"CreDtTm"),
+            initiating_party: optional_party(l, node, b"InitgPty"),
+            forwarding_agent: optional_agent(l, node, b"FwdgAgt"),
+            debtor_agent: optional_agent(l, node, b"DbtrAgt"),
+            creditor_agent: optional_agent(l, node, b"CdtrAgt"),
+        };
+        for &group in &group_nodes {
+            let original_group = OriginalGroup {
+                message_identification: required(d, group, b"OrgnlMsgId"),
+                message_name_identification: required(d, group, b"OrgnlMsgNmId"),
+                creation_date_time: optional(d, group, b"OrgnlCreDtTm"),
+                number_of_transactions: optional(d, group, b"OrgnlNbOfTxs"),
+                control_sum: optional(d, group, b"OrgnlCtrlSum"),
+                status: optional(d, group, b"GrpSts"),
+                reasons: below(d, group, &reason_nodes, &reasons),
+                counts: below(d, group, &count_nodes, &counts),
+            };
+            return pain002::is_valid_message(Message { header, original_group, payments: &payments });
+        }
+    }
+    false
+}

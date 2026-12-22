@@ -3,7 +3,8 @@ from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
 from Rattle.party.types use Party
 from Rattle.remittance.types use Structured
 from Rattle.mandate.specs use frequency, mandate, mandate_reason
-from Rattle.pain002.types use Amendment, DebitMandate, MandateData, DirectDebit, CreditTransfer, PaymentType, Original, PartyOrAgent, Remittance, Settlement, TransactionAmount, Instructed, Equivalent, Charge, ChargeType, CurrencyExchange, DateOrDateTime, Money, OnDate, AtDateTime, Tracker, TrackerRecord, CountPerStatus, GroupHeader, Message, OriginalGroup, OriginalPayment, StatusReason, TransactionStatus
+from Rattle.tax.types use Money
+from Rattle.pain002.types use Amendment, DebitMandate, MandateData, DirectDebit, CreditTransfer, PaymentType, Original, PartyOrAgent, Remittance, Settlement, TransactionAmount, Instructed, Equivalent, Charge, ChargeType, CurrencyExchange, DateOrDateTime, OnDate, AtDateTime, Tracker, TrackerRecord, CountPerStatus, GroupHeader, Message, OriginalGroup, OriginalPayment, StatusReason, TransactionStatus
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
 from native.List use get_or, length
