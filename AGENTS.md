@@ -114,13 +114,13 @@ than parameterize the existing one" precedent `is_valid_name`/
 `is_valid_electronic_signature` already set. `RateType` (an unconfirmed
 external codelist) is the only sub-field still left out), and
 `MandateRelatedInformation`
-(`CreditTransferMandateData1`'s 6 of 9 sub-fields: `MandateIdentification`
+(`CreditTransferMandateData1`'s sub-fields; six as flat parameters: `MandateIdentification`
 (`common/text`'s `Max35Text`), `DateOfSignature`/`FirstPaymentDate`/
 `FinalPaymentDate` (`common/date`'s `ISODate`), `DateOfVerification`
 (`common/datetime`'s `ISODateTime`), and `ElectronicSignature` (a new
 `Max10KBinary` — 1 to 10240 bytes, inlined as
-`is_valid_electronic_signature`); `Type`/`Frequency`/`Reason` (all
-composites) are left out. Grouped into its own
+`is_valid_electronic_signature`); `Type`/`Frequency`/`Reason` are in
+`TransactionDetails`, with their code lists. Grouped into its own
 `is_valid_mandate_related_information` function, the same pattern
 `is_valid_initiating_party` already uses — not just for symmetry, but
 because folding all 6 checks directly into `is_valid_credit_transfer`'s
@@ -179,8 +179,7 @@ mutual-exclusion rule against the `PaymentInstruction51`-level field of
 the same name, and `InstructionForDebtorAgent` here is a composite, not
 the plain `Max140Text` the `PaymentInstruction51`-level field is),
 `ExchangeRateInformation`'s own `RateType` sub-field (see
-above), `MandateRelatedInformation`'s own `Type`/`Frequency`/`Reason`
-sub-fields (see above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
+above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
 (see above), `ChequeInstruction`'s own `ChequeType`/`InstructionPriority`/
 `ChequeFrom`/`DeliverTo`/`DeliveryMethod`/`MemoField`/`Signature`
 sub-fields (see above), `RemittanceInformation`'s own `Structured`

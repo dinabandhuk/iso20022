@@ -181,6 +181,26 @@ pub struct TaxAuthorisation<'a> {
     pub name: Option<&'a [u8]>,
 }
 
+/// `MandateTypeInformation2`.
+#[derive(Clone, Copy)]
+pub struct MandateType<'a> {
+    pub service_level: Option<CodeOrProprietary<'a>>,
+    pub local_instrument: Option<CodeOrProprietary<'a>>,
+    pub category_purpose: Option<CodeOrProprietary<'a>>,
+    /// Its code is a `MandateClassification1Code`.
+    pub classification: Option<CodeOrProprietary<'a>>,
+}
+
+/// `Frequency36Choice`. The first string of each is a `Frequency6Code`.
+#[derive(Clone, Copy)]
+pub enum Frequency<'a> {
+    Every(&'a [u8]),
+    /// `FrequencyPeriod1`: the type and `CountPerPeriod`.
+    Period(&'a [u8], &'a [u8]),
+    /// `FrequencyAndMoment1`: the type and a two-digit `PointInTime`.
+    PointInTime(&'a [u8], &'a [u8]),
+}
+
 /// Further fields of `GroupHeader114`.
 #[derive(Clone, Copy)]
 pub struct HeaderDetails<'a> {
@@ -204,6 +224,10 @@ pub struct TransactionDetails<'a> {
     pub charge_bearer: Option<&'a [u8]>,
     pub debtor_tax_authorisation: Option<TaxAuthorisation<'a>>,
     pub ultimate_debtor_tax_authorisation: Option<TaxAuthorisation<'a>>,
+    pub mandate_type: Option<MandateType<'a>>,
+    pub mandate_frequency: Option<Frequency<'a>>,
+    /// `MandateSetupReason1Choice`.
+    pub mandate_reason: Option<CodeOrProprietary<'a>>,
 }
 
 #[total]
@@ -222,7 +246,16 @@ pub fn no_payment_details<'a>() -> PaymentDetails<'a>
 
 #[total]
 pub fn no_transaction_details<'a>() -> TransactionDetails<'a>
-    ensures { (result.charge_bearer ≡ None) × (specs.valid_transaction_details result ≡ true) }
+    ensures {
+        (result.instruction_identification ≡ None)
+            × (result.uetr ≡ None)
+            × (result.charge_bearer ≡ None)
+            × (result.debtor_tax_authorisation ≡ None)
+            × (result.ultimate_debtor_tax_authorisation ≡ None)
+            × (result.mandate_type ≡ None)
+            × (result.mandate_frequency ≡ None)
+            × (result.mandate_reason ≡ None)
+    }
 {
     TransactionDetails {
         instruction_identification: None,
@@ -230,6 +263,9 @@ pub fn no_transaction_details<'a>() -> TransactionDetails<'a>
         charge_bearer: None,
         debtor_tax_authorisation: None,
         ultimate_debtor_tax_authorisation: None,
+        mandate_type: None,
+        mandate_frequency: None,
+        mandate_reason: None,
     }
 }
 
@@ -341,6 +377,81 @@ fn is_tax_authorisation(value: Option<TaxAuthorisation<'_>>) -> bool
 }
 
 #[total]
+fn is_classification(value: Option<CodeOrProprietary<'_>>) -> bool
+    ensures { result ≡ specs.classification value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(code)) => is_word(code, b'F', b'I', b'X', b'E')
+            || is_word(code, b'U', b'S', b'G', b'B')
+            || is_word(code, b'V', b'A', b'R', b'I'),
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_valid(free),
+    }
+}
+
+#[total]
+fn is_mandate_type(value: Option<MandateType<'_>>) -> bool
+    ensures { result ≡ specs.mandate_type value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_valid_choice(it.service_level, 4)
+                && is_valid_choice(it.local_instrument, 35)
+                && is_valid_choice(it.category_purpose, 4)
+                && is_classification(it.classification)
+        }
+    }
+}
+
+#[total]
+fn is_frequency_code(code: &[u8]) -> bool
+    ensures { result ≡ specs.frequency_code code.now }
+{
+    is_word(code, b'Y', b'E', b'A', b'R')
+        || is_word(code, b'M', b'N', b'T', b'H')
+        || is_word(code, b'Q', b'U', b'R', b'T')
+        || is_word(code, b'M', b'I', b'A', b'N')
+        || is_word(code, b'W', b'E', b'E', b'K')
+        || is_word(code, b'D', b'A', b'I', b'L')
+        || is_word(code, b'A', b'D', b'H', b'O')
+        || is_word(code, b'I', b'N', b'D', b'A')
+        || is_word(code, b'F', b'R', b'T', b'N')
+}
+
+/// `Exact2NumericText`: `[0-9]{2}`.
+#[total]
+fn is_two_digits(s: &[u8]) -> bool
+    ensures { result ≡ specs.two_digits s.now }
+{
+    s.len() == 2 && is_digit(s[0]) && is_digit(s[1])
+}
+
+#[total]
+fn is_frequency(value: Option<Frequency<'_>>) -> bool
+    ensures { result ≡ specs.frequency value }
+{
+    match value {
+        None => true,
+        Some(Frequency::Every(code)) => is_frequency_code(code),
+        Some(Frequency::Period(code, count)) => is_frequency_code(code) && is_valid_decimal_number(count),
+        Some(Frequency::PointInTime(code, moment)) => is_frequency_code(code) && is_two_digits(moment),
+    }
+}
+
+/// `MandateSetupReason1Choice`: an external code, or up to 70 characters of free text.
+#[total]
+fn is_mandate_reason(value: Option<CodeOrProprietary<'_>>) -> bool
+    ensures { result ≡ specs.mandate_reason value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(code)) => text::is_bounded(code, 4),
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_bounded(free, 70),
+    }
+}
+
+#[total]
 pub fn is_valid_header_details(value: HeaderDetails<'_>) -> bool
     ensures { result ≡ specs.header_details_ok value }
 {
@@ -366,6 +477,9 @@ pub fn is_valid_transaction_details(value: TransactionDetails<'_>) -> bool
         && is_charge_bearer(value.charge_bearer)
         && is_tax_authorisation(value.debtor_tax_authorisation)
         && is_tax_authorisation(value.ultimate_debtor_tax_authorisation)
+        && is_mandate_type(value.mandate_type)
+        && is_frequency(value.mandate_frequency)
+        && is_mandate_reason(value.mandate_reason)
 }
 
 /// `ChargeBearerRule`: at one level only.
@@ -10287,61 +10401,61 @@ fn long_uetr_is_invalid() {
 #[test]
 #[total]
 fn charge_bearer_debt_is_valid() {
-    assert!(is_valid_transaction_details(TransactionDetails { instruction_identification: None, uetr: None, charge_bearer: Some(b"DEBT"), debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None }));
+    assert!(is_valid_transaction_details(TransactionDetails { charge_bearer: Some(b"DEBT"), ..no_transaction_details() }));
 }
 
 #[test]
 #[total]
 fn charge_bearer_cred_is_valid() {
-    assert!(is_valid_transaction_details(TransactionDetails { instruction_identification: None, uetr: None, charge_bearer: Some(b"CRED"), debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None }));
+    assert!(is_valid_transaction_details(TransactionDetails { charge_bearer: Some(b"CRED"), ..no_transaction_details() }));
 }
 
 #[test]
 #[total]
 fn charge_bearer_shar_is_valid() {
-    assert!(is_valid_transaction_details(TransactionDetails { instruction_identification: None, uetr: None, charge_bearer: Some(b"SHAR"), debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None }));
+    assert!(is_valid_transaction_details(TransactionDetails { charge_bearer: Some(b"SHAR"), ..no_transaction_details() }));
 }
 
 #[test]
 #[total]
 fn charge_bearer_slev_is_valid() {
-    assert!(is_valid_transaction_details(TransactionDetails { instruction_identification: None, uetr: None, charge_bearer: Some(b"SLEV"), debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None }));
+    assert!(is_valid_transaction_details(TransactionDetails { charge_bearer: Some(b"SLEV"), ..no_transaction_details() }));
 }
 
 #[test]
 #[total]
 fn unknown_charge_bearer_is_invalid() {
-    assert!(!is_valid_transaction_details(TransactionDetails { instruction_identification: None, uetr: None, charge_bearer: Some(b"DEBX"), debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None }));
+    assert!(!is_valid_transaction_details(TransactionDetails { charge_bearer: Some(b"DEBX"), ..no_transaction_details() }));
 }
 
 #[test]
 #[total]
 fn transaction_uetr_is_checked() {
-    assert!(!is_valid_transaction_details(TransactionDetails { instruction_identification: None, uetr: Some(b"1"), charge_bearer: None, debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None }));
+    assert!(!is_valid_transaction_details(TransactionDetails { uetr: Some(b"1"), ..no_transaction_details() }));
 }
 
 #[test]
 #[total]
 fn long_instruction_identification_is_invalid() {
-    assert!(!is_valid_transaction_details(TransactionDetails { instruction_identification: Some(b"111111111111111111111111111111111111"), uetr: None, charge_bearer: None, debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None }));
+    assert!(!is_valid_transaction_details(TransactionDetails { instruction_identification: Some(b"111111111111111111111111111111111111"), ..no_transaction_details() }));
 }
 
 #[test]
 #[total]
 fn long_debtor_tax_authorisation_title_is_invalid() {
-    assert!(!is_valid_transaction_details(TransactionDetails { instruction_identification: None, uetr: None, charge_bearer: None, debtor_tax_authorisation: Some(TaxAuthorisation { title: Some(b"111111111111111111111111111111111111"), name: None }), ultimate_debtor_tax_authorisation: None }));
+    assert!(!is_valid_transaction_details(TransactionDetails { debtor_tax_authorisation: Some(TaxAuthorisation { title: Some(b"111111111111111111111111111111111111"), name: None }), ..no_transaction_details() }));
 }
 
 #[test]
 #[total]
 fn long_ultimate_debtor_tax_authorisation_name_is_invalid() {
-    assert!(!is_valid_transaction_details(TransactionDetails { instruction_identification: None, uetr: None, charge_bearer: None, debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: Some(TaxAuthorisation { title: None, name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111") }) }));
+    assert!(!is_valid_transaction_details(TransactionDetails { ultimate_debtor_tax_authorisation: Some(TaxAuthorisation { title: None, name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111") }), ..no_transaction_details() }));
 }
 
 #[test]
 #[total]
 fn named_tax_authorisation_is_valid() {
-    assert!(is_valid_transaction_details(TransactionDetails { instruction_identification: None, uetr: None, charge_bearer: None, debtor_tax_authorisation: Some(TaxAuthorisation { title: None, name: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111") }), ultimate_debtor_tax_authorisation: None }));
+    assert!(is_valid_transaction_details(TransactionDetails { debtor_tax_authorisation: Some(TaxAuthorisation { title: None, name: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111") }), ..no_transaction_details() }));
 }
 
 #[test]
@@ -10628,7 +10742,7 @@ fn bad_transaction_details_make_credit_transfer_invalid() {
         true,
         b"2023-08-01",
         true,
-        b"Please settle invoice INV-2023-001", TransactionDetails { instruction_identification: None, uetr: Some(b"1"), charge_bearer: None, debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None },
+        b"Please settle invoice INV-2023-001", TransactionDetails { uetr: Some(b"1"), ..no_transaction_details() },
     ));
 }
 
@@ -10961,7 +11075,7 @@ fn charge_bearer_at_both_levels_is_invalid() {
         b"Please settle invoice INV-2023-001",
         false,
         false,
-        false, PaymentDetails { charge_bearer: Some(b"SHAR") }, TransactionDetails { instruction_identification: None, uetr: None, charge_bearer: Some(b"SHAR"), debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None },
+        false, PaymentDetails { charge_bearer: Some(b"SHAR") }, TransactionDetails { charge_bearer: Some(b"SHAR"), ..no_transaction_details() },
     ));
 }
 
@@ -11072,7 +11186,7 @@ fn bad_transaction_details_make_payment_instruction_invalid() {
         b"Please settle invoice INV-2023-001",
         false,
         false,
-        false, no_payment_details(), TransactionDetails { instruction_identification: None, uetr: Some(b"1"), charge_bearer: None, debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None },
+        false, no_payment_details(), TransactionDetails { uetr: Some(b"1"), ..no_transaction_details() },
     ));
 }
 
@@ -11312,7 +11426,7 @@ fn charge_bearer_at_both_levels_makes_message_invalid() {
         b"Please settle invoice INV-2023-001",
         false,
         false,
-        false, no_header_details(), PaymentDetails { charge_bearer: Some(b"SHAR") }, TransactionDetails { instruction_identification: None, uetr: None, charge_bearer: Some(b"SHAR"), debtor_tax_authorisation: None, ultimate_debtor_tax_authorisation: None },
+        false, no_header_details(), PaymentDetails { charge_bearer: Some(b"SHAR") }, TransactionDetails { charge_bearer: Some(b"SHAR"), ..no_transaction_details() },
     ));
 }
 
@@ -11323,4 +11437,168 @@ fn bad_header_details_make_group_header_invalid() {
         b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"6284534.12",
         true, b"ACME Corp", true, b"DE", HeaderDetails { forwarding_agent_bic: Some(b"DEUT"), initiation_source: None },
     ));
+}
+
+// The mandate's type, frequency and reason, with the dictionary's codes and lengths.
+
+#[test]
+#[total]
+fn frequency_year_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Every(b"YEAR")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn frequency_mnth_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Every(b"MNTH")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn frequency_qurt_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Every(b"QURT")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn frequency_mian_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Every(b"MIAN")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn frequency_week_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Every(b"WEEK")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn frequency_dail_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Every(b"DAIL")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn frequency_adho_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Every(b"ADHO")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn frequency_inda_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Every(b"INDA")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn frequency_frtn_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Every(b"FRTN")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn classification_fixe_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_type: Some(MandateType { service_level: None, local_instrument: None, category_purpose: None, classification: Some(CodeOrProprietary::Code(b"FIXE")) }), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn classification_usgb_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_type: Some(MandateType { service_level: None, local_instrument: None, category_purpose: None, classification: Some(CodeOrProprietary::Code(b"USGB")) }), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn classification_vari_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_type: Some(MandateType { service_level: None, local_instrument: None, category_purpose: None, classification: Some(CodeOrProprietary::Code(b"VARI")) }), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn unknown_classification_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_type: Some(MandateType { service_level: None, local_instrument: None, category_purpose: None, classification: Some(CodeOrProprietary::Code(b"FIXX")) }), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn unknown_frequency_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Every(b"YEAX")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn period_with_a_count_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Period(b"MNTH", b"2")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn period_with_a_bad_count_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Period(b"MNTH", b"x")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn period_with_a_bad_type_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::Period(b"MNTX", b"2")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn point_in_time_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::PointInTime(b"MNTH", b"15")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn one_digit_point_in_time_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::PointInTime(b"MNTH", b"5")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn point_in_time_with_a_letter_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::PointInTime(b"MNTH", b"1x")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn point_in_time_with_a_bad_type_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_frequency: Some(Frequency::PointInTime(b"MNTX", b"15")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn long_mandate_service_level_code_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_type: Some(MandateType { service_level: Some(CodeOrProprietary::Code(b"11111")), local_instrument: None, category_purpose: None, classification: None }), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn long_mandate_local_instrument_code_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_type: Some(MandateType { service_level: None, local_instrument: Some(CodeOrProprietary::Code(b"111111111111111111111111111111111111")), category_purpose: None, classification: None }), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn long_mandate_category_purpose_code_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_type: Some(MandateType { service_level: None, local_instrument: None, category_purpose: Some(CodeOrProprietary::Code(b"11111")), classification: None }), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn seventy_character_reason_is_valid() {
+    assert!(is_valid_transaction_details(TransactionDetails { mandate_reason: Some(CodeOrProprietary::Proprietary(b"1111111111111111111111111111111111111111111111111111111111111111111111")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn long_reason_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_reason: Some(CodeOrProprietary::Proprietary(b"11111111111111111111111111111111111111111111111111111111111111111111111")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn long_reason_code_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { mandate_reason: Some(CodeOrProprietary::Code(b"11111")), ..no_transaction_details() }));
 }

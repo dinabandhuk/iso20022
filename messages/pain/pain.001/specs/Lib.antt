@@ -1,6 +1,6 @@
 from Prim.Native.Nat use ℕ
 from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
-from Rattle.pain001.types use Amount, Equivalent, HeaderDetails, InitiationSource, Instructed, PaymentDetails, PaymentType, TaxAuthorisation, TransactionDetails
+from Rattle.pain001.types use Amount, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TaxAuthorisation, TransactionDetails, Every
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, drop, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌∷◌, []
 from native.List use get_or, length
@@ -294,14 +294,6 @@ abbrev pub valid_uetr_option : Option (RefValue (List ℕ)) → Bool
 valid_uetr_option None = true
 valid_uetr_option (Some id) = valid_uetr id.now
 
-abbrev pub valid_transaction_details : TransactionDetails → Bool
-valid_transaction_details it =
-    optional_text35 it.instruction_identification
-        && valid_uetr_option it.uetr
-        && charge_bearer it.charge_bearer
-        && tax_authorisation it.debtor_tax_authorisation
-        && tax_authorisation it.ultimate_debtor_tax_authorisation
-
 abbrev pub charge_bearer_once : Option (RefValue (List ℕ)) → Option (RefValue (List ℕ)) → Bool
 charge_bearer_once (Some _) (Some _) = false
 charge_bearer_once _ _ = true
@@ -318,6 +310,60 @@ valid_payment_type (Some it) = valid_choice 35 it.local_instrument && valid_choi
 abbrev pub at_one_level : Option PaymentType → Option PaymentType → Bool
 at_one_level (Some _) (Some _) = false
 at_one_level _ _ = true
+
+-- FIXE, USGB, VARI
+abbrev pub classification : Option CodeOrProprietary → Bool
+classification None = true
+classification (Some (Code code)) =
+    let code = code.now in
+    word 70 73 88 69 code
+        || word 85 83 71 66 code
+        || word 86 65 82 73 code
+classification (Some (Proprietary free)) = Rattle.text.specs.valid free.now
+
+abbrev pub mandate_type : Option MandateType → Bool
+mandate_type None = true
+mandate_type (Some it) =
+    valid_choice 4 it.service_level && valid_choice 35 it.local_instrument
+        && valid_choice 4 it.category_purpose && classification it.classification
+
+-- YEAR, MNTH, QURT, MIAN, WEEK, DAIL, ADHO, INDA, FRTN
+abbrev pub frequency_code : List ℕ → Bool
+frequency_code code =
+    word 89 69 65 82 code
+        || word 77 78 84 72 code
+        || word 81 85 82 84 code
+        || word 77 73 65 78 code
+        || word 87 69 69 75 code
+        || word 68 65 73 76 code
+        || word 65 68 72 79 code
+        || word 73 78 68 65 code
+        || word 70 82 84 78 code
+
+abbrev pub two_digits : List ℕ → Bool
+two_digits s = eqb (length s) 2 && is_digit (get_or s 0 0) && is_digit (get_or s 1 0)
+
+abbrev pub frequency : Option Frequency → Bool
+frequency None = true
+frequency (Some (Every code)) = frequency_code code.now
+frequency (Some (Period code count)) = frequency_code code.now && valid_decimal_number count.now
+frequency (Some (PointInTime code moment)) = frequency_code code.now && two_digits moment.now
+
+abbrev pub mandate_reason : Option CodeOrProprietary → Bool
+mandate_reason None = true
+mandate_reason (Some (Code code)) = Rattle.text.specs.bounded 4 code.now
+mandate_reason (Some (Proprietary free)) = Rattle.text.specs.bounded 70 free.now
+
+abbrev pub valid_transaction_details : TransactionDetails → Bool
+valid_transaction_details it =
+    optional_text35 it.instruction_identification
+        && valid_uetr_option it.uetr
+        && charge_bearer it.charge_bearer
+        && tax_authorisation it.debtor_tax_authorisation
+        && tax_authorisation it.ultimate_debtor_tax_authorisation
+        && mandate_type it.mandate_type
+        && frequency it.mandate_frequency
+        && mandate_reason it.mandate_reason
 
 abbrev pub valid_credit_transfer :
     List ℕ → Option PaymentType → Amount → Option CashAccount → Option CashAccount → Option CashAccount →
