@@ -14,23 +14,6 @@ from native.List use get_or, length
 abbrev pub is_digit : ℕ → Bool
 is_digit c = leb 48 c && leb c 57
 
--- Folding one character at a time: whether every character so far has
--- been a digit. Mirrors is_valid_number_of_transactions's loop exactly -
--- the loop's own invariant (proofs/Invariants.antt) states this fold
--- equivalence directly, so no separate lemma is needed.
-
-abbrev pub step : Bool → ℕ → Bool
-step ok c = ok && is_digit c
-
-abbrev pub fold : Bool → List ℕ → Bool
-fold ok [] = ok
-fold ok (c ∷ rest) = fold (step ok c) rest
-
-abbrev pub valid_number_of_transactions : List ℕ → Bool
-valid_number_of_transactions s =
-    let n = length s in
-    leb 1 n && leb n 15 && fold true s
-
 abbrev pub valid_decimal_number : List ℕ → Bool
 valid_decimal_number s = Rattle.decimal.specs.valid 18 17 s
 
@@ -129,31 +112,6 @@ charge_bearer (Some code) =
     word 68 69 66 84 code.now || word 67 82 69 68 code.now || word 83 72 65 82 code.now
         || word 83 76 69 86 code.now
 
-abbrev pub lower_hex : ℕ → Bool
-lower_hex c = (leb 48 c && leb c 57) || (leb 97 c && leb c 102)
-
--- What `UUIDv4Identifier`'s pattern allows at position `i`: '-' 45, '4' 52, '8' 56, '9' 57, 'a' 97, 'b' 98.
-abbrev pub uetr_byte : ℕ → ℕ → Bool
-uetr_byte i c =
-    cond (eqb i 8 || eqb i 13 || eqb i 18 || eqb i 23) (eqb c 45)
-    (cond (eqb i 14) (eqb c 52)
-    (cond (eqb i 19) (eqb c 56 || eqb c 57 || eqb c 97 || eqb c 98)
-    (lower_hex c)))
-
--- The next position, and whether every byte so far was allowed at its own.
-abbrev pub uetr_step : (ℕ × Bool) → ℕ → (ℕ × Bool)
-uetr_step (i, ok) c = (i + 1, cond (uetr_byte i c) ok false)
-
-abbrev pub uetr_fold : (ℕ × Bool) → List ℕ → (ℕ × Bool)
-uetr_fold st [] = st
-uetr_fold st (c ∷ rest) = uetr_fold (uetr_step st c) rest
-
-abbrev pub uetr_done : ℕ → (ℕ × Bool) → Bool
-uetr_done n (_, ok) = ok && eqb n 36
-
-abbrev pub valid_uetr : List ℕ → Bool
-valid_uetr s = uetr_done (length s) (uetr_fold (0, true) s)
-
 -- AUTH, FDET, FSUM, ILEV
 abbrev pub authorisation : CodeOrProprietary → Bool
 authorisation (Code code) =
@@ -170,7 +128,7 @@ authorisations items = authorisation_fold true items && leb (length items) 2
 
 abbrev pub valid_uetr_option : Option (RefValue (List ℕ)) → Bool
 valid_uetr_option None = true
-valid_uetr_option (Some id) = valid_uetr id.now
+valid_uetr_option (Some id) = Rattle.identifiers.specs.uetr id.now
 
 abbrev pub charge_bearer_once : Option (RefValue (List ℕ)) → Option (RefValue (List ℕ)) → Bool
 charge_bearer_once (Some _) (Some _) = false
@@ -439,10 +397,15 @@ abbrev pub rate_ok : Option (RefValue (List ℕ)) → Bool
 rate_ok None = true
 rate_ok (Some rate) = valid_exchange_rate true rate.now
 
+abbrev pub rate_type : Option (RefValue (List ℕ)) → Bool
+rate_type None = true
+rate_type (Some code) = word 83 80 79 84 code.now || word 83 65 76 69 code.now || word 65 71 82 68 code.now
+
 abbrev pub exchange_rate_info : Option ExchangeRate → Bool
 exchange_rate_info None = true
 exchange_rate_info (Some it) =
-    unit_currency_ok it.unit_currency && rate_ok it.rate && optional_text35 it.contract_identification
+    unit_currency_ok it.unit_currency && rate_ok it.rate && rate_type it.rate_type
+        && optional_text35 it.contract_identification
 
 abbrev pub optional_date : Option (RefValue (List ℕ)) → Bool
 optional_date None = true
@@ -548,7 +511,7 @@ all_fitting payment ok (it ∷ rest) = all_fitting payment (cond (fitting paymen
 
 abbrev pub count_ok : Option (RefValue (List ℕ)) → Bool
 count_ok None = true
-count_ok (Some count) = valid_number_of_transactions count.now
+count_ok (Some count) = Rattle.identifiers.specs.numeric15 count.now
 
 abbrev pub sum_ok : Option (RefValue (List ℕ)) → Bool
 sum_ok None = true
@@ -579,7 +542,7 @@ abbrev pub valid_group_header : GroupHeader → Bool
 valid_group_header it =
     Rattle.text.specs.valid it.message_identification.now
         && Rattle.datetime.specs.valid it.creation_date_time.now && authorisations it.authorisations.now
-        && valid_number_of_transactions it.number_of_transactions.now && sum_ok it.control_sum
+        && Rattle.identifiers.specs.numeric15 it.number_of_transactions.now && sum_ok it.control_sum
         && Rattle.party.specs.valid it.initiating_party
         && Rattle.agent.specs.optional_agent it.forwarding_agent && source_ok it.initiation_source
 

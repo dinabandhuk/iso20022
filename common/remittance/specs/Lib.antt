@@ -5,7 +5,7 @@ from RattleOwnership.References use RefValue
 from Rattle.account.types use Code, CodeOrProprietary, Proprietary
 from Rattle.party.types use Party
 from Rattle.tax.types use Money, Tax
-from Rattle.remittance.types use Adjustment, CreditorReference, Document, DocumentType, Garnishment, Line, LineIdentification, RelatedDate, RemittanceAmount, Structured, TypedAmount
+from Rattle.remittance.types use Adjustment, CreditorReference, Document, DocumentType, Garnishment, Line, LineIdentification, RelatedDate, RemittanceAmount, Securities, Structured, TypedAmount
 
 abbrev pub text35 : Option (RefValue (List ℕ)) → Bool
 text35 None = true
@@ -119,9 +119,17 @@ garnishment None = true
 garnishment (Some it) = document_type it.kind && optional_party it.garnishee && optional_party it.administrator
         && text140 it.reference_number && iso_date it.date && optional_money it.remitted_amount
 
+abbrev pub securities : Securities → Bool
+securities it = Rattle.identifiers.specs.uti it.identifier.now && optional_money it.amount
+
+abbrev pub all_securities : Bool → List Securities → Bool
+all_securities ok [] = ok
+all_securities ok (it ∷ rest) = all_securities (cond (securities it) ok false) rest
+
 abbrev pub valid : Structured → Bool
 valid it =
     documents true it.documents.now && remittance_amount it.amount
         && creditor_reference it.creditor_reference && optional_party it.invoicer
         && optional_party it.invoicee && optional_tax it.tax && garnishment it.garnishment
+        && all_securities true it.securities.now
         && Rattle.text.specs.all_bounded 3 140 it.additional_information.now

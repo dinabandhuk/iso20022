@@ -1,0 +1,207 @@
+//! Identifier shapes several messages use: `Max15NumericText` and `UUIDv4Identifier`.
+
+#[total]
+fn is_digit(c: u8) -> bool
+    ensures { result ≡ specs.is_digit c }
+{
+    c >= b'0' && c <= b'9'
+}
+
+#[total]
+pub fn is_numeric15(s: &[u8]) -> bool
+    ensures { result ≡ specs.numeric15 s.now }
+{
+    let n = s.len();
+    if n < 1 || n > 15 {
+        return false;
+    }
+    let mut ok = true;
+    for &c in s {
+        if !is_digit(c) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_uetr_byte(i: usize, c: u8) -> bool
+    ensures { result ≡ specs.uetr_byte i c }
+{
+    if i == 8 || i == 13 || i == 18 || i == 23 {
+        c == b'-'
+    } else if i == 14 {
+        c == b'4'
+    } else if i == 19 {
+        c == b'8' || c == b'9' || c == b'a' || c == b'b'
+    } else {
+        (c >= b'0' && c <= b'9') || (c >= b'a' && c <= b'f')
+    }
+}
+
+/// `UUIDv4Identifier`: `[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}`.
+#[total]
+pub fn is_uetr(s: &[u8]) -> bool
+    ensures { result ≡ specs.uetr s.now }
+{
+    let n = s.len();
+    let mut i: usize = 0;
+    let mut ok = true;
+    'bytes: for &c in s {
+        if !is_uetr_byte(i, c) {
+            ok = false;
+        }
+        i += 1;
+    }
+    ok && n == 36
+}
+
+#[test]
+#[total]
+fn one_digit_number_of_transactions_is_valid() {
+    assert!(is_numeric15(b"1"));
+}
+
+#[test]
+#[total]
+fn fifteen_digit_number_of_transactions_is_valid() {
+    assert!(is_numeric15(b"123456789012345"));
+}
+
+#[test]
+#[total]
+fn empty_number_of_transactions_is_invalid() {
+    assert!(!is_numeric15(b""));
+}
+
+#[test]
+#[total]
+fn sixteen_digit_number_of_transactions_is_invalid() {
+    assert!(!is_numeric15(b"1234567890123456"));
+}
+
+#[test]
+#[total]
+fn non_digit_number_of_transactions_is_invalid() {
+    assert!(!is_numeric15(b"12a"));
+}
+
+#[test]
+#[total]
+fn rfc_4122_example_uetr_is_valid() {
+    assert!(is_uetr(b"550e8400-e29b-41d4-a716-446655440000"));
+}
+
+#[test]
+#[total]
+fn uetr_with_uppercase_is_invalid() {
+    assert!(!is_uetr(b"550E8400-E29B-41D4-A716-446655440000"));
+}
+
+#[test]
+#[total]
+fn uetr_of_version_one_is_invalid() {
+    assert!(!is_uetr(b"550e8400-e29b-11d4-a716-446655440000"));
+}
+
+#[test]
+#[total]
+fn uetr_with_wrong_variant_is_invalid() {
+    assert!(!is_uetr(b"550e8400-e29b-41d4-c716-446655440000"));
+}
+
+#[test]
+#[total]
+fn uetr_without_a_hyphen_is_invalid() {
+    assert!(!is_uetr(b"550e84000e29b-41d4-a716-446655440000"));
+}
+
+#[test]
+#[total]
+fn short_uetr_is_invalid() {
+    assert!(!is_uetr(b"550e8400-e29b-41d4-a716-44665544000"));
+}
+
+#[test]
+#[total]
+fn long_uetr_is_invalid() {
+    assert!(!is_uetr(b"550e8400-e29b-41d4-a716-4466554400000"));
+}
+
+#[total]
+fn is_uti_byte(i: usize, c: u8) -> bool
+    ensures { result ≡ specs.uti_byte i c }
+{
+    is_digit(c) || (!(i == 18 || i == 19) && c >= b'A' && c <= b'Z')
+}
+
+/// `UTIIdentifier`: `[A-Z0-9]{18}[0-9]{2}[A-Z0-9]{0,32}`.
+#[total]
+pub fn is_uti(s: &[u8]) -> bool
+    ensures { result ≡ specs.uti s.now }
+{
+    let n = s.len();
+    let mut i: usize = 0;
+    let mut ok = true;
+    'bytes: for &c in s {
+        if !is_uti_byte(i, c) {
+            ok = false;
+        }
+        i += 1;
+    }
+    ok && n >= 20 && n <= 52
+}
+
+#[test]
+#[total]
+fn shortest_uti_is_valid() {
+    assert!(is_uti(b"AAAAAAAAAAAAAAAAAA00"));
+}
+
+#[test]
+#[total]
+fn longest_uti_is_valid() {
+    assert!(is_uti(b"AAAAAAAAAAAAAAAAAA00Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9"));
+}
+
+#[test]
+#[total]
+fn nineteen_byte_uti_is_invalid() {
+    assert!(!is_uti(b"AAAAAAAAAAAAAAAAAA0"));
+}
+
+#[test]
+#[total]
+fn uti_of_53_bytes_is_invalid() {
+    assert!(!is_uti(b"AAAAAAAAAAAAAAAAAA00AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+}
+
+#[test]
+#[total]
+fn lowercase_uti_is_invalid() {
+    assert!(!is_uti(b"aAAAAAAAAAAAAAAAAA00"));
+}
+
+#[test]
+#[total]
+fn lowercase_uti_suffix_is_invalid() {
+    assert!(!is_uti(b"AAAAAAAAAAAAAAAAAA00a"));
+}
+
+#[test]
+#[total]
+fn letter_at_position_19_is_invalid() {
+    assert!(!is_uti(b"AAAAAAAAAAAAAAAAAAA0"));
+}
+
+#[test]
+#[total]
+fn letter_at_position_20_is_invalid() {
+    assert!(!is_uti(b"AAAAAAAAAAAAAAAAAA0A"));
+}
+
+#[test]
+#[total]
+fn digits_in_the_prefix_are_valid() {
+    assert!(is_uti(b"11111111111111111111"));
+}

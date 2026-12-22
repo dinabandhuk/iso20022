@@ -1,0 +1,57 @@
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌+◌, ◌∷◌, []
+from native.List use length
+
+abbrev pub is_digit : ℕ → Bool
+is_digit c = leb 48 c && leb c 57
+
+abbrev pub step : Bool → ℕ → Bool
+step ok c = ok && is_digit c
+
+abbrev pub fold : Bool → List ℕ → Bool
+fold ok [] = ok
+fold ok (c ∷ rest) = fold (step ok c) rest
+
+abbrev pub numeric15 : List ℕ → Bool
+numeric15 s =
+    let n = length s in
+    leb 1 n && leb n 15 && fold true s
+
+abbrev pub lower_hex : ℕ → Bool
+lower_hex c = (leb 48 c && leb c 57) || (leb 97 c && leb c 102)
+
+abbrev pub uetr_byte : ℕ → ℕ → Bool
+uetr_byte i c =
+    cond (eqb i 8 || eqb i 13 || eqb i 18 || eqb i 23) (eqb c 45)
+    (cond (eqb i 14) (eqb c 52)
+    (cond (eqb i 19) (eqb c 56 || eqb c 57 || eqb c 97 || eqb c 98)
+    (lower_hex c)))
+
+abbrev pub uetr_step : (ℕ × Bool) → ℕ → (ℕ × Bool)
+uetr_step (i, ok) c = (i + 1, cond (uetr_byte i c) ok false)
+
+abbrev pub uetr_fold : (ℕ × Bool) → List ℕ → (ℕ × Bool)
+uetr_fold st [] = st
+uetr_fold st (c ∷ rest) = uetr_fold (uetr_step st c) rest
+
+abbrev pub uetr_done : ℕ → (ℕ × Bool) → Bool
+uetr_done n (_, ok) = ok && eqb n 36
+
+abbrev pub uetr : List ℕ → Bool
+uetr s = uetr_done (length s) (uetr_fold (0, true) s)
+
+abbrev pub uti_byte : ℕ → ℕ → Bool
+uti_byte i c = is_digit c || (cond (eqb i 18 || eqb i 19) false true && leb 65 c && leb c 90)
+
+abbrev pub uti_step : (ℕ × Bool) → ℕ → (ℕ × Bool)
+uti_step (i, ok) c = (i + 1, cond (uti_byte i c) ok false)
+
+abbrev pub uti_fold : (ℕ × Bool) → List ℕ → (ℕ × Bool)
+uti_fold st [] = st
+uti_fold st (c ∷ rest) = uti_fold (uti_step st c) rest
+
+abbrev pub uti_done : ℕ → (ℕ × Bool) → Bool
+uti_done n (_, ok) = ok && leb 20 n && leb n 52
+
+abbrev pub uti : List ℕ → Bool
+uti s = uti_done (length s) (uti_fold (0, true) s)

@@ -27,6 +27,7 @@ proved. External codes are checked for length, not list membership.
   local-time form only (`YYYY-MM-DDThh:mm:ss`): no `Z`, offsets, fractional
   seconds or `24:00:00`.
 - `text`: `Max35Text` and friends, and `are_bounded` for repeated text.
+- `identifiers`: `Max15NumericText`, `UUIDv4Identifier` and `UTIIdentifier`.
 - `address`: `PostalAddress27`, at most seven `AddressLine`s.
 - `agent`: `BranchAndFinancialInstitutionIdentification8`, every
   identification optional including `BICFI`. `LEI` is a pattern check only.
@@ -70,7 +71,7 @@ Not checked:
   agent): what counts as the same agent needs a decision.
 - The guidelines (`UltimateDebtor`, `UltimateCreditor`, `ChequeFrom`,
   `DeliverTo`, `RemittanceAmountAndType`): advice, not rules.
-- `ExchangeRate`'s `RateType`, and `SupplementaryData` (open content).
+- `SupplementaryData` (open content).
 - `NumberOfTransactions` and `ControlSum` against the transactions: the
   dictionary states no rule tying them.
 - Registration of currency, country and BIC codes.

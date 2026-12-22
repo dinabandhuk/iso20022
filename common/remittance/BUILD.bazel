@@ -7,6 +7,7 @@ rattle_library(
         "//common/amount",
         "//common/currency",
         "//common/date",
+        "//common/identifiers",
         "//common/party",
         "//common/tax",
         "//common/text",

@@ -154,38 +154,6 @@ fn is_charge_bearer(value: Option<&[u8]>) -> bool
 }
 
 #[total]
-fn is_uetr_byte(i: usize, c: u8) -> bool
-    ensures { result ≡ specs.uetr_byte i c }
-{
-    if i == 8 || i == 13 || i == 18 || i == 23 {
-        c == b'-'
-    } else if i == 14 {
-        c == b'4'
-    } else if i == 19 {
-        c == b'8' || c == b'9' || c == b'a' || c == b'b'
-    } else {
-        (c >= b'0' && c <= b'9') || (c >= b'a' && c <= b'f')
-    }
-}
-
-/// `UUIDv4Identifier`: `[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}`.
-#[total]
-pub fn is_valid_uetr(s: &[u8]) -> bool
-    ensures { result ≡ specs.valid_uetr s.now }
-{
-    let n = s.len();
-    let mut i: usize = 0;
-    let mut ok = true;
-    'bytes: for &c in s {
-        if !is_uetr_byte(i, c) {
-            ok = false;
-        }
-        i += 1;
-    }
-    ok && n == 36
-}
-
-#[total]
 fn is_classification(value: Option<CodeOrProprietary<'_>>) -> bool
     ensures { result ≡ specs.classification value }
 {
@@ -804,23 +772,6 @@ fn is_digit(c: u8) -> bool
 }
 
 #[total]
-pub fn is_valid_number_of_transactions(s: &[u8]) -> bool
-    ensures { result ≡ specs.valid_number_of_transactions s.now }
-{
-    let n = s.len();
-    if n < 1 || n > 15 {
-        return false;
-    }
-    let mut ok = true;
-    for &c in s {
-        if !is_digit(c) {
-            ok = false;
-        }
-    }
-    ok
-}
-
-#[total]
 pub fn is_valid_decimal_number(s: &[u8]) -> bool
     ensures { result ≡ specs.valid_decimal_number s.now }
 {
@@ -894,6 +845,8 @@ pub struct DebtorAgentInstruction<'a> {
 /// `ExchangeRate1`, without `RateType`.
 #[derive(Clone, Copy)]
 pub struct ExchangeRate<'a> {
+    /// `ExchangeRateType1Code`: `SPOT`, `SALE` or `AGRD`.
+    pub rate_type: Option<&'a [u8]>,
     pub unit_currency: Option<&'a [u8]>,
     pub rate: Option<&'a [u8]>,
     pub contract_identification: Option<&'a [u8]>,
@@ -1085,12 +1038,14 @@ pub fn no_cheque<'a>() -> Cheque<'a>
 #[total]
 pub fn no_exchange_rate<'a>() -> ExchangeRate<'a>
     ensures {
-        (result.unit_currency ≡ None)
+        (result.rate_type ≡ None)
+            × (result.unit_currency ≡ None)
             × (result.rate ≡ None)
             × (result.contract_identification ≡ None)
     }
 {
     ExchangeRate {
+        rate_type: None,
         unit_currency: None,
         rate: None,
         contract_identification: None,
@@ -1273,6 +1228,20 @@ fn is_debtor_instruction(value: Option<DebtorAgentInstruction<'_>>) -> bool
 }
 
 #[total]
+fn is_rate_type(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.rate_type value }
+{
+    match value {
+        None => true,
+        Some(code) => {
+            is_word(code, b'S', b'P', b'O', b'T')
+                || is_word(code, b'S', b'A', b'L', b'E')
+                || is_word(code, b'A', b'G', b'R', b'D')
+        }
+    }
+}
+
+#[total]
 fn is_exchange_rate_info(value: Option<ExchangeRate<'_>>) -> bool
     ensures { result ≡ specs.exchange_rate_info value }
 {
@@ -1287,7 +1256,7 @@ fn is_exchange_rate_info(value: Option<ExchangeRate<'_>>) -> bool
                 None => true,
                 Some(rate) => is_valid_exchange_rate(true, rate),
             };
-            currency_ok && rate_ok && is_optional_text35(it.contract_identification)
+            currency_ok && rate_ok && is_rate_type(it.rate_type) && is_optional_text35(it.contract_identification)
         }
     }
 }
@@ -1370,7 +1339,7 @@ pub fn is_valid_credit_transfer(value: CreditTransfer<'_>) -> bool
 {
     let uetr_ok = match value.uetr {
         None => true,
-        Some(id) => is_valid_uetr(id),
+        Some(id) => identifiers::is_uetr(id),
     };
     chqb_rule(value.instructions_for_creditor_agent, value.creditor_account)
         && is_optional_text35(value.instruction_identification)
@@ -1462,7 +1431,7 @@ pub fn is_valid_payment_instruction(value: PaymentInstruction<'_>) -> bool
 {
     let count_ok = match value.number_of_transactions {
         None => true,
-        Some(count) => is_valid_number_of_transactions(count),
+        Some(count) => identifiers::is_numeric15(count),
     };
     let sum_ok = match value.control_sum {
         None => true,
@@ -1512,7 +1481,7 @@ pub fn is_valid_group_header(value: GroupHeader<'_>) -> bool
     text::is_valid(value.message_identification)
         && datetime::is_valid(value.creation_date_time)
         && are_authorisations(value.authorisations)
-        && is_valid_number_of_transactions(value.number_of_transactions)
+        && identifiers::is_numeric15(value.number_of_transactions)
         && sum_ok
         && party::is_valid(value.initiating_party)
         && agent::is_optional(value.forwarding_agent)
@@ -1826,36 +1795,6 @@ fn present_bad_intermediary_agent_2_bic_makes_payment_instruction_invalid() {
 #[total]
 fn present_bad_ultimate_creditor_country_of_residence_makes_payment_instruction_invalid() {
     assert!(!is_valid_payment_instruction(instruction_of(b"PMTINF-REF-001", ExecutionDate::OnDate(b"2023-06-15"), no_party(), iban_account(b"DE89370400440532013000"), agent::by_bic(b"DEUTDEFF"), &[CreditTransfer { creditor_account: Some(iban_account(b"DE89370400440532013000")), creditor_agent: Some(agent::by_bic(b"DEUTDEFF")), ultimate_creditor: Some(Party { country_of_residence: Some(b"D"), ..no_party() }), ..transfer_of(b"MSG-REF-001", Amount::Instructed(b"6284534.12", b"EUR")) }])));
-}
-
-#[test]
-#[total]
-fn one_digit_number_of_transactions_is_valid() {
-    assert!(is_valid_number_of_transactions(b"1"));
-}
-
-#[test]
-#[total]
-fn fifteen_digit_number_of_transactions_is_valid() {
-    assert!(is_valid_number_of_transactions(b"123456789012345"));
-}
-
-#[test]
-#[total]
-fn empty_number_of_transactions_is_invalid() {
-    assert!(!is_valid_number_of_transactions(b""));
-}
-
-#[test]
-#[total]
-fn sixteen_digit_number_of_transactions_is_invalid() {
-    assert!(!is_valid_number_of_transactions(b"1234567890123456"));
-}
-
-#[test]
-#[total]
-fn non_digit_number_of_transactions_is_invalid() {
-    assert!(!is_valid_number_of_transactions(b"12a"));
 }
 
 #[test]
@@ -2427,48 +2366,6 @@ fn long_local_instrument_code_is_invalid() {
 #[total]
 fn bad_transaction_payment_type_is_invalid() {
     assert!(!is_valid_payment_instruction(PaymentInstruction { number_of_transactions: Some(b"5"), control_sum: Some(b"6284534.12"), pooling_adjustment_date: Some(b"2023-05-01"), instruction_for_debtor_agent: Some(b"Please process urgently"), ultimate_debtor: Some(Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() }), ..instruction_of(b"PMTINF-REF-001", ExecutionDate::OnDate(b"2023-06-15"), Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() }, iban_account(b"DE89370400440532013000"), agent::by_bic(b"DEUTDEFF"), &[CreditTransfer { instructions_for_creditor_agent: &[CreditorAgentInstruction { code: None, information: Some(b"Please advise by phone") }], unstructured: &[b"Please settle invoice INV-2023-001"], mandate: Some(Mandate { identification: Some(b"MANDATE-REF-001"), date_of_signature: Some(b"2023-01-15"), date_of_verification: Some(b"2023-01-20T10:00:00"), electronic_signature: Some(b"signature-bytes"), first_payment_date: Some(b"2023-02-01"), final_payment_date: Some(b"2023-12-01"), ..no_mandate() }), exchange_rate: Some(ExchangeRate { unit_currency: Some(b"EUR"), contract_identification: Some(b"CONTRACT-REF-001"), ..no_exchange_rate() }), payment_type: Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: None, category_purpose: Some(CodeOrProprietary::Code(b"SALAR")) }), creditor_account: Some(iban_account(b"DE89370400440532013000")), creditor_agent: Some(agent::by_bic(b"DEUTDEFF")), intermediary_agent_1: Some(agent::by_bic(b"DEUTDEFF")), intermediary_agent_2: Some(agent::by_bic(b"DEUTDEFF")), intermediary_agent_3: Some(agent::by_bic(b"DEUTDEFF")), creditor: Some(Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() }), ultimate_creditor: Some(Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() }), tax: Some(Tax { creditor: Some(TaxParty { identification: Some(b"CRED-TAX-001"), registration: Some(b"CRED-REG-001"), tax_type: Some(b"ITax"), ..tax::no_party() }), debtor: Some(TaxDebtor { party: TaxParty { identification: Some(b"DEBT-TAX-001"), registration: Some(b"DEBT-REG-001"), tax_type: Some(b"ITax"), ..tax::no_party() }, authorisation: None }), ultimate_debtor: Some(TaxDebtor { party: TaxParty { identification: Some(b"ULTDEBT-TAX-001"), registration: Some(b"ULTDEBT-REG-001"), tax_type: Some(b"ITax"), ..tax::no_party() }, authorisation: None }), administration_zone: Some(b"Zone-A"), reference_number: Some(b"Tax reference for this payment"), method: Some(b"Method-A"), total_taxable_base_amount: Some(Money { number: b"6284534.12", currency: b"EUR" }), total_tax_amount: Some(Money { number: b"628.45", currency: b"EUR" }), date: Some(b"2023-07-01"), ..tax::no_tax() }), ..transfer_of(b"MSG-REF-001", Amount::Instructed(b"6284534.12", b"EUR")) }]) }));
-}
-
-#[test]
-#[total]
-fn rfc_4122_example_uetr_is_valid() {
-    assert!(is_valid_uetr(b"550e8400-e29b-41d4-a716-446655440000"));
-}
-
-#[test]
-#[total]
-fn uetr_with_uppercase_is_invalid() {
-    assert!(!is_valid_uetr(b"550E8400-E29B-41D4-A716-446655440000"));
-}
-
-#[test]
-#[total]
-fn uetr_of_version_one_is_invalid() {
-    assert!(!is_valid_uetr(b"550e8400-e29b-11d4-a716-446655440000"));
-}
-
-#[test]
-#[total]
-fn uetr_with_wrong_variant_is_invalid() {
-    assert!(!is_valid_uetr(b"550e8400-e29b-41d4-c716-446655440000"));
-}
-
-#[test]
-#[total]
-fn uetr_without_a_hyphen_is_invalid() {
-    assert!(!is_valid_uetr(b"550e84000e29b-41d4-a716-446655440000"));
-}
-
-#[test]
-#[total]
-fn short_uetr_is_invalid() {
-    assert!(!is_valid_uetr(b"550e8400-e29b-41d4-a716-44665544000"));
-}
-
-#[test]
-#[total]
-fn long_uetr_is_invalid() {
-    assert!(!is_valid_uetr(b"550e8400-e29b-41d4-a716-4466554400000"));
 }
 
 #[test]
@@ -3747,4 +3644,100 @@ fn long_debtor_instruction_code_is_invalid() {
 #[total]
 fn long_debtor_instruction_information_is_invalid() {
     assert!(!is_valid_credit_transfer(CreditTransfer { instruction_for_debtor_agent: Some(DebtorAgentInstruction { code: None, information: Some(b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") }), creditor: Some(Party { name: Some(b"Acme"), ..no_party() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_spot_is_valid() {
+    assert!(is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"SPOT"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_sale_is_valid() {
+    assert!(is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"SALE"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_agrd_is_valid() {
+    assert!(is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"AGRD"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_agrx_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"AGRX"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_agxd_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"AGXD"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_axrd_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"AXRD"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_salx_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"SALX"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_saxe_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"SAXE"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_spox_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"SPOX"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_spxt_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"SPXT"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_sxle_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"SXLE"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_sxot_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"SXOT"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_xale_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"XALE"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_xgrd_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"XGRD"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn rate_type_xpot_is_invalid() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { exchange_rate: Some(ExchangeRate { rate_type: Some(b"XPOT"), ..no_exchange_rate() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
+}
+
+#[test]
+#[total]
+fn transaction_ultimate_debtor_is_checked() {
+    assert!(!is_valid_credit_transfer(CreditTransfer { ultimate_debtor: Some(Party { name: Some(b""), ..no_party() }), ..transfer_of(b"E2E-1", Amount::Instructed(b"1", b"EUR")) }));
 }

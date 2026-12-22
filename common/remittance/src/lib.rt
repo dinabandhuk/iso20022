@@ -88,6 +88,13 @@ pub struct Garnishment<'a> {
     pub remitted_amount: Option<Money<'a>>,
 }
 
+/// `SecuritiesAttributes1`.
+#[derive(Clone, Copy)]
+pub struct Securities<'a> {
+    pub identifier: &'a [u8],
+    pub amount: Option<Money<'a>>,
+}
+
 #[derive(Clone, Copy)]
 pub struct Structured<'a> {
     pub documents: &'a [Document<'a>],
@@ -97,6 +104,7 @@ pub struct Structured<'a> {
     pub invoicee: Option<Party<'a>>,
     pub tax: Option<Tax<'a>>,
     pub garnishment: Option<Garnishment<'a>>,
+    pub securities: &'a [Securities<'a>],
     /// At most 3 of `Max140Text`.
     pub additional_information: &'a [&'a [u8]],
 }
@@ -106,6 +114,7 @@ pub fn no_remittance<'a>() -> Structured<'a>
     ensures {
         (result.documents.now ≡ [])
             × (result.additional_information.now ≡ [])
+            × (result.securities.now ≡ [])
             × (result.amount ≡ None)
             × (result.creditor_reference ≡ None)
             × (result.invoicer ≡ None)
@@ -123,6 +132,7 @@ pub fn no_remittance<'a>() -> Structured<'a>
         garnishment: None,
         documents: &[],
         additional_information: &[],
+        securities: &[],
     }
 }
 
@@ -399,6 +409,26 @@ fn is_garnishment(value: Option<Garnishment<'_>>) -> bool
 }
 
 #[total]
+fn is_securities(value: Securities<'_>) -> bool
+    ensures { result ≡ specs.securities value }
+{
+    identifiers::is_uti(value.identifier) && is_optional_money(value.amount)
+}
+
+#[total]
+fn are_securities(items: &[Securities<'_>]) -> bool
+    ensures { result ≡ specs.all_securities true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_securities(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
 pub fn is_valid(value: Structured<'_>) -> bool
     ensures { result ≡ specs.valid value }
 {
@@ -409,6 +439,7 @@ pub fn is_valid(value: Structured<'_>) -> bool
         && is_party(value.invoicee)
         && is_tax(value.tax)
         && is_garnishment(value.garnishment)
+        && are_securities(value.securities)
         && text::are_bounded(value.additional_information, 140, 3)
 }
 
@@ -682,4 +713,28 @@ fn indicator_dbxt_is_invalid() {
 #[total]
 fn indicator_dbix_is_invalid() {
     assert!(!is_indicator(Some(b"DBIX")));
+}
+
+#[test]
+#[total]
+fn securities_with_an_amount_are_valid() {
+    assert!(is_valid(Structured { securities: &[Securities { identifier: b"AAAAAAAAAAAAAAAAAA00", amount: Some(Money { number: b"1", currency: b"EUR" }) }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_transaction_identifier_is_invalid() {
+    assert!(!is_valid(Structured { securities: &[Securities { identifier: b"x", amount: None }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_securities_amount_is_invalid() {
+    assert!(!is_valid(Structured { securities: &[Securities { identifier: b"AAAAAAAAAAAAAAAAAA00", amount: Some(Money { number: b"x", currency: b"EUR" }) }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn second_securities_entry_is_checked() {
+    assert!(!is_valid(Structured { securities: &[Securities { identifier: b"AAAAAAAAAAAAAAAAAA00", amount: None }, Securities { identifier: b"x", amount: None }], ..no_remittance() }));
 }

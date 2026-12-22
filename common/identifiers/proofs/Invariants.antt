@@ -1,0 +1,27 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.identifiers.crate.given use is_numeric15-given, is_uetr-given, is_uti-given
+from Rattle.identifiers.specs use fold, uetr_fold, uti_fold
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, true, false, ◌≡◌, ◌≤◌, ◌+◌
+from native.List use length
+
+abbrev pub is_numeric15 {𝓁} : is_numeric15-given {𝓁, _}
+is_numeric15 = record {
+  loop-c = λ now. fold now.ok now.c-iterator ≡ fold true now.s.now;
+}
+
+abbrev pub is_uetr {𝓁} : is_uetr-given {𝓁, _}
+is_uetr = record {
+  bytes = λ now.
+      now.i + length now.bytes-iterator ≤ length now.s.now
+          × uetr_fold (now.i, now.ok) now.bytes-iterator ≡ uetr_fold (0, true) now.s.now;
+}
+
+abbrev pub is_uti {𝓁} : is_uti-given {𝓁, _}
+is_uti = record {
+  bytes = λ now.
+      now.i + length now.bytes-iterator ≤ length now.s.now
+          × uti_fold (now.i, now.ok) now.bytes-iterator ≡ uti_fold (0, true) now.s.now;
+}
