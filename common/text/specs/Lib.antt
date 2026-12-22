@@ -2,6 +2,8 @@ from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
 from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌∷◌, []
 from native.List use length
 from RattleOwnership.References use RefValue
+from RattleGenerated.Prelude use ◌≡◌, ◌≤◌
+from Rattle.core.specs.Text.Utf8 use AreScalars, encode_all
 
 -- The bytes still owed to the character being read, the range the next of them must be in, the
 -- characters begun so far, and whether all was well formed.
@@ -52,3 +54,10 @@ each_fold max ok (item ∷ rest) = each_fold max (each_step max ok item) rest
 
 abbrev pub all_bounded : ℕ → ℕ → List (RefValue (List ℕ)) → Bool
 all_bounded most max items = each_fold max true items && leb (length items) most
+
+-- UTF-8 as `core` defines it (section 3.9 of the Unicode Standard): the encoding of 1 to `max`
+-- scalar values.
+abbrev pub IsText : ℕ → List ℕ → Type 0
+IsText max bytes =
+    (characters : List ℕ) × AreScalars characters × (bytes ≡ encode_all characters)
+        × (1 ≤ length characters) × (length characters ≤ max)

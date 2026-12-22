@@ -1,0 +1,490 @@
+-- The fold over table 3-7 in `specs` accepts exactly the UTF-8 encodings, as `core` defines them.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌∷◌, [], ◌++◌, ◌≡◌, ◌≢◌, ◌⊎◌, inl, inr, refl
+from native.List use length
+from std.Path use ap, sym, subst, ◌∙◌
+from Rattle.core.specs.Text.Utf8 use encode, encode_all, last_bits, IsScalar, AreScalars
+from Rattle.text.specs use between, lead, step, fold, finish, bounded, IsText
+
+abbrev pub State : Type 0
+State = ℕ × ℕ × ℕ × ℕ × Bool
+
+-- ---- One step, by the kind of byte
+
+pub step-ascii : (l h n b : ℕ) → b ≤ 0x7f → step (0, l, h, n, true) b ≡ (0, l, h, n + 1, true)
+step-ascii l h n b small = grind
+
+pub step-two : (l h n b : ℕ) → 0xc2 ≤ b → b ≤ 0xdf
+    → step (0, l, h, n, true) b ≡ (1, 0x80, 0xbf, n + 1, true)
+step-two l h n b low high = grind
+
+pub step-e0 : (l h n : ℕ) → step (0, l, h, n, true) 0xe0 ≡ (2, 0xa0, 0xbf, n + 1, true)
+step-e0 l h n = refl
+
+pub step-ed : (l h n : ℕ) → step (0, l, h, n, true) 0xed ≡ (2, 0x80, 0x9f, n + 1, true)
+step-ed l h n = refl
+
+pub step-three : (l h n b : ℕ) → 0xe1 ≤ b → b ≤ 0xef → b ≢ 0xed
+    → step (0, l, h, n, true) b ≡ (2, 0x80, 0xbf, n + 1, true)
+step-three l h n b low high other = grind
+
+pub step-f0 : (l h n : ℕ) → step (0, l, h, n, true) 0xf0 ≡ (3, 0x90, 0xbf, n + 1, true)
+step-f0 l h n = refl
+
+pub step-four : (l h n b : ℕ) → 0xf1 ≤ b → b ≤ 0xf3
+    → step (0, l, h, n, true) b ≡ (3, 0x80, 0xbf, n + 1, true)
+step-four l h n b low high = grind
+
+pub step-f4 : (l h n : ℕ) → step (0, l, h, n, true) 0xf4 ≡ (3, 0x80, 0x8f, n + 1, true)
+step-f4 l h n = refl
+
+pub step-next : (k l h n b : ℕ) → l ≤ b → b ≤ h
+    → step (suc k, l, h, n, true) b ≡ (k, 0x80, 0xbf, n, true)
+step-next k l h n b low high = grind
+
+-- ---- Completeness: every encoding of a scalar value is read as one character
+
+-- Once something is wrong it stays wrong.
+pub fold-dead : (n l h c : ℕ) (s : List ℕ) → fold (n, l, h, c, false) s ≡ (n, l, h, c, false)
+fold-dead n l h c [] = refl
+fold-dead n l h c (b ∷ rest) = fold-dead n l h c rest
+
+-- Reading one character leaves the fold between characters, with one more counted.
+abbrev pub Read : ℕ → ℕ → ℕ → List ℕ → List ℕ → Type 0
+Read low high count bytes rest =
+    (low' : ℕ) × (high' : ℕ)
+        × fold (0, low, high, count, true) (bytes ++ rest) ≡ fold (0, low', high', count + 1, true) rest
+
+pub read-one : (l h n b : ℕ) (rest : List ℕ) → b ≤ 0x7f → Read l h n [ b ] rest
+read-one l h n b rest small = (l, h, ap (λ st. fold st rest) (step-ascii l h n b small))
+
+pub read-two : (l h n b c : ℕ) (rest : List ℕ) → 0xc2 ≤ b → b ≤ 0xdf → 0x80 ≤ c → c ≤ 0xbf
+    → Read l h n [ b, c ] rest
+read-two l h n b c rest b-low b-high c-low c-high =
+    ( 0x80, 0xbf
+    , ap (λ st. fold (step st c) rest) (step-two l h n b b-low b-high)
+        ∙ ap (λ st. fold st rest) (step-next 0 0x80 0xbf (n + 1) c c-low c-high) )
+
+-- The last two bytes of a three-byte character, after its lead byte.
+pub read-tail-two : (l h n c d : ℕ) (rest : List ℕ) → l ≤ c → c ≤ h → 0x80 ≤ d → d ≤ 0xbf
+    → fold (2, l, h, n, true) (c ∷ d ∷ rest) ≡ fold (0, 0x80, 0xbf, n, true) rest
+read-tail-two l h n c d rest c-low c-high d-low d-high =
+    ap (λ st. fold (step st d) rest) (step-next 1 l h n c c-low c-high)
+        ∙ ap (λ st. fold st rest) (step-next 0 0x80 0xbf n d d-low d-high)
+
+pub read-tail-three : (l h n c d e : ℕ) (rest : List ℕ) → l ≤ c → c ≤ h → 0x80 ≤ d → d ≤ 0xbf
+    → 0x80 ≤ e → e ≤ 0xbf
+    → fold (3, l, h, n, true) (c ∷ d ∷ e ∷ rest) ≡ fold (0, 0x80, 0xbf, n, true) rest
+read-tail-three l h n c d e rest c-low c-high d-low d-high e-low e-high =
+    ap (λ st. fold (step (step st d) e) rest) (step-next 2 l h n c c-low c-high)
+        ∙ read-tail-two 0x80 0xbf n d e rest d-low d-high e-low e-high
+
+pub read-three : (l h n b low high c d : ℕ) (rest : List ℕ)
+    → step (0, l, h, n, true) b ≡ (2, low, high, n + 1, true)
+    → low ≤ c → c ≤ high → 0x80 ≤ d → d ≤ 0xbf
+    → Read l h n [ b, c, d ] rest
+read-three l h n b low high c d rest first c-low c-high d-low d-high =
+    ( 0x80, 0xbf
+    , ap (λ st. fold st (c ∷ d ∷ rest)) first
+        ∙ read-tail-two low high (n + 1) c d rest c-low c-high d-low d-high )
+
+pub read-four : (l h n b low high c d e : ℕ) (rest : List ℕ)
+    → step (0, l, h, n, true) b ≡ (3, low, high, n + 1, true)
+    → low ≤ c → c ≤ high → 0x80 ≤ d → d ≤ 0xbf → 0x80 ≤ e → e ≤ 0xbf
+    → Read l h n [ b, c, d, e ] rest
+read-four l h n b low high c d e rest first c-low c-high d-low d-high e-low e-high =
+    ( 0x80, 0xbf
+    , ap (λ st. fold st (c ∷ d ∷ e ∷ rest)) first
+        ∙ read-tail-three low high (n + 1) c d e rest c-low c-high d-low d-high e-low e-high )
+
+pub scalar-ascii : (c : ℕ) → c < 0x80 → (l h n : ℕ) (rest : List ℕ) → Read l h n (encode c) rest
+scalar-ascii c small l h n rest =
+    let bytes : encode c ≡ [ c ] = grind (small)
+    in subst (λ e. Read l h n e rest) (sym bytes) (read-one l h n c rest omega)
+
+pub scalar-two : (c : ℕ) → 0x80 ≤ c → c < 0x800
+    → (l h n : ℕ) (rest : List ℕ) → Read l h n (encode c) rest
+scalar-two c low high l h n rest =
+    let bytes : encode c ≡ [ 0xc0 + c / 0x40, 0x80 + c % 0x40 ] = grind (low, high)
+    in subst (λ e. Read l h n e rest) (sym bytes)
+        (read-two l h n (0xc0 + c / 0x40) (0x80 + c % 0x40) rest omega omega omega omega)
+
+pub bytes-three : (c : ℕ) → 0x800 ≤ c → c < 0x1_0000
+    → encode c ≡ [ 0xe0 + c / 0x1000, 0x80 + c / 0x40 % 0x40, 0x80 + c % 0x40 ]
+bytes-three c low high = grind (low, high)
+
+pub bytes-four : (c : ℕ) → 0x1_0000 ≤ c
+    → encode c ≡ [ 0xf0 + c / 0x4_0000, 0x80 + c / 0x1000 % 0x40, 0x80 + c / 0x40 % 0x40, 0x80 + c % 0x40 ]
+bytes-four c low = grind (low)
+
+pub scalar-e0 : (c : ℕ) → 0x800 ≤ c → c < 0x1000
+    → (l h n : ℕ) (rest : List ℕ) → Read l h n (encode c) rest
+scalar-e0 c low high l h n rest =
+    let lead-byte : 0xe0 + c / 0x1000 ≡ 0xe0 = omega
+    in subst (λ e. Read l h n e rest) (sym (bytes-three c low omega))
+        (read-three l h n (0xe0 + c / 0x1000) 0xa0 0xbf (0x80 + c / 0x40 % 0x40) (0x80 + c % 0x40) rest
+            (ap (step (0, l, h, n, true)) lead-byte ∙ step-e0 l h n) omega omega omega omega)
+
+pub scalar-ed : (c : ℕ) → 0xd000 ≤ c → c < 0xd800
+    → (l h n : ℕ) (rest : List ℕ) → Read l h n (encode c) rest
+scalar-ed c low high l h n rest =
+    let lead-byte : 0xe0 + c / 0x1000 ≡ 0xed = omega
+    in subst (λ e. Read l h n e rest) (sym (bytes-three c omega omega))
+        (read-three l h n (0xe0 + c / 0x1000) 0x80 0x9f (0x80 + c / 0x40 % 0x40) (0x80 + c % 0x40) rest
+            (ap (step (0, l, h, n, true)) lead-byte ∙ step-ed l h n) omega omega omega omega)
+
+pub scalar-three : (c : ℕ) → 0x1000 ≤ c → c < 0x1_0000 → (c < 0xd000) ⊎ (0xe000 ≤ c)
+    → (l h n : ℕ) (rest : List ℕ) → Read l h n (encode c) rest
+scalar-three c low high outside l h n rest =
+    let not-ed : 0xe0 + c / 0x1000 ≢ 0xed =
+            elim outside [ inl below ↦ omega | inr above ↦ omega ]
+    in subst (λ e. Read l h n e rest) (sym (bytes-three c omega high))
+        (read-three l h n (0xe0 + c / 0x1000) 0x80 0xbf (0x80 + c / 0x40 % 0x40) (0x80 + c % 0x40) rest
+            (step-three l h n (0xe0 + c / 0x1000) omega omega not-ed) omega omega omega omega)
+
+pub scalar-f0 : (c : ℕ) → 0x1_0000 ≤ c → c < 0x4_0000
+    → (l h n : ℕ) (rest : List ℕ) → Read l h n (encode c) rest
+scalar-f0 c low high l h n rest =
+    let lead-byte : 0xf0 + c / 0x4_0000 ≡ 0xf0 = omega
+    in subst (λ e. Read l h n e rest) (sym (bytes-four c low))
+        (read-four l h n (0xf0 + c / 0x4_0000) 0x90 0xbf
+            (0x80 + c / 0x1000 % 0x40) (0x80 + c / 0x40 % 0x40) (0x80 + c % 0x40) rest
+            (ap (step (0, l, h, n, true)) lead-byte ∙ step-f0 l h n)
+            omega omega omega omega omega omega)
+
+pub scalar-four : (c : ℕ) → 0x4_0000 ≤ c → c < 0x10_0000
+    → (l h n : ℕ) (rest : List ℕ) → Read l h n (encode c) rest
+scalar-four c low high l h n rest =
+    subst (λ e. Read l h n e rest) (sym (bytes-four c omega))
+        (read-four l h n (0xf0 + c / 0x4_0000) 0x80 0xbf
+            (0x80 + c / 0x1000 % 0x40) (0x80 + c / 0x40 % 0x40) (0x80 + c % 0x40) rest
+            (step-four l h n (0xf0 + c / 0x4_0000) omega omega) omega omega omega omega omega omega)
+
+pub scalar-f4 : (c : ℕ) → 0x10_0000 ≤ c → c < 0x11_0000
+    → (l h n : ℕ) (rest : List ℕ) → Read l h n (encode c) rest
+scalar-f4 c low high l h n rest =
+    let lead-byte : 0xf0 + c / 0x4_0000 ≡ 0xf4 = omega
+    in subst (λ e. Read l h n e rest) (sym (bytes-four c omega))
+        (read-four l h n (0xf0 + c / 0x4_0000) 0x80 0x8f
+            (0x80 + c / 0x1000 % 0x40) (0x80 + c / 0x40 % 0x40) (0x80 + c % 0x40) rest
+            (ap (step (0, l, h, n, true)) lead-byte ∙ step-f4 l h n)
+            omega omega omega omega omega omega)
+
+pub read-scalar : (c : ℕ) → IsScalar c → (l h n : ℕ) (rest : List ℕ) → Read l h n (encode c) rest
+read-scalar c scalar l h n rest =
+    let a : (c < 0x80) ⊎ (0x80 ≤ c) = omega
+    in elim a [ inl small ↦ scalar-ascii c small l h n rest | inr a1 ↦
+    let b : (c < 0x800) ⊎ (0x800 ≤ c) = omega
+    in elim b [ inl two ↦ scalar-two c a1 two l h n rest | inr b1 ↦
+    let d : (c < 0x1000) ⊎ (0x1000 ≤ c) = omega
+    in elim d [ inl e0 ↦ scalar-e0 c b1 e0 l h n rest | inr d1 ↦
+    let e : (c < 0x1_0000) ⊎ (0x1_0000 ≤ c) = omega
+    in elim e
+        [ inl three ↦
+            elim scalar
+                [ inl below ↦
+                    let f : (c < 0xd000) ⊎ (0xd000 ≤ c) = omega
+                    in elim f
+                        [ inl plain ↦ scalar-three c d1 three (inl plain) l h n rest
+                        | inr ed ↦ scalar-ed c ed below l h n rest ]
+                | inr above ↦ scalar-three c d1 three (inr above.0) l h n rest ]
+        | inr e1 ↦
+    let g : (c < 0x4_0000) ⊎ (0x4_0000 ≤ c) = omega
+    in elim g [ inl f0 ↦ scalar-f0 c e1 f0 l h n rest | inr g1 ↦
+    let i : (c < 0x10_0000) ⊎ (0x10_0000 ≤ c) = omega
+    in elim i
+        [ inl four ↦ scalar-four c g1 four l h n rest
+        | inr f4 ↦
+            let top : c < 0x11_0000 = elim scalar [ inl low ↦ omega | inr above ↦ above.1 ]
+            in scalar-f4 c f4 top l h n rest ] ] ] ] ] ]
+
+pub read-all : (characters : List ℕ) → AreScalars characters → (l h n : ℕ)
+    → (l' : ℕ) × (h' : ℕ)
+        × fold (0, l, h, n, true) (encode_all characters) ≡ (0, l', h', n + length characters, true)
+read-all [] _ l h n =
+    let same : n ≡ n + 0 = omega
+    in (l, h, ap (λ m. (0, l, h, m, true)) same)
+read-all (c ∷ rest) scalars l h n =
+    let first = read-scalar c scalars.0 l h n (encode_all rest)
+    in let others = read-all rest scalars.1 first.0 first.1 (n + 1)
+    in let same : n + 1 + length rest ≡ n + length (c ∷ rest) = omega
+    in ( others.0, others.1
+       , first.2 ∙ others.2 ∙ ap (λ m. (0, others.0, others.1, m, true)) same )
+
+pub complete : (max : ℕ) (bytes : List ℕ) → IsText max bytes → bounded max bytes ≡ true
+complete max bytes text =
+    let read = read-all text.0 text.1 0x80 0xbf 0
+    in let count : ℕ = length text.0
+    in let zero-count : 0 + count ≡ count = omega
+    in let ends : finish max (0, read.0, read.1, 0 + count, true) ≡ true =
+            grind (text.3, text.4, zero-count)
+    in ap (λ b. finish max (fold (0, 0x80, 0xbf, 0, true) b)) text.2
+        ∙ ap (finish max) read.2 ∙ ends
+
+-- ---- Soundness: whatever is read through to the end is an encoding
+
+pub step-bad : (k l h n c : ℕ) → (c < l) ⊎ (h < c)
+    → step (suc k, l, h, n, true) c ≡ (suc k, l, h, n, false)
+step-bad k l h n c outside = elim outside [ inl below ↦ grind | inr above ↦ grind ]
+
+pub step-invalid : (l h n b : ℕ) → ((0x7f < b) × (b < 0xc2)) ⊎ (0xf4 < b)
+    → step (0, l, h, n, true) b ≡ (0, l, h, n, false)
+step-invalid l h n b outside = elim outside [ inl middle ↦ grind (middle.0, middle.1) | inr above ↦ grind (above) ]
+
+-- A fold that has failed cannot end well.
+pub dead : {A : Type 0} → (k l h n : ℕ) (s : List ℕ) (l' h' m : ℕ)
+    → fold (k, l, h, n, false) s ≡ (0, l', h', m, true) → A
+dead k l h n s l' h' m ends =
+    let impossible : false ≡ true =
+            sym (ap (λ t. t.4) (fold-dead k l h n s)) ∙ ap (λ t. t.4) ends
+    in absurd (grind (impossible))
+
+-- What reading one continuation byte from a good fold gives.
+abbrev pub Continued : ℕ → ℕ → ℕ → ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+Continued k low high n s l' h' m =
+    (c : ℕ) × (rest : List ℕ) × (s ≡ c ∷ rest) × (low ≤ c) × (c ≤ high)
+        × fold (k, 0x80, 0xbf, n, true) rest ≡ (0, l', h', m, true)
+
+pub continuation : (k low high n : ℕ) (s : List ℕ) (l' h' m : ℕ)
+    → fold (suc k, low, high, n, true) s ≡ (0, l', h', m, true)
+    → Continued k low high n s l' h' m
+continuation k low high n [] l' h' m ends =
+    let impossible : suc k ≡ 0 = ap (λ t. t.0) ends
+    in absurd omega
+continuation k low high n (c ∷ rest) l' h' m ends =
+    let below : (c < low) ⊎ (low ≤ c) = omega
+    in elim below
+        [ inl small ↦ dead (suc k) low high n rest l' h' m
+            (sym (ap (λ st. fold st rest) (step-bad k low high n c (inl small))) ∙ ends)
+        | inr enough ↦
+            let above : (high < c) ⊎ (c ≤ high) = omega
+            in elim above
+                [ inl big ↦ dead (suc k) low high n rest l' h' m
+                    (sym (ap (λ st. fold st rest) (step-bad k low high n c (inr big))) ∙ ends)
+                | inr small ↦
+                    ( c, rest, refl, enough, small
+                    , sym (ap (λ st. fold st rest) (step-next k low high n c enough small)) ∙ ends ) ] ]
+
+-- The character a run of payload bits spells, and its encoding.
+pub join-two : (p q : ℕ) → 2 ≤ p → p < 0x20 → q < 0x40
+    → encode (p * 0x40 + q) ≡ [ 0xc0 + p, 0x80 + q ]
+join-two p q low high small =
+    let v : ℕ = p * 0x40 + q
+    in let range : (0x80 ≤ v) × (v < 0x800) = (omega, omega)
+    in let spelled : encode v ≡ [ 0xc0 + v / 0x40, 0x80 + v % 0x40 ] = grind (range.0, range.1)
+    in let first : 0xc0 + v / 0x40 ≡ 0xc0 + p = omega
+    in let second : 0x80 + v % 0x40 ≡ 0x80 + q = omega
+    in spelled ∙ ap (λ a. [ a, 0x80 + v % 0x40 ]) first ∙ ap (λ a. [ 0xc0 + p, a ]) second
+
+pub join-three : (p q r : ℕ) → p < 0x10 → q < 0x40 → r < 0x40 → 0x800 ≤ p * 0x1000 + q * 0x40 + r
+    → encode (p * 0x1000 + q * 0x40 + r) ≡ [ 0xe0 + p, 0x80 + q, 0x80 + r ]
+join-three p q r top middle small low =
+    let v : ℕ = p * 0x1000 + q * 0x40 + r
+    in let high : v < 0x1_0000 = omega
+    in let first : 0xe0 + v / 0x1000 ≡ 0xe0 + p = omega
+    in let second : 0x80 + v / 0x40 % 0x40 ≡ 0x80 + q = omega
+    in let third : 0x80 + v % 0x40 ≡ 0x80 + r = omega
+    in bytes-three v low high
+        ∙ ap (λ a. [ a, 0x80 + v / 0x40 % 0x40, 0x80 + v % 0x40 ]) first
+        ∙ ap (λ a. [ 0xe0 + p, a, 0x80 + v % 0x40 ]) second
+        ∙ ap (λ a. [ 0xe0 + p, 0x80 + q, a ]) third
+
+pub join-four : (p q r t : ℕ) → q < 0x40 → r < 0x40 → t < 0x40
+    → 0x1_0000 ≤ p * 0x4_0000 + q * 0x1000 + r * 0x40 + t
+    → encode (p * 0x4_0000 + q * 0x1000 + r * 0x40 + t) ≡ [ 0xf0 + p, 0x80 + q, 0x80 + r, 0x80 + t ]
+join-four p q r t second-small third-small fourth-small low =
+    let v : ℕ = p * 0x4_0000 + q * 0x1000 + r * 0x40 + t
+    in let first : 0xf0 + v / 0x4_0000 ≡ 0xf0 + p = omega
+    in let second : 0x80 + v / 0x1000 % 0x40 ≡ 0x80 + q = omega
+    in let third : 0x80 + v / 0x40 % 0x40 ≡ 0x80 + r = omega
+    in let fourth : 0x80 + v % 0x40 ≡ 0x80 + t = omega
+    in bytes-four v low
+        ∙ ap (λ a. [ a, 0x80 + v / 0x1000 % 0x40, 0x80 + v / 0x40 % 0x40, 0x80 + v % 0x40 ]) first
+        ∙ ap (λ a. [ 0xf0 + p, a, 0x80 + v / 0x40 % 0x40, 0x80 + v % 0x40 ]) second
+        ∙ ap (λ a. [ 0xf0 + p, 0x80 + q, a, 0x80 + v % 0x40 ]) third
+        ∙ ap (λ a. [ 0xf0 + p, 0x80 + q, 0x80 + r, a ]) fourth
+
+-- `s` spells the characters that took the count from `n` to `m`.
+abbrev pub Parsed : List ℕ → ℕ → ℕ → Type 0
+Parsed s n m =
+    (characters : List ℕ) × AreScalars characters × (s ≡ encode_all characters)
+        × (m ≡ n + length characters)
+
+pub one-more : (s rest bytes : List ℕ) (v n m : ℕ) → IsScalar v → encode v ≡ bytes
+    → s ≡ bytes ++ rest → Parsed rest (n + 1) m → Parsed s n m
+one-more s rest bytes v n m scalar spelled split others =
+    let counted : m ≡ n + length (v ∷ others.0) = grind (others.3)
+    in ( v ∷ others.0, (scalar, others.1)
+       , split ∙ ap (λ b. b ++ rest) (sym spelled) ∙ ap (λ tail. encode v ++ tail) others.2
+       , counted )
+
+pub parsed-all : (fuel : ℕ) (s : List ℕ) → length s ≤ fuel → (l h n l' h' m : ℕ)
+    → fold (0, l, h, n, true) s ≡ (0, l', h', m, true) → Parsed s n m
+parsed-all _ [] _ l h n l' h' m ends =
+    let same : n ≡ m = ap (λ t. t.3) ends
+    in let counted : m ≡ n + 0 = omega
+    in ([], tt, refl, counted)
+parsed-all zero (b ∷ rest) short l h n l' h' m ends = absurd omega
+parsed-all (suc fuel) (b ∷ rest) short l h n l' h' m ends =
+    let ascii : (b ≤ 0x7f) ⊎ (0x7f < b) = omega
+    in elim ascii
+    [ inl small ↦
+        let after : fold (0, l, h, n + 1, true) rest ≡ (0, l', h', m, true) =
+                sym (ap (λ st. fold st rest) (step-ascii l h n b small)) ∙ ends
+        in let less : length rest ≤ fuel = omega
+        in let spelled : encode b ≡ [ b ] = grind (small)
+        in let scalar : IsScalar b = inl omega
+        in one-more (b ∷ rest) rest [ b ] b n m scalar spelled refl
+            (parsed-all fuel rest less l h (n + 1) l' h' m after)
+    | inr above-ascii ↦
+    let lead-two : (b < 0xc2) ⊎ (0xc2 ≤ b) = omega
+    in elim lead-two
+    [ inl middle ↦ dead 0 l h n rest l' h' m
+        (sym (ap (λ st. fold st rest) (step-invalid l h n b (inl (above-ascii, middle)))) ∙ ends)
+    | inr from-c2 ↦
+    let two : (b ≤ 0xdf) ⊎ (0xdf < b) = omega
+    in elim two
+    [ inl upto-df ↦
+        let next = continuation 0 0x80 0xbf (n + 1) rest l' h' m
+                (sym (ap (λ st. fold st rest) (step-two l h n b from-c2 upto-df)) ∙ ends)
+        in let c = next.0
+        in let p : ℕ = b - 0xc0
+        in let q : ℕ = c - 0x80
+        in let v : ℕ = p * 0x40 + q
+        in let shorter : length rest ≡ suc (length next.1) = ap length next.2
+        in let less : length next.1 ≤ fuel = omega
+        in let lead-back : 0xc0 + p ≡ b = omega
+        in let byte-back : 0x80 + q ≡ c = omega
+        in let spelled : encode v ≡ [ b, c ] =
+                join-two p q omega omega omega
+                    ∙ ap (λ a. [ a, 0x80 + q ]) lead-back ∙ ap (λ a. [ b, a ]) byte-back
+        in let scalar : IsScalar v = inl omega
+        in one-more (b ∷ rest) next.1 [ b, c ] v n m scalar spelled (ap (λ t. b ∷ t) next.2)
+            (parsed-all fuel next.1 less 0x80 0xbf (n + 1) l' h' m next.5)
+    | inr above-df ↦
+    let four : (b < 0xf0) ⊎ (0xf0 ≤ b) = omega
+    in elim four
+    [ inl below-f0 ↦
+        -- Three bytes: the lead byte sets the range of the second.
+        let finish3 : (low high : ℕ) → step (0, l, h, n, true) b ≡ (2, low, high, n + 1, true)
+                    → 0x80 ≤ low → high ≤ 0xbf
+                    → ((c d : ℕ) → low ≤ c → c ≤ high → 0x80 ≤ d → d ≤ 0xbf
+                        → (0x800 ≤ (b - 0xe0) * 0x1000 + (c - 0x80) * 0x40 + (d - 0x80))
+                            × IsScalar ((b - 0xe0) * 0x1000 + (c - 0x80) * 0x40 + (d - 0x80)))
+                    → Parsed (b ∷ rest) n m =
+                λ low high first floor ceiling shape.
+                    let one = continuation 1 low high (n + 1) rest l' h' m
+                            (sym (ap (λ st. fold st rest) first) ∙ ends)
+                    in let other = continuation 0 0x80 0xbf (n + 1) one.1 l' h' m one.5
+                    in let c = one.0
+                    in let d = other.0
+                    in let p : ℕ = b - 0xe0
+                    in let q : ℕ = c - 0x80
+                    in let r : ℕ = d - 0x80
+                    in let v : ℕ = p * 0x1000 + q * 0x40 + r
+                    in let fits = shape c d one.3 one.4 other.3 other.4
+                    in let len-one : length rest ≡ suc (length one.1) = ap length one.2
+                    in let len-two : length one.1 ≡ suc (length other.1) = ap length other.2
+                    in let less : length other.1 ≤ fuel = omega
+                    in let lead-back : 0xe0 + p ≡ b = omega
+                    in let second-back : 0x80 + q ≡ c = omega
+                    in let third-back : 0x80 + r ≡ d = omega
+                    in let spelled : encode v ≡ [ b, c, d ] =
+                            join-three p q r omega omega omega fits.0
+                                ∙ ap (λ a. [ a, 0x80 + q, 0x80 + r ]) lead-back
+                                ∙ ap (λ a. [ b, a, 0x80 + r ]) second-back
+                                ∙ ap (λ a. [ b, c, a ]) third-back
+                    in let split : b ∷ rest ≡ [ b, c, d ] ++ other.1 =
+                            ap (λ t. b ∷ t) (one.2 ∙ ap (λ t. c ∷ t) other.2)
+                    in one-more (b ∷ rest) other.1 [ b, c, d ] v n m fits.1 spelled split
+                        (parsed-all fuel other.1 less 0x80 0xbf (n + 1) l' h' m other.5)
+        in let is-e0 : (b ≡ 0xe0) ⊎ (b ≢ 0xe0) = omega
+        in elim is-e0
+            [ inl e0 ↦ finish3 0xa0 0xbf
+                (ap (step (0, l, h, n, true)) e0 ∙ step-e0 l h n) omega omega
+                (λ c d a b2 c2 d2. (omega, inl omega))
+            | inr not-e0 ↦
+                let is-ed : (b ≡ 0xed) ⊎ (b ≢ 0xed) = omega
+                in elim is-ed
+                    [ inl ed ↦ finish3 0x80 0x9f
+                        (ap (step (0, l, h, n, true)) ed ∙ step-ed l h n) omega omega
+                        (λ c d a b2 c2 d2. (omega, inl omega))
+                    | inr not-ed ↦ finish3 0x80 0xbf
+                        (step-three l h n b omega omega not-ed) omega omega
+                        (λ c d a b2 c2 d2.
+                            let side : (b < 0xed) ⊎ (0xed < b) = omega
+                            in ( omega
+                               , elim side [ inl under ↦ inl omega | inr over ↦ inr (omega, omega) ] )) ] ]
+    | inr from-f0 ↦
+        let finish4 : (low high : ℕ) → step (0, l, h, n, true) b ≡ (3, low, high, n + 1, true)
+                    → 0x80 ≤ low → high ≤ 0xbf
+                    → ((c d e : ℕ) → low ≤ c → c ≤ high → 0x80 ≤ d → d ≤ 0xbf → 0x80 ≤ e → e ≤ 0xbf
+                        → (0x1_0000 ≤ (b - 0xf0) * 0x4_0000 + (c - 0x80) * 0x1000 + (d - 0x80) * 0x40 + (e - 0x80))
+                            × ((b - 0xf0) * 0x4_0000 + (c - 0x80) * 0x1000 + (d - 0x80) * 0x40 + (e - 0x80)
+                                < 0x11_0000))
+                    → Parsed (b ∷ rest) n m =
+                λ low high first floor ceiling shape.
+                    let one = continuation 2 low high (n + 1) rest l' h' m
+                            (sym (ap (λ st. fold st rest) first) ∙ ends)
+                    in let other = continuation 1 0x80 0xbf (n + 1) one.1 l' h' m one.5
+                    in let last = continuation 0 0x80 0xbf (n + 1) other.1 l' h' m other.5
+                    in let c = one.0
+                    in let d = other.0
+                    in let e = last.0
+                    in let p : ℕ = b - 0xf0
+                    in let q : ℕ = c - 0x80
+                    in let r : ℕ = d - 0x80
+                    in let t : ℕ = e - 0x80
+                    in let v : ℕ = p * 0x4_0000 + q * 0x1000 + r * 0x40 + t
+                    in let fits = shape c d e one.3 one.4 other.3 other.4 last.3 last.4
+                    in let len-one : length rest ≡ suc (length one.1) = ap length one.2
+                    in let len-two : length one.1 ≡ suc (length other.1) = ap length other.2
+                    in let len-three : length other.1 ≡ suc (length last.1) = ap length last.2
+                    in let less : length last.1 ≤ fuel = omega
+                    in let lead-back : 0xf0 + p ≡ b = omega
+                    in let second-back : 0x80 + q ≡ c = omega
+                    in let third-back : 0x80 + r ≡ d = omega
+                    in let fourth-back : 0x80 + t ≡ e = omega
+                    in let spelled : encode v ≡ [ b, c, d, e ] =
+                            join-four p q r t omega omega omega fits.0
+                                ∙ ap (λ a. [ a, 0x80 + q, 0x80 + r, 0x80 + t ]) lead-back
+                                ∙ ap (λ a. [ b, a, 0x80 + r, 0x80 + t ]) second-back
+                                ∙ ap (λ a. [ b, c, a, 0x80 + t ]) third-back
+                                ∙ ap (λ a. [ b, c, d, a ]) fourth-back
+                    in let split : b ∷ rest ≡ [ b, c, d, e ] ++ last.1 =
+                            ap (λ tl. b ∷ tl) (one.2 ∙ ap (λ tl. c ∷ tl) (other.2 ∙ ap (λ tl. d ∷ tl) last.2))
+                    in let scalar : IsScalar v = inr (omega, fits.1)
+                    in one-more (b ∷ rest) last.1 [ b, c, d, e ] v n m scalar spelled split
+                        (parsed-all fuel last.1 less 0x80 0xbf (n + 1) l' h' m last.5)
+        in let is-f0 : (b ≡ 0xf0) ⊎ (b ≢ 0xf0) = omega
+        in elim is-f0
+            [ inl f0 ↦ finish4 0x90 0xbf
+                (ap (step (0, l, h, n, true)) f0 ∙ step-f0 l h n) omega omega
+                (λ c d e a b2 c2 d2 e2 f2. (omega, omega))
+            | inr not-f0 ↦
+                let upto : (b ≤ 0xf3) ⊎ (0xf3 < b) = omega
+                in elim upto
+                    [ inl f3 ↦ finish4 0x80 0xbf
+                        (step-four l h n b omega f3) omega omega
+                        (λ c d e a b2 c2 d2 e2 f2. (omega, omega))
+                    | inr over-f3 ↦
+                        let is-f4 : (b ≡ 0xf4) ⊎ (0xf4 < b) = omega
+                        in elim is-f4
+                            [ inl f4 ↦ finish4 0x80 0x8f
+                                (ap (step (0, l, h, n, true)) f4 ∙ step-f4 l h n) omega omega
+                                (λ c d e a b2 c2 d2 e2 f2. (omega, omega))
+                            | inr beyond ↦ dead 0 l h n rest l' h' m
+                                (sym (ap (λ st. fold st rest) (step-invalid l h n b (inr beyond))) ∙ ends) ] ] ] ] ] ] ]
+
+pub sound : (max : ℕ) (bytes : List ℕ) → bounded max bytes ≡ true → IsText max bytes
+sound max bytes accepted =
+    let final = fold (0, 0x80, 0xbf, 0, true) bytes
+    in let parts : (final.0 ≡ 0) × (final.4 ≡ true) × (1 ≤ final.3) × (final.3 ≤ max) = grind (accepted)
+    in let ends : final ≡ (0, final.1, final.2, final.3, true) =
+            ap (λ a. (a, final.1, final.2, final.3, final.4)) parts.0
+                ∙ ap (λ a. (0, final.1, final.2, final.3, a)) parts.1
+    in let room : length bytes ≤ length bytes = omega
+    in let read = parsed-all (length bytes) bytes room 0x80 0xbf 0 final.1 final.2 final.3 ends
+    in let size : length read.0 ≡ final.3 = grind (read.3)
+    in (read.0, read.1, read.2, grind (size, parts.2), grind (size, parts.3))

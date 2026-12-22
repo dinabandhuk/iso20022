@@ -11,8 +11,8 @@ real-world use (see `README.md`).
 Each has proved `#[test]` vectors from the dictionary's bounds or real-world
 examples. A length counts characters, as in XML Schema, and text must be
 well-formed UTF-8 (`text::is_bounded`). That spec is a fold transcribing
-table 3-7 of the Unicode Standard; that it agrees with `core`'s `IsUtf8` isn't
-proved. External codes are checked for length, not list membership.
+table 3-7 of the Unicode Standard, proved to accept exactly `core`'s UTF-8
+encodings of 1 to N scalar values (`common/text/proofs/Utf8.antt`). External codes are checked for length, not list membership.
 
 - `bic`: ISO 9362 structure. `iban`: ISO 13616 with the MOD 97-10 checksum,
   proved as an equivalence between an incremental fold and a textbook
