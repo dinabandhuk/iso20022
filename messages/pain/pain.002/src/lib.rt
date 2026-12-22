@@ -1,0 +1,978 @@
+//! A first slice of `CustomerPaymentStatusReportV15`: the group header, the original group's
+//! status, and each original payment instruction's and transaction's status.
+//! `StatusReasonInformationRule` is read as: additional information only with a group status of
+//! `RJCT` or `PDNG`, when a group status is given.
+
+use account::CodeOrProprietary;
+use agent::Agent;
+use party::Party;
+
+/// `StatusReasonInformation14`.
+#[derive(Clone, Copy)]
+pub struct StatusReason<'a> {
+    pub originator: Option<Party<'a>>,
+    pub reason: Option<CodeOrProprietary<'a>>,
+    pub additional_information: &'a [&'a [u8]],
+}
+
+/// `NumberOfTransactionsPerStatus5`.
+#[derive(Clone, Copy)]
+pub struct CountPerStatus<'a> {
+    pub count: &'a [u8],
+    pub status: &'a [u8],
+    pub control_sum: Option<&'a [u8]>,
+}
+
+/// `PaymentTransaction178`, its simple fields and status reasons.
+#[derive(Clone, Copy)]
+pub struct TransactionStatus<'a> {
+    pub status_identification: Option<&'a [u8]>,
+    pub original_instruction_identification: Option<&'a [u8]>,
+    pub original_end_to_end_identification: Option<&'a [u8]>,
+    pub original_uetr: Option<&'a [u8]>,
+    pub status: Option<&'a [u8]>,
+    pub reasons: &'a [StatusReason<'a>],
+    pub acceptance_date_time: Option<&'a [u8]>,
+    pub account_servicer_reference: Option<&'a [u8]>,
+    pub clearing_system_reference: Option<&'a [u8]>,
+}
+
+/// `OriginalPaymentInstruction56`.
+#[derive(Clone, Copy)]
+pub struct OriginalPayment<'a> {
+    pub identification: &'a [u8],
+    pub number_of_transactions: Option<&'a [u8]>,
+    pub control_sum: Option<&'a [u8]>,
+    pub status: Option<&'a [u8]>,
+    pub reasons: &'a [StatusReason<'a>],
+    pub counts: &'a [CountPerStatus<'a>],
+    pub transactions: &'a [TransactionStatus<'a>],
+}
+
+/// `OriginalGroupHeader22`.
+#[derive(Clone, Copy)]
+pub struct OriginalGroup<'a> {
+    pub message_identification: &'a [u8],
+    pub message_name_identification: &'a [u8],
+    pub creation_date_time: Option<&'a [u8]>,
+    pub number_of_transactions: Option<&'a [u8]>,
+    pub control_sum: Option<&'a [u8]>,
+    pub status: Option<&'a [u8]>,
+    pub reasons: &'a [StatusReason<'a>],
+    pub counts: &'a [CountPerStatus<'a>],
+}
+
+/// `GroupHeader128`.
+#[derive(Clone, Copy)]
+pub struct GroupHeader<'a> {
+    pub message_identification: &'a [u8],
+    pub creation_date_time: &'a [u8],
+    pub initiating_party: Option<Party<'a>>,
+    pub forwarding_agent: Option<Agent<'a>>,
+    pub debtor_agent: Option<Agent<'a>>,
+    pub creditor_agent: Option<Agent<'a>>,
+}
+
+/// `CustomerPaymentStatusReportV15`.
+#[derive(Clone, Copy)]
+pub struct Message<'a> {
+    pub header: GroupHeader<'a>,
+    pub original_group: OriginalGroup<'a>,
+    pub payments: &'a [OriginalPayment<'a>],
+}
+
+#[total]
+pub fn no_reason<'a>() -> StatusReason<'a>
+    ensures {
+        (result.originator ≡ None)
+            × (result.reason ≡ None)
+            × (result.additional_information.now ≡ [])
+    }
+{
+    StatusReason {
+        originator: None,
+        reason: None,
+        additional_information: &[],
+    }
+}
+
+#[total]
+pub fn count_of<'a>(count: &'a [u8], status: &'a [u8]) -> CountPerStatus<'a>
+    ensures {
+        (result.count ≡ count)
+            × (result.status ≡ status)
+            × (result.control_sum ≡ None)
+    }
+{
+    CountPerStatus {
+        count,
+        status,
+        control_sum: None,
+    }
+}
+
+#[total]
+pub fn no_transaction<'a>() -> TransactionStatus<'a>
+    ensures {
+        (result.status_identification ≡ None)
+            × (result.original_instruction_identification ≡ None)
+            × (result.original_end_to_end_identification ≡ None)
+            × (result.original_uetr ≡ None)
+            × (result.status ≡ None)
+            × (result.reasons.now ≡ [])
+            × (result.acceptance_date_time ≡ None)
+            × (result.account_servicer_reference ≡ None)
+            × (result.clearing_system_reference ≡ None)
+    }
+{
+    TransactionStatus {
+        status_identification: None,
+        original_instruction_identification: None,
+        original_end_to_end_identification: None,
+        original_uetr: None,
+        status: None,
+        reasons: &[],
+        acceptance_date_time: None,
+        account_servicer_reference: None,
+        clearing_system_reference: None,
+    }
+}
+
+#[total]
+pub fn payment_of<'a>(identification: &'a [u8]) -> OriginalPayment<'a>
+    ensures {
+        (result.identification ≡ identification)
+            × (result.number_of_transactions ≡ None)
+            × (result.control_sum ≡ None)
+            × (result.status ≡ None)
+            × (result.reasons.now ≡ [])
+            × (result.counts.now ≡ [])
+            × (result.transactions.now ≡ [])
+    }
+{
+    OriginalPayment {
+        identification,
+        number_of_transactions: None,
+        control_sum: None,
+        status: None,
+        reasons: &[],
+        counts: &[],
+        transactions: &[],
+    }
+}
+
+#[total]
+pub fn group_of<'a>(message_identification: &'a [u8], message_name_identification: &'a [u8]) -> OriginalGroup<'a>
+    ensures {
+        (result.message_identification ≡ message_identification)
+            × (result.message_name_identification ≡ message_name_identification)
+            × (result.creation_date_time ≡ None)
+            × (result.number_of_transactions ≡ None)
+            × (result.control_sum ≡ None)
+            × (result.status ≡ None)
+            × (result.reasons.now ≡ [])
+            × (result.counts.now ≡ [])
+    }
+{
+    OriginalGroup {
+        message_identification,
+        message_name_identification,
+        creation_date_time: None,
+        number_of_transactions: None,
+        control_sum: None,
+        status: None,
+        reasons: &[],
+        counts: &[],
+    }
+}
+
+#[total]
+pub fn header_of<'a>(message_identification: &'a [u8], creation_date_time: &'a [u8]) -> GroupHeader<'a>
+    ensures {
+        (result.message_identification ≡ message_identification)
+            × (result.creation_date_time ≡ creation_date_time)
+            × (result.initiating_party ≡ None)
+            × (result.forwarding_agent ≡ None)
+            × (result.debtor_agent ≡ None)
+            × (result.creditor_agent ≡ None)
+    }
+{
+    GroupHeader {
+        message_identification,
+        creation_date_time,
+        initiating_party: None,
+        forwarding_agent: None,
+        debtor_agent: None,
+        creditor_agent: None,
+    }
+}
+
+#[total]
+pub fn report_of<'a>(header: GroupHeader<'a>, original_group: OriginalGroup<'a>) -> Message<'a>
+    ensures {
+        (result.header ≡ header)
+            × (result.original_group ≡ original_group)
+            × (result.payments.now ≡ [])
+    }
+{
+    Message {
+        header,
+        original_group,
+        payments: &[],
+    }
+}
+
+#[total]
+fn is_optional_text35(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.text35 value }
+{
+    match value {
+        None => true,
+        Some(it) => text::is_bounded(it, 35),
+    }
+}
+
+#[total]
+fn is_optional_datetime(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.date_time value }
+{
+    match value {
+        None => true,
+        Some(it) => datetime::is_valid(it),
+    }
+}
+
+#[total]
+fn is_optional_count(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.count value }
+{
+    match value {
+        None => true,
+        Some(it) => identifiers::is_numeric15(it),
+    }
+}
+
+#[total]
+fn is_optional_sum(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.sum value }
+{
+    match value {
+        None => true,
+        Some(it) => decimal::is_valid(it, 18, 17),
+    }
+}
+
+#[total]
+fn is_optional_uetr(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.uetr_ok value }
+{
+    match value {
+        None => true,
+        Some(it) => identifiers::is_uetr(it),
+    }
+}
+
+#[total]
+fn is_optional_status(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.status_code value }
+{
+    match value {
+        None => true,
+        Some(it) => text::is_bounded(it, 4),
+    }
+}
+
+#[total]
+fn is_optional_party(value: Option<Party<'_>>) -> bool
+    ensures { result ≡ specs.optional_party value }
+{
+    match value {
+        None => true,
+        Some(it) => party::is_valid(it),
+    }
+}
+
+#[total]
+fn is_reason_code(value: Option<CodeOrProprietary<'_>>) -> bool
+    ensures { result ≡ specs.reason_code value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(code)) => text::is_bounded(code, 4),
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_bounded(free, 35),
+    }
+}
+
+#[total]
+fn is_word(s: &[u8], a: u8, b: u8, c: u8, d: u8) -> bool
+    ensures { result ≡ specs.word a b c d s.now }
+{
+    s.len() == 4 && s[0] == a && s[1] == b && s[2] == c && s[3] == d
+}
+
+#[total]
+fn is_status(value: Option<&[u8]>, a: u8, b: u8, c: u8, d: u8) -> bool
+    ensures { result ≡ specs.is_status a b c d value }
+{
+    match value {
+        None => false,
+        Some(code) => is_word(code, a, b, c, d),
+    }
+}
+
+/// `ACTC`, `ACCP`, `ACSP`, `ACSC` or `ACWC`.
+#[total]
+fn is_accepted(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.accepted value }
+{
+    is_status(value, b'A', b'C', b'T', b'C')
+        || is_status(value, b'A', b'C', b'C', b'P')
+        || is_status(value, b'A', b'C', b'S', b'P')
+        || is_status(value, b'A', b'C', b'S', b'C')
+        || is_status(value, b'A', b'C', b'W', b'C')
+}
+
+#[total]
+fn is_rejected(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.rejected value }
+{
+    is_status(value, b'R', b'J', b'C', b'T')
+}
+
+#[total]
+fn is_pending(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.pending value }
+{
+    is_status(value, b'P', b'D', b'N', b'G')
+}
+
+#[total]
+fn is_received(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.received value }
+{
+    is_status(value, b'R', b'C', b'V', b'D')
+}
+
+/// Whether a status may stand below a level whose own status is `above`: the accepted, pending,
+/// rejected and received rules, which are alike at group and payment level.
+#[total]
+fn may_follow(above: Option<&[u8]>, below: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.may_follow above below }
+{
+    let below_rejected = is_rejected(below);
+    let given = below.is_some();
+    (if is_accepted(above) || is_pending(above) { !below_rejected } else { true })
+        && (if is_rejected(above) && given { below_rejected } else { true })
+        && (if is_received(above) { !given } else { true })
+}
+
+/// `StatusReasonRule`: a `NARR` reason carries additional information.
+#[total]
+fn is_reason(value: StatusReason<'_>) -> bool
+    ensures { result ≡ specs.status_reason value }
+{
+    let narrative = match value.reason {
+        Some(CodeOrProprietary::Code(code)) => is_word(code, b'N', b'A', b'R', b'R'),
+        _ => false,
+    };
+    is_optional_party(value.originator)
+        && is_reason_code(value.reason)
+        && text::are_bounded(value.additional_information, 105, value.additional_information.len())
+        && (if narrative { value.additional_information.len() > 0 } else { true })
+}
+
+#[total]
+fn is_count(value: CountPerStatus<'_>) -> bool
+    ensures { result ≡ specs.count_per_status value }
+{
+    identifiers::is_numeric15(value.count)
+        && text::is_bounded(value.status, 4)
+        && is_optional_sum(value.control_sum)
+}
+
+#[total]
+fn has_no_information(value: StatusReason<'_>) -> bool
+    ensures { result ≡ specs.no_information value }
+{
+    value.additional_information.len() == 0
+}
+
+#[total]
+fn are_reasons(items: &[StatusReason<'_>]) -> bool
+    ensures { result ≡ specs.reasons true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_reason(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn are_without_information(items: &[StatusReason<'_>]) -> bool
+    ensures { result ≡ specs.reasons_bare true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !has_no_information(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn are_counts(items: &[CountPerStatus<'_>]) -> bool
+    ensures { result ≡ specs.counts true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_count(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+pub fn is_valid_transaction(value: TransactionStatus<'_>) -> bool
+    ensures { result ≡ specs.valid_transaction value }
+{
+    is_optional_text35(value.status_identification)
+        && is_optional_text35(value.original_instruction_identification)
+        && is_optional_text35(value.original_end_to_end_identification)
+        && is_optional_uetr(value.original_uetr)
+        && is_optional_status(value.status)
+        && are_reasons(value.reasons)
+        && is_optional_datetime(value.acceptance_date_time)
+        && is_optional_text35(value.account_servicer_reference)
+        && is_optional_text35(value.clearing_system_reference)
+}
+
+#[total]
+fn are_transactions(above: Option<&[u8]>, items: &[TransactionStatus<'_>]) -> bool
+    ensures { result ≡ specs.transactions above true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !(is_valid_transaction(item) && may_follow(above, item.status)) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+pub fn is_valid_payment(value: OriginalPayment<'_>) -> bool
+    ensures { result ≡ specs.valid_payment value }
+{
+    text::is_bounded(value.identification, 35)
+        && is_optional_count(value.number_of_transactions)
+        && is_optional_sum(value.control_sum)
+        && is_optional_status(value.status)
+        && are_reasons(value.reasons)
+        && are_counts(value.counts)
+        && are_transactions(value.status, value.transactions)
+}
+
+#[total]
+pub fn is_valid_original_group(value: OriginalGroup<'_>) -> bool
+    ensures { result ≡ specs.valid_original_group value }
+{
+    let quiet = value.status.is_some() && !is_rejected(value.status) && !is_pending(value.status);
+    text::is_bounded(value.message_identification, 35)
+        && text::is_bounded(value.message_name_identification, 35)
+        && is_optional_datetime(value.creation_date_time)
+        && is_optional_count(value.number_of_transactions)
+        && is_optional_sum(value.control_sum)
+        && is_optional_status(value.status)
+        && are_reasons(value.reasons)
+        && are_counts(value.counts)
+        && (if quiet { are_without_information(value.reasons) } else { true })
+}
+
+#[total]
+pub fn is_valid_group_header(value: GroupHeader<'_>) -> bool
+    ensures { result ≡ specs.valid_group_header value }
+{
+    text::is_bounded(value.message_identification, 35)
+        && datetime::is_valid(value.creation_date_time)
+        && is_optional_party(value.initiating_party)
+        && agent::is_optional(value.forwarding_agent)
+        && agent::is_optional(value.debtor_agent)
+        && agent::is_optional(value.creditor_agent)
+}
+
+#[total]
+fn are_payments(above: Option<&[u8]>, items: &[OriginalPayment<'_>]) -> bool
+    ensures { result ≡ specs.payments above true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !(is_valid_payment(item) && may_follow(above, item.status)) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+pub fn is_valid_message(value: Message<'_>) -> bool
+    ensures { result ≡ specs.valid_message value }
+{
+    is_valid_group_header(value.header)
+        && is_valid_original_group(value.original_group)
+        && are_payments(value.original_group.status, value.payments)
+}
+
+#[test]
+#[total]
+fn smallest_report_is_valid() {
+    assert!(is_valid_message(report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), group_of(b"MSG-1", b"pain.001.001.13"))));
+}
+
+#[test]
+#[total]
+fn payment_and_transaction_report_is_valid() {
+    assert!(is_valid_message(Message { payments: &[OriginalPayment { transactions: &[no_transaction()], ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), group_of(b"MSG-1", b"pain.001.001.13")) }));
+}
+
+#[test]
+#[total]
+fn long_message_identification_is_invalid() {
+    assert!(!is_valid_group_header(GroupHeader { message_identification: b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ..header_of(b"STS-1", b"2023-06-15T09:30:00") }));
+}
+
+#[test]
+#[total]
+fn bad_creation_date_time_is_invalid() {
+    assert!(!is_valid_group_header(GroupHeader { creation_date_time: b"2023-06-31T00:00:00", ..header_of(b"STS-1", b"2023-06-15T09:30:00") }));
+}
+
+#[test]
+#[total]
+fn bad_initiating_party_is_invalid() {
+    assert!(!is_valid_group_header(GroupHeader { initiating_party: Some(Party { name: Some(b""), ..party::no_party() }), ..header_of(b"STS-1", b"2023-06-15T09:30:00") }));
+}
+
+#[test]
+#[total]
+fn bad_forwarding_agent_is_invalid() {
+    assert!(!is_valid_group_header(GroupHeader { forwarding_agent: Some(agent::by_bic(b"x")), ..header_of(b"STS-1", b"2023-06-15T09:30:00") }));
+}
+
+#[test]
+#[total]
+fn bad_debtor_agent_is_invalid() {
+    assert!(!is_valid_group_header(GroupHeader { debtor_agent: Some(agent::by_bic(b"x")), ..header_of(b"STS-1", b"2023-06-15T09:30:00") }));
+}
+
+#[test]
+#[total]
+fn bad_creditor_agent_is_invalid() {
+    assert!(!is_valid_group_header(GroupHeader { creditor_agent: Some(agent::by_bic(b"x")), ..header_of(b"STS-1", b"2023-06-15T09:30:00") }));
+}
+
+#[test]
+#[total]
+fn long_original_message_identification_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { message_identification: b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn long_original_message_name_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { message_name_identification: b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn bad_original_creation_date_time_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { creation_date_time: Some(b"x"), ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn bad_original_count_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { number_of_transactions: Some(b"1.0"), ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn bad_original_sum_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { control_sum: Some(b"x"), ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn long_group_status_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { status: Some(b"aaaaa"), ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn group_reason_is_checked() {
+    assert!(!is_valid_original_group(OriginalGroup { reasons: &[StatusReason { originator: Some(Party { name: Some(b""), ..party::no_party() }), ..no_reason() }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn group_count_is_valid() {
+    assert!(is_valid_original_group(OriginalGroup { counts: &[CountPerStatus { control_sum: Some(b"1.5"), ..count_of(b"1", b"RJCT") }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn bad_detailed_count_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { counts: &[CountPerStatus { control_sum: None, ..count_of(b"x", b"RJCT") }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn long_detailed_status_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { counts: &[CountPerStatus { control_sum: None, ..count_of(b"1", b"aaaaa") }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn bad_detailed_sum_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { counts: &[CountPerStatus { control_sum: Some(b"x"), ..count_of(b"1", b"RJCT") }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn narrative_reason_with_information_is_valid() {
+    assert!(is_valid_original_group(OriginalGroup { reasons: &[StatusReason { reason: Some(CodeOrProprietary::Code(b"NARR")), additional_information: &[b"why"], ..no_reason() }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn narrative_reason_without_information_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { reasons: &[StatusReason { reason: Some(CodeOrProprietary::Code(b"NARR")), ..no_reason() }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn long_reason_code_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { reasons: &[StatusReason { reason: Some(CodeOrProprietary::Code(b"aaaaa")), ..no_reason() }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn long_proprietary_reason_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { reasons: &[StatusReason { reason: Some(CodeOrProprietary::Proprietary(b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")), ..no_reason() }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn long_additional_information_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { reasons: &[StatusReason { additional_information: &[b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], ..no_reason() }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn information_with_rjct_group_is_valid() {
+    assert!(is_valid_original_group(OriginalGroup { status: Some(b"RJCT"), reasons: &[StatusReason { additional_information: &[b"why"], ..no_reason() }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn information_with_pdng_group_is_valid() {
+    assert!(is_valid_original_group(OriginalGroup { status: Some(b"PDNG"), reasons: &[StatusReason { additional_information: &[b"why"], ..no_reason() }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn information_with_accepted_group_is_invalid() {
+    assert!(!is_valid_original_group(OriginalGroup { status: Some(b"ACSC"), reasons: &[StatusReason { additional_information: &[b"why"], ..no_reason() }], ..group_of(b"MSG-1", b"pain.001.001.13") }));
+}
+
+#[test]
+#[total]
+fn long_status_identification_is_invalid() {
+    assert!(!is_valid_transaction(TransactionStatus { status_identification: Some(b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn long_original_instruction_identification_is_invalid() {
+    assert!(!is_valid_transaction(TransactionStatus { original_instruction_identification: Some(b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn long_original_end_to_end_identification_is_invalid() {
+    assert!(!is_valid_transaction(TransactionStatus { original_end_to_end_identification: Some(b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn long_account_servicer_reference_is_invalid() {
+    assert!(!is_valid_transaction(TransactionStatus { account_servicer_reference: Some(b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn long_clearing_system_reference_is_invalid() {
+    assert!(!is_valid_transaction(TransactionStatus { clearing_system_reference: Some(b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn bad_original_uetr_is_invalid() {
+    assert!(!is_valid_transaction(TransactionStatus { original_uetr: Some(b"x"), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn long_transaction_status_is_invalid() {
+    assert!(!is_valid_transaction(TransactionStatus { status: Some(b"aaaaa"), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn transaction_reason_is_checked() {
+    assert!(!is_valid_transaction(TransactionStatus { reasons: &[StatusReason { reason: Some(CodeOrProprietary::Code(b"NARR")), ..no_reason() }], ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn bad_acceptance_date_time_is_invalid() {
+    assert!(!is_valid_transaction(TransactionStatus { acceptance_date_time: Some(b"x"), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn long_payment_identification_is_invalid() {
+    assert!(!is_valid_payment(OriginalPayment { identification: b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn bad_payment_count_is_invalid() {
+    assert!(!is_valid_payment(OriginalPayment { number_of_transactions: Some(b"x"), ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn bad_payment_sum_is_invalid() {
+    assert!(!is_valid_payment(OriginalPayment { control_sum: Some(b"x"), ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn long_payment_status_is_invalid() {
+    assert!(!is_valid_payment(OriginalPayment { status: Some(b"aaaaa"), ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn payment_reason_is_checked() {
+    assert!(!is_valid_payment(OriginalPayment { reasons: &[StatusReason { reason: Some(CodeOrProprietary::Code(b"NARR")), ..no_reason() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn payment_count_is_checked() {
+    assert!(!is_valid_payment(OriginalPayment { counts: &[CountPerStatus { control_sum: None, ..count_of(b"x", b"RJCT") }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn second_transaction_is_checked() {
+    assert!(!is_valid_payment(OriginalPayment { transactions: &[no_transaction(), TransactionStatus { original_uetr: Some(b"x"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn actc_payment_rjct_transaction() {
+    assert!(!is_valid_payment(OriginalPayment { status: Some(b"ACTC"), transactions: &[TransactionStatus { status: Some(b"RJCT"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn actc_group_rjct_payment() {
+    assert!(!is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"RJCT"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"ACTC"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn actc_payment_acsc_transaction() {
+    assert!(is_valid_payment(OriginalPayment { status: Some(b"ACTC"), transactions: &[TransactionStatus { status: Some(b"ACSC"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn actc_group_acsc_payment() {
+    assert!(is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"ACSC"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"ACTC"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn accp_payment_rjct_transaction() {
+    assert!(!is_valid_payment(OriginalPayment { status: Some(b"ACCP"), transactions: &[TransactionStatus { status: Some(b"RJCT"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn accp_group_rjct_payment() {
+    assert!(!is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"RJCT"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"ACCP"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn accp_payment_acsc_transaction() {
+    assert!(is_valid_payment(OriginalPayment { status: Some(b"ACCP"), transactions: &[TransactionStatus { status: Some(b"ACSC"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn accp_group_acsc_payment() {
+    assert!(is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"ACSC"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"ACCP"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn acsp_payment_rjct_transaction() {
+    assert!(!is_valid_payment(OriginalPayment { status: Some(b"ACSP"), transactions: &[TransactionStatus { status: Some(b"RJCT"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn acsp_group_rjct_payment() {
+    assert!(!is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"RJCT"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"ACSP"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn acsp_payment_acsc_transaction() {
+    assert!(is_valid_payment(OriginalPayment { status: Some(b"ACSP"), transactions: &[TransactionStatus { status: Some(b"ACSC"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn acsp_group_acsc_payment() {
+    assert!(is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"ACSC"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"ACSP"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn acsc_payment_rjct_transaction() {
+    assert!(!is_valid_payment(OriginalPayment { status: Some(b"ACSC"), transactions: &[TransactionStatus { status: Some(b"RJCT"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn acsc_group_rjct_payment() {
+    assert!(!is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"RJCT"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"ACSC"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn acsc_payment_acsc_transaction() {
+    assert!(is_valid_payment(OriginalPayment { status: Some(b"ACSC"), transactions: &[TransactionStatus { status: Some(b"ACSC"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn acsc_group_acsc_payment() {
+    assert!(is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"ACSC"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"ACSC"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn acwc_payment_rjct_transaction() {
+    assert!(!is_valid_payment(OriginalPayment { status: Some(b"ACWC"), transactions: &[TransactionStatus { status: Some(b"RJCT"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn acwc_group_rjct_payment() {
+    assert!(!is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"RJCT"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"ACWC"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn acwc_payment_acsc_transaction() {
+    assert!(is_valid_payment(OriginalPayment { status: Some(b"ACWC"), transactions: &[TransactionStatus { status: Some(b"ACSC"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn acwc_group_acsc_payment() {
+    assert!(is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"ACSC"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"ACWC"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn pdng_payment_rjct_transaction() {
+    assert!(!is_valid_payment(OriginalPayment { status: Some(b"PDNG"), transactions: &[TransactionStatus { status: Some(b"RJCT"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn pdng_group_rjct_payment() {
+    assert!(!is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"RJCT"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"PDNG"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn pdng_payment_acsc_transaction() {
+    assert!(is_valid_payment(OriginalPayment { status: Some(b"PDNG"), transactions: &[TransactionStatus { status: Some(b"ACSC"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn pdng_group_acsc_payment() {
+    assert!(is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"ACSC"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"PDNG"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn rjct_payment_rjct_transaction() {
+    assert!(is_valid_payment(OriginalPayment { status: Some(b"RJCT"), transactions: &[TransactionStatus { status: Some(b"RJCT"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn rjct_group_rjct_payment() {
+    assert!(is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"RJCT"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"RJCT"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn rjct_payment_acsc_transaction() {
+    assert!(!is_valid_payment(OriginalPayment { status: Some(b"RJCT"), transactions: &[TransactionStatus { status: Some(b"ACSC"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn rjct_group_acsc_payment() {
+    assert!(!is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"ACSC"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"RJCT"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn rcvd_payment_allows_no_transaction_status() {
+    assert!(!is_valid_payment(OriginalPayment { status: Some(b"RCVD"), transactions: &[TransactionStatus { status: Some(b"ACSC"), ..no_transaction() }], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn rcvd_group_allows_no_payment_status() {
+    assert!(!is_valid_message(Message { payments: &[OriginalPayment { status: Some(b"ACSC"), ..payment_of(b"PMT-1") }], ..report_of(header_of(b"STS-1", b"2023-06-15T09:30:00"), OriginalGroup { status: Some(b"RCVD"), ..group_of(b"MSG-1", b"pain.001.001.13") }) }));
+}
+
+#[test]
+#[total]
+fn rcvd_payment_with_silent_transaction_is_valid() {
+    assert!(is_valid_payment(OriginalPayment { status: Some(b"RCVD"), transactions: &[no_transaction()], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn rjct_payment_with_silent_transaction_is_valid() {
+    assert!(is_valid_payment(OriginalPayment { status: Some(b"RJCT"), transactions: &[no_transaction()], ..payment_of(b"PMT-1") }));
+}

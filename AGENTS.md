@@ -97,6 +97,16 @@ that each element reaches the field it names. The last is tested by
 `tools/sweep_reader.py`, which builds documents with every element and empties
 one value at a time; run it after changing the binder or the table.
 
+### `messages/pain/pain.002`: `CustomerPaymentStatusReportV15`
+
+A first slice: the group header, the original group's status, and each original
+payment instruction's and transaction's status with reasons and counts. Rules
+checked: the four `GroupStatus` rules, the same four between payment
+information and transaction status, `StatusReasonRule` (`NARR` needs additional
+information) and `StatusReasonInformationRule`, read as "additional information
+only with a group status of `RJCT` or `PDNG`, when a group status is given",
+which needs confirming. The other fields of the message aren't modelled.
+
 ## Toolchain
 
 Separate Bazel module depending on a sibling Rattle checkout via

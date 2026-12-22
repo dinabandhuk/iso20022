@@ -1,0 +1,152 @@
+from Prim.Native.Nat use ℕ
+from Rattle.account.types use Code, CodeOrProprietary, Proprietary
+from Rattle.party.types use Party
+from Rattle.pain002.types use CountPerStatus, GroupHeader, Message, OriginalGroup, OriginalPayment, StatusReason, TransactionStatus
+from RattleOwnership.References use RefValue
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
+from native.List use get_or, length
+
+abbrev pub text35 : Option (RefValue (List ℕ)) → Bool
+text35 None = true
+text35 (Some it) = Rattle.text.specs.bounded 35 it.now
+
+abbrev pub date_time : Option (RefValue (List ℕ)) → Bool
+date_time None = true
+date_time (Some it) = Rattle.datetime.specs.valid it.now
+
+abbrev pub count : Option (RefValue (List ℕ)) → Bool
+count None = true
+count (Some it) = Rattle.identifiers.specs.numeric15 it.now
+
+abbrev pub sum : Option (RefValue (List ℕ)) → Bool
+sum None = true
+sum (Some it) = Rattle.decimal.specs.valid 18 17 it.now
+
+abbrev pub uetr_ok : Option (RefValue (List ℕ)) → Bool
+uetr_ok None = true
+uetr_ok (Some it) = Rattle.identifiers.specs.uetr it.now
+
+abbrev pub status_code : Option (RefValue (List ℕ)) → Bool
+status_code None = true
+status_code (Some it) = Rattle.text.specs.bounded 4 it.now
+
+abbrev pub optional_party : Option Party → Bool
+optional_party None = true
+optional_party (Some it) = Rattle.party.specs.valid it
+
+abbrev pub reason_code : Option CodeOrProprietary → Bool
+reason_code None = true
+reason_code (Some (Code code)) = Rattle.text.specs.bounded 4 code.now
+reason_code (Some (Proprietary free)) = Rattle.text.specs.bounded 35 free.now
+
+abbrev pub word : ℕ → ℕ → ℕ → ℕ → List ℕ → Bool
+word a b c d s =
+    eqb (length s) 4 && eqb (get_or s 0 0) a && eqb (get_or s 1 0) b && eqb (get_or s 2 0) c
+        && eqb (get_or s 3 0) d
+
+abbrev pub is_status : ℕ → ℕ → ℕ → ℕ → Option (RefValue (List ℕ)) → Bool
+is_status a b c d None = false
+is_status a b c d (Some it) = word a b c d it.now
+
+-- ACTC, ACCP, ACSP, ACSC, ACWC
+abbrev pub accepted : Option (RefValue (List ℕ)) → Bool
+accepted s =
+    is_status 65 67 84 67 s || is_status 65 67 67 80 s || is_status 65 67 83 80 s
+        || is_status 65 67 83 67 s || is_status 65 67 87 67 s
+
+abbrev pub rejected : Option (RefValue (List ℕ)) → Bool
+rejected s = is_status 82 74 67 84 s
+
+abbrev pub pending : Option (RefValue (List ℕ)) → Bool
+pending s = is_status 80 68 78 71 s
+
+abbrev pub received : Option (RefValue (List ℕ)) → Bool
+received s = is_status 82 67 86 68 s
+
+abbrev pub given : Option (RefValue (List ℕ)) → Bool
+given None = false
+given (Some _) = true
+
+abbrev pub may_follow : Option (RefValue (List ℕ)) → Option (RefValue (List ℕ)) → Bool
+may_follow above below =
+    cond (accepted above || pending above) (cond (rejected below) false true) true
+        && cond (rejected above && given below) (rejected below) true
+        && cond (received above) (cond (given below) false true) true
+
+abbrev pub narrative : Option CodeOrProprietary → Bool
+narrative (Some (Code code)) = word 78 65 82 82 code.now
+narrative _ = false
+
+abbrev pub status_reason : StatusReason → Bool
+status_reason it =
+    optional_party it.originator && reason_code it.reason
+        && Rattle.text.specs.all_bounded (length it.additional_information.now) 105 it.additional_information.now
+        && cond (narrative it.reason) (leb 1 (length it.additional_information.now)) true
+
+abbrev pub count_per_status : CountPerStatus → Bool
+count_per_status it =
+    Rattle.identifiers.specs.numeric15 it.count.now && Rattle.text.specs.bounded 4 it.status.now
+        && sum it.control_sum
+
+abbrev pub no_information : StatusReason → Bool
+no_information it = eqb (length it.additional_information.now) 0
+
+abbrev pub reasons : Bool → List StatusReason → Bool
+reasons ok [] = ok
+reasons ok (it ∷ rest) = reasons (cond (status_reason it) ok false) rest
+
+abbrev pub reasons_bare : Bool → List StatusReason → Bool
+reasons_bare ok [] = ok
+reasons_bare ok (it ∷ rest) = reasons_bare (cond (no_information it) ok false) rest
+
+abbrev pub counts : Bool → List CountPerStatus → Bool
+counts ok [] = ok
+counts ok (it ∷ rest) = counts (cond (count_per_status it) ok false) rest
+
+abbrev pub valid_transaction : TransactionStatus → Bool
+valid_transaction it =
+    text35 it.status_identification && text35 it.original_instruction_identification
+        && text35 it.original_end_to_end_identification && uetr_ok it.original_uetr
+        && status_code it.status && reasons true it.reasons.now && date_time it.acceptance_date_time
+        && text35 it.account_servicer_reference && text35 it.clearing_system_reference
+
+abbrev pub transactions : Option (RefValue (List ℕ)) → Bool → List TransactionStatus → Bool
+transactions above ok [] = ok
+transactions above ok (it ∷ rest) =
+    transactions above (cond (valid_transaction it && may_follow above it.status) ok false) rest
+
+abbrev pub valid_payment : OriginalPayment → Bool
+valid_payment it =
+    Rattle.text.specs.bounded 35 it.identification.now && count it.number_of_transactions
+        && sum it.control_sum && status_code it.status && reasons true it.reasons.now
+        && counts true it.counts.now && transactions it.status true it.transactions.now
+
+-- StatusReasonInformationRule
+abbrev pub quiet : Option (RefValue (List ℕ)) → Bool
+quiet s = given s && cond (rejected s) false true && cond (pending s) false true
+
+abbrev pub valid_original_group : OriginalGroup → Bool
+valid_original_group it =
+    Rattle.text.specs.bounded 35 it.message_identification.now
+        && Rattle.text.specs.bounded 35 it.message_name_identification.now
+        && date_time it.creation_date_time && count it.number_of_transactions && sum it.control_sum
+        && status_code it.status && reasons true it.reasons.now && counts true it.counts.now
+        && cond (quiet it.status) (reasons_bare true it.reasons.now) true
+
+abbrev pub valid_group_header : GroupHeader → Bool
+valid_group_header it =
+    Rattle.text.specs.bounded 35 it.message_identification.now
+        && Rattle.datetime.specs.valid it.creation_date_time.now && optional_party it.initiating_party
+        && Rattle.agent.specs.optional_agent it.forwarding_agent
+        && Rattle.agent.specs.optional_agent it.debtor_agent
+        && Rattle.agent.specs.optional_agent it.creditor_agent
+
+abbrev pub payments : Option (RefValue (List ℕ)) → Bool → List OriginalPayment → Bool
+payments above ok [] = ok
+payments above ok (it ∷ rest) =
+    payments above (cond (valid_payment it && may_follow above it.status) ok false) rest
+
+abbrev pub valid_message : Message → Bool
+valid_message it =
+    valid_group_header it.header && valid_original_group it.original_group
+        && payments it.original_group.status true it.payments.now

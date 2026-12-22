@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "pain002",
+    deps = [
+        "//common/account",
+        "//common/agent",
+        "//common/datetime",
+        "//common/decimal",
+        "//common/identifiers",
+        "//common/party",
+        "//common/text",
+        "@rattle//library/std",
+    ],
+)
