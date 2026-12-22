@@ -1,7 +1,7 @@
 -- Facts about the tag lists that the content-model matcher is proved with.
 
 from Prim.Native.Nat use suc, zero, ℕ
-from RattleGenerated.Prelude use List, [], Option, Some, None, take, drop, refl, ◌∷◌, ◌≡◌
+from RattleGenerated.Prelude use List, [], Option, Some, None, take, drop, refl, ◌∷◌, ◌≡◌, ◌++◌
 from native.List use length, replicate, get_elem?
 from std.Path use ap, ◌∙◌
 from Rattle.core.crate.declarations use slice-RefSlice-Value
@@ -31,3 +31,9 @@ run-extend (suc n) (head ∷ rest) w tag found same run =
     in let tail : take n (names rest) ≡ replicate n w = grind
     in ap (λ x. x ∷ take (suc n) (names rest)) is_head
         ∙ ap (λ xs. w ∷ xs) (run-extend n rest w tag found same tail)
+
+pub names-snoc : (tags : List (slice-RefSlice-Value ℕ)) (tag : slice-RefSlice-Value ℕ)
+    → names (tags ++ [ tag ]) ≡ names tags ++ [ tag.now ]
+unfolding names
+names-snoc [] _ = refl
+names-snoc (head ∷ rest) tag = ap (λ xs. head.now ∷ xs) (names-snoc rest tag)

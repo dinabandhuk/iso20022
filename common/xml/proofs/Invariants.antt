@@ -3,9 +3,9 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.xml.crate.given use run-given, attributes_from-given, attributes_fit-given, children_fit-given, conforms-given, is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, declaration-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
 use Rattle.xml.crate.given as given
-from RattleGenerated.Prelude use ⊤, take, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use ⊤, take, ◌+◌, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from native.List use length, replicate
-from Rattle.xml.specs use names
+from Rattle.xml.specs use names, Siblings
 
 abbrev pub is_at {𝓁} : is_at-given {𝓁, _}
 is_at = record {
@@ -87,7 +87,7 @@ attributes_fit = record {
 
 abbrev pub children_fit {𝓁} : children_fit-given {𝓁, _}
 children_fit = record {
-  loop-child = λ now. ⊤;
+  loop-child = λ now. Siblings now.document.now (now.node + 1) now.child (names now.tags);
   loop-child-measure = λ now. now.end - now.child;
   loop-at = λ now. ⊤;
   loop-at-measure = λ now. length now.at-iterator;

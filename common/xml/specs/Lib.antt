@@ -2,9 +2,10 @@
 -- are each field's tag in turn, repeated a number of times within the field's bounds.
 
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use List, [], take, drop, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
-from native.List use length, replicate
-from Rattle.xml.types use Field
+from RattleGenerated.Prelude use List, [], Option, Some, take, drop, cond, leb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from native.List use length, replicate, get_elem?
+from Rattle.core.specs.Sequences.Slice use between
+from Rattle.xml.types use Field, Document, Node
 from Rattle.core.crate.declarations use slice-RefSlice-Value
 from RattleOwnership.References use RefValue
 
@@ -29,3 +30,28 @@ abbrev pub chosen : List Field → List (List ℕ) → Type 0
 chosen [] tags = ⊥
 chosen (field ∷ rest) tags =
     ((tags ≡ replicate (length tags) field.tag.now) × within field (length tags)) ⊎ chosen rest tags
+
+-- An element's name, as `tag_of` reads it.
+abbrev pub name_of : Document → Node → List ℕ
+name_of document it =
+    cond (leb it.name_start it.name_end && leb it.name_end (length document.text))
+        (between document.text it.name_start it.name_end)
+        []
+
+-- The names of the elements met from `from` up to `to`, each step skipping the element's subtree.
+-- From `node + 1` to the node's `end`, these are the node's direct children.
+pub data Siblings (document : Document) (from : ℕ) : ℕ → List (List ℕ) → Type 0 where
+  none : {to : ℕ} {names : List (List ℕ)} → to ≡ from → names ≡ [] → Siblings document from to names
+  more : {to : ℕ} {names : List (List ℕ)} (middle : ℕ) (it : Node) (before : List (List ℕ))
+      → Siblings document from middle before → get_elem? document.nodes middle ≡ Some it
+      → to ≡ it.end → names ≡ before ++ [ name_of document it ]
+      → Siblings document from to names
+
+-- Element `node` has `names` as the names of its direct children.
+abbrev pub children_named : Document → ℕ → List (List ℕ) → Type 0
+children_named document node names =
+    (it : Node) × (get_elem? document.nodes node ≡ Some it) × Siblings document (node + 1) it.end names
+
+-- The `count` fields from `first` on.
+abbrev pub fields_of : ℕ → ℕ → List Field → List Field
+fields_of first count fields = take count (drop first fields)

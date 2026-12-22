@@ -7,12 +7,12 @@
 //! other than white space). Namespace prefixes are part of a name; nothing resolves them.
 //!
 //! [`parse`] is proved not to panic and to terminate. What it returns isn't specified yet.
-//! [`conforms`] matches each element's children with a function proved to accept only the tags of
-//! its content model (`specs/Lib.antt`); that the children it is given are the element's own isn't
-//! proved.
+//! For each element that [`conforms`] checks, the step that matches its children is proved to accept
+//! only when the element's direct children are what its content model allows (`specs/Lib.antt`).
+//! That `conforms` runs it on every element with the right type isn't proved.
 
 /// An element. Ranges are into [`Document::text`].
-ghost { from native.List use replicate };
+ghost { from native.List use replicate, get_elem? };
 
 #[derive(Clone, Copy)]
 pub struct Node {
@@ -587,7 +587,11 @@ fn choice(tags: &[&[u8]], fields: &[Field<'_>]) -> bool
 
 /// The name of element `node`.
 #[total]
-fn tag_of(document: &Document, node: usize) -> &[u8] {
+fn tag_of(document: &Document, node: usize) -> &[u8]
+    ensures {
+        (it : types.Node) → get_elem? document.now.nodes node ≡ Some it → result.now ≡ specs.name_of document.now it
+    }
+{
     if node >= document.nodes.len() {
         return b"";
     }
@@ -606,7 +610,18 @@ fn children_fit(
     of: Type,
     fields: &[Field<'_>],
     types: &mut Vec<usize>,
-) -> bool {
+) -> bool
+    ensures in_order {
+        result ≡ true → of.choice ≡ false
+            → (names : List (List ℕ)) × specs.children_named document.now node names
+                × specs.follows (specs.fields_of of.first of.count fields.now) names
+    }
+    ensures one_of {
+        result ≡ true → of.choice ≡ true
+            → (names : List (List ℕ)) × specs.children_named document.now node names
+                × specs.chosen (specs.fields_of of.first of.count fields.now) names
+    }
+{
     if node >= document.nodes.len() {
         return false;
     }
