@@ -3,6 +3,8 @@
 
 #![dialect(Rust)]
 
+use account::{AccountId, CashAccount};
+
 fn check(
     end_to_end_id: &str,
     amount: &str,
@@ -15,7 +17,17 @@ fn check(
         end_to_end_id.as_bytes(),
         amount.as_bytes(),
         currency.as_bytes(),
-        creditor_iban.as_bytes(),
+        Some(CashAccount {
+            id: Some(AccountId::Iban(creditor_iban.as_bytes())),
+            kind: None,
+            currency: None,
+            name: None,
+            proxy: None,
+        }),
+        None,
+        None,
+        None,
+        None,
         creditor_bic.as_bytes(),
         false,
         b"",

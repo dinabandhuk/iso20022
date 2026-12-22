@@ -20,12 +20,13 @@
 //! `PartyIdentification272` type as `InitiatingParty` - only partially,
 //! same two sub-fields), `DebtorAgent` (only its `BICFI`, same precedent
 //! as `CreditorAgent`), `ChargesAccountAgent` (the exact same type as
-//! `DebtorAgent`, just optional), and `RequestedExecutionDate`.
+//! `DebtorAgent`, just optional), `RequestedExecutionDate`, and the accounts
+//! `DebtorAccount`, `DebtorAgentAccount` and `ChargesAccount` (`CashAccount40`,
+//! via `common::account`).
 //! Not yet covered: `BatchBooking` (a plain indicator with no shape to
 //! check - nothing to formalize),
 //! `RequestedAdviceType`,
-//! `PaymentTypeInformation`, `DebtorAccount`, `DebtorAgentAccount`,
-//! `ChargesAccount`, and `PaymentMethod` (its
+//! `PaymentTypeInformation`, and `PaymentMethod` (its
 //! `PaymentMethod3Code` enumeration's actual wire-format values aren't in
 //! the eRepository export this project uses - only the long-form code
 //! names - so not modeled without an authoritative source for them).
@@ -144,13 +145,11 @@
 //! checks live in `is_valid_payment_instruction`, the first level that sees
 //! both fields. This level's own sub-fields are not checked, and
 //! `InstructionForDebtorAgent` here is a composite, not the plain
-//! `Max140Text` the `PaymentInstruction51`-level field is. `CreditorAgentAccount`
-//! and `IntermediaryAgent1`/`2`/`3`'s own `Account` fields (all
-//! `CashAccount40`, the same IBAN-vs-`Other` choice type left open for
-//! `DebtorAccount`/`ChargesAccount`), and `Purpose`/`RegulatoryReporting`.
-//! `CreditorAccount` here is already modeled (as `creditor_iban`) as a
-//! plain IBAN, predating the `CashAccount40`-is-a-choice-type finding
-//! above - a known pre-existing simplification, not revisited this pass.
+//! `Max140Text` the `PaymentInstruction51`-level field is. `Purpose` and
+//! `RegulatoryReporting` aren't covered either. `CreditorAccount`,
+//! `CreditorAgentAccount` and the three `IntermediaryAgent` accounts are
+//! `CashAccount40`s, via `common::account`; an intermediary agent's account is
+//! allowed only with that agent.
 //!
 //! No postal addresses anywhere.
 //!
@@ -159,12 +158,94 @@
 //! never both - represented here as a boolean discriminant plus the one
 //! byte string it selects, mirroring the XML schema's own `xs:choice`.
 
+/// An optional `CashAccount40` that is nobody's: valid if absent.
+use account::{AccountId, CashAccount};
+
+#[total]
+fn is_valid_optional_account(value: Option<CashAccount<'_>>) -> bool
+    ensures { result ≡ specs.valid_optional_account value }
+{
+    match value {
+        None => true,
+        Some(it) => account::is_valid(&it),
+    }
+}
+
+/// The account of an agent: allowed only with the agent (`IntermediaryAgent1AccountRule` and its
+/// siblings).
+#[total]
+fn is_valid_agent_account(agent_present: bool, value: Option<CashAccount<'_>>) -> bool
+    ensures { result ≡ specs.valid_agent_account agent_present value }
+{
+    match value {
+        None => true,
+        Some(it) => agent_present && account::is_valid(&it),
+    }
+}
+
+/// The accounts of one credit transfer.
+#[total]
+pub fn is_valid_transfer_accounts(
+    creditor_account: Option<CashAccount<'_>>,
+    intermediary_agent_1_present: bool,
+    intermediary_agent_1_account: Option<CashAccount<'_>>,
+    intermediary_agent_2_present: bool,
+    intermediary_agent_2_account: Option<CashAccount<'_>>,
+    intermediary_agent_3_present: bool,
+    intermediary_agent_3_account: Option<CashAccount<'_>>,
+    creditor_agent_account: Option<CashAccount<'_>>,
+) -> bool
+    ensures {
+        result
+            ≡ specs.valid_transfer_accounts
+                creditor_account
+                intermediary_agent_1_present intermediary_agent_1_account
+                intermediary_agent_2_present intermediary_agent_2_account
+                intermediary_agent_3_present intermediary_agent_3_account
+                creditor_agent_account
+    }
+{
+    is_valid_optional_account(creditor_account)
+        && is_valid_agent_account(intermediary_agent_1_present, intermediary_agent_1_account)
+        && is_valid_agent_account(intermediary_agent_2_present, intermediary_agent_2_account)
+        && is_valid_agent_account(intermediary_agent_3_present, intermediary_agent_3_account)
+        && is_valid_optional_account(creditor_agent_account)
+}
+
+/// The accounts of one payment instruction. `DebtorAccount` is mandatory, and
+/// `ChargesAccountRule` asks for `ChargesAccount` whenever `ChargesAccountAgent` is present.
+#[total]
+pub fn is_valid_payment_accounts(
+    debtor_account: CashAccount<'_>,
+    debtor_agent_account: Option<CashAccount<'_>>,
+    charges_account: Option<CashAccount<'_>>,
+    charges_account_agent_present: bool,
+) -> bool
+    ensures {
+        result
+            ≡ specs.valid_payment_accounts
+                debtor_account debtor_agent_account charges_account charges_account_agent_present
+    }
+{
+    let charges_given = match charges_account {
+        None => !charges_account_agent_present,
+        Some(it) => account::is_valid(&it),
+    };
+    account::is_valid(&debtor_account)
+        && is_valid_optional_account(debtor_agent_account)
+        && charges_given
+}
+
 #[total]
 pub fn is_valid_credit_transfer(
     end_to_end_id: &[u8],
     amount: &[u8],
     currency: &[u8],
-    creditor_iban: &[u8],
+    creditor_account: Option<CashAccount<'_>>,
+    intermediary_agent_1_account: Option<CashAccount<'_>>,
+    intermediary_agent_2_account: Option<CashAccount<'_>>,
+    intermediary_agent_3_account: Option<CashAccount<'_>>,
+    creditor_agent_account: Option<CashAccount<'_>>,
     creditor_bic: &[u8],
     intermediary_agent_1_bic_present: bool,
     intermediary_agent_1_bic: &[u8],
@@ -248,7 +329,7 @@ pub fn is_valid_credit_transfer(
     ensures {
         result
             ≡ specs.valid_credit_transfer
-                end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
+                end_to_end_id.now amount.now currency.now creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_bic.now
                 intermediary_agent_1_bic_present intermediary_agent_1_bic.now
                 intermediary_agent_2_bic_present intermediary_agent_2_bic.now
                 intermediary_agent_3_bic_present intermediary_agent_3_bic.now
@@ -294,7 +375,13 @@ pub fn is_valid_credit_transfer(
     text::is_valid(end_to_end_id)
         && amount::is_valid(amount)
         && currency::is_valid(currency)
-        && iban::is_valid(creditor_iban)
+        && is_valid_transfer_accounts(
+            creditor_account,
+            intermediary_agent_1_bic_present, intermediary_agent_1_account,
+            intermediary_agent_2_bic_present, intermediary_agent_2_account,
+            intermediary_agent_3_bic_present, intermediary_agent_3_account,
+            creditor_agent_account,
+        )
         && bic::is_valid(creditor_bic)
         && (if intermediary_agent_1_bic_present { bic::is_valid(intermediary_agent_1_bic) } else { true })
         && (if intermediary_agent_2_bic_present { bic::is_valid(intermediary_agent_2_bic) } else { true })
@@ -909,6 +996,9 @@ pub fn is_valid_payment_instruction(
     debtor_country_of_residence_present: bool,
     debtor_country_of_residence: &[u8],
     debtor_agent_bic: &[u8],
+    debtor_account: CashAccount<'_>,
+    debtor_agent_account: Option<CashAccount<'_>>,
+    charges_account: Option<CashAccount<'_>>,
     ultimate_debtor_name_present: bool,
     ultimate_debtor_name: &[u8],
     ultimate_debtor_country_of_residence_present: bool,
@@ -920,7 +1010,11 @@ pub fn is_valid_payment_instruction(
     end_to_end_id: &[u8],
     amount: &[u8],
     currency: &[u8],
-    creditor_iban: &[u8],
+    creditor_account: Option<CashAccount<'_>>,
+    intermediary_agent_1_account: Option<CashAccount<'_>>,
+    intermediary_agent_2_account: Option<CashAccount<'_>>,
+    intermediary_agent_3_account: Option<CashAccount<'_>>,
+    creditor_agent_account: Option<CashAccount<'_>>,
     creditor_bic: &[u8],
     intermediary_agent_1_bic_present: bool,
     intermediary_agent_1_bic: &[u8],
@@ -1016,11 +1110,12 @@ pub fn is_valid_payment_instruction(
                 debtor_name_present debtor_name.now
                 debtor_country_of_residence_present debtor_country_of_residence.now
                 debtor_agent_bic.now
+                debtor_account debtor_agent_account charges_account
                 ultimate_debtor_name_present ultimate_debtor_name.now
                 ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence.now
                 charges_account_agent_bic_present charges_account_agent_bic.now
                 requested_execution_date_is_datetime requested_execution_date.now
-                end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
+                end_to_end_id.now amount.now currency.now creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_bic.now
                 intermediary_agent_1_bic_present intermediary_agent_1_bic.now
                 intermediary_agent_2_bic_present intermediary_agent_2_bic.now
                 intermediary_agent_3_bic_present intermediary_agent_3_bic.now
@@ -1083,6 +1178,9 @@ pub fn is_valid_payment_instruction(
             debtor_country_of_residence_present, debtor_country_of_residence,
         )
         && bic::is_valid(debtor_agent_bic)
+        && is_valid_payment_accounts(
+            debtor_account, debtor_agent_account, charges_account, charges_account_agent_bic_present,
+        )
         && is_valid_initiating_party(
             ultimate_debtor_name_present, ultimate_debtor_name,
             ultimate_debtor_country_of_residence_present, ultimate_debtor_country_of_residence,
@@ -1096,7 +1194,7 @@ pub fn is_valid_payment_instruction(
             true
         })
         && is_valid_credit_transfer(
-            end_to_end_id, amount, currency, creditor_iban, creditor_bic,
+            end_to_end_id, amount, currency, creditor_account, intermediary_agent_1_account, intermediary_agent_2_account, intermediary_agent_3_account, creditor_agent_account, creditor_bic,
             intermediary_agent_1_bic_present, intermediary_agent_1_bic,
             intermediary_agent_2_bic_present, intermediary_agent_2_bic,
             intermediary_agent_3_bic_present, intermediary_agent_3_bic,
@@ -1164,6 +1262,9 @@ pub fn is_valid_message(
     debtor_country_of_residence_present: bool,
     debtor_country_of_residence: &[u8],
     debtor_agent_bic: &[u8],
+    debtor_account: CashAccount<'_>,
+    debtor_agent_account: Option<CashAccount<'_>>,
+    charges_account: Option<CashAccount<'_>>,
     ultimate_debtor_name_present: bool,
     ultimate_debtor_name: &[u8],
     ultimate_debtor_country_of_residence_present: bool,
@@ -1175,7 +1276,11 @@ pub fn is_valid_message(
     end_to_end_id: &[u8],
     amount: &[u8],
     currency: &[u8],
-    creditor_iban: &[u8],
+    creditor_account: Option<CashAccount<'_>>,
+    intermediary_agent_1_account: Option<CashAccount<'_>>,
+    intermediary_agent_2_account: Option<CashAccount<'_>>,
+    intermediary_agent_3_account: Option<CashAccount<'_>>,
+    creditor_agent_account: Option<CashAccount<'_>>,
     creditor_bic: &[u8],
     intermediary_agent_1_bic_present: bool,
     intermediary_agent_1_bic: &[u8],
@@ -1276,11 +1381,12 @@ pub fn is_valid_message(
                 debtor_name_present debtor_name.now
                 debtor_country_of_residence_present debtor_country_of_residence.now
                 debtor_agent_bic.now
+                debtor_account debtor_agent_account charges_account
                 ultimate_debtor_name_present ultimate_debtor_name.now
                 ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence.now
                 charges_account_agent_bic_present charges_account_agent_bic.now
                 requested_execution_date_is_datetime requested_execution_date.now
-                end_to_end_id.now amount.now currency.now creditor_iban.now creditor_bic.now
+                end_to_end_id.now amount.now currency.now creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_bic.now
                 intermediary_agent_1_bic_present intermediary_agent_1_bic.now
                 intermediary_agent_2_bic_present intermediary_agent_2_bic.now
                 intermediary_agent_3_bic_present intermediary_agent_3_bic.now
@@ -1339,12 +1445,12 @@ pub fn is_valid_message(
             instruction_for_debtor_agent_present, instruction_for_debtor_agent,
             debtor_name_present, debtor_name,
             debtor_country_of_residence_present, debtor_country_of_residence,
-            debtor_agent_bic,
+            debtor_agent_bic, debtor_account, debtor_agent_account, charges_account,
             ultimate_debtor_name_present, ultimate_debtor_name,
             ultimate_debtor_country_of_residence_present, ultimate_debtor_country_of_residence,
             charges_account_agent_bic_present, charges_account_agent_bic,
             requested_execution_date_is_datetime, requested_execution_date,
-            end_to_end_id, amount, currency, creditor_iban, creditor_bic,
+            end_to_end_id, amount, currency, creditor_account, intermediary_agent_1_account, intermediary_agent_2_account, intermediary_agent_3_account, creditor_agent_account, creditor_bic,
             intermediary_agent_1_bic_present, intermediary_agent_1_bic,
             intermediary_agent_2_bic_present, intermediary_agent_2_bic,
             intermediary_agent_3_bic_present, intermediary_agent_3_bic,
@@ -1401,7 +1507,7 @@ fn real_credit_transfer_is_valid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         true,
         b"DEUTDEFF",
@@ -1488,7 +1594,7 @@ fn present_bad_tax_creditor_tax_identification_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -1575,7 +1681,7 @@ fn present_bad_tax_total_taxable_base_amount_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -1662,7 +1768,7 @@ fn present_bad_remittance_information_unstructured_makes_credit_transfer_invalid
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -1749,7 +1855,7 @@ fn present_bad_cheque_maturity_date_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -1836,7 +1942,7 @@ fn present_bad_tax_date_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -1923,7 +2029,7 @@ fn present_bad_mandate_identification_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2010,7 +2116,7 @@ fn present_bad_mandate_date_of_verification_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2097,7 +2203,7 @@ fn present_bad_mandate_electronic_signature_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2184,7 +2290,7 @@ fn present_bad_exchange_rate_unit_currency_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2271,7 +2377,7 @@ fn present_bad_exchange_rate_contract_identification_makes_credit_transfer_inval
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2358,7 +2464,7 @@ fn present_bad_instruction_for_creditor_agent_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2445,7 +2551,7 @@ fn present_bad_creditor_name_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2532,7 +2638,7 @@ fn present_bad_creditor_country_of_residence_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2619,7 +2725,7 @@ fn present_bad_ultimate_creditor_name_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2706,7 +2812,7 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_credit_transfer_inva
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2793,7 +2899,7 @@ fn present_bad_intermediary_agent_1_bic_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         true,
         b"DEUTDEFF5",
@@ -2880,7 +2986,7 @@ fn present_bad_intermediary_agent_2_bic_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -2967,7 +3073,7 @@ fn present_bad_intermediary_agent_3_bic_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -3054,7 +3160,7 @@ fn intermediary_agent_2_present_without_intermediary_agent_1_makes_credit_transf
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -3141,7 +3247,7 @@ fn intermediary_agent_3_present_without_intermediary_agent_2_makes_credit_transf
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -3228,7 +3334,7 @@ fn bad_iban_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013001",
+        Some(iban_account(b"DE89370400440532013001")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -3315,7 +3421,7 @@ fn empty_end_to_end_id_is_invalid() {
         b"",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -3402,7 +3508,7 @@ fn bad_currency_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"eur",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -3517,7 +3623,7 @@ fn real_payment_instruction_is_valid() {
         b"John Doe",
         true,
         b"FR",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         true,
         b"Jane Doe",
         true,
@@ -3529,7 +3635,7 @@ fn real_payment_instruction_is_valid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         true,
         b"DEUTDEFF",
@@ -3629,7 +3735,7 @@ fn present_bad_mandate_date_of_signature_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -3641,7 +3747,7 @@ fn present_bad_mandate_date_of_signature_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -3741,7 +3847,7 @@ fn present_bad_exchange_rate_unit_currency_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -3753,7 +3859,7 @@ fn present_bad_exchange_rate_unit_currency_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -3853,7 +3959,7 @@ fn present_bad_instruction_for_creditor_agent_makes_payment_instruction_invalid(
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -3865,7 +3971,7 @@ fn present_bad_instruction_for_creditor_agent_makes_payment_instruction_invalid(
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -3965,7 +4071,7 @@ fn payment_instruction_without_optional_payment_information_fields_is_valid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -3977,7 +4083,7 @@ fn payment_instruction_without_optional_payment_information_fields_is_valid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -4077,7 +4183,7 @@ fn present_bad_payment_information_number_of_transactions_makes_payment_instruct
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -4089,7 +4195,7 @@ fn present_bad_payment_information_number_of_transactions_makes_payment_instruct
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -4189,7 +4295,7 @@ fn present_bad_payment_information_control_sum_makes_payment_instruction_invalid
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -4201,7 +4307,7 @@ fn present_bad_payment_information_control_sum_makes_payment_instruction_invalid
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -4301,7 +4407,7 @@ fn present_bad_pooling_adjustment_date_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -4313,7 +4419,7 @@ fn present_bad_pooling_adjustment_date_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -4413,7 +4519,7 @@ fn present_bad_instruction_for_debtor_agent_makes_payment_instruction_invalid() 
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -4425,7 +4531,7 @@ fn present_bad_instruction_for_debtor_agent_makes_payment_instruction_invalid() 
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -4525,7 +4631,7 @@ fn bad_execution_date_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -4537,7 +4643,7 @@ fn bad_execution_date_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -4637,7 +4743,7 @@ fn empty_payment_information_identification_makes_payment_instruction_invalid() 
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -4649,7 +4755,7 @@ fn empty_payment_information_identification_makes_payment_instruction_invalid() 
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -4749,7 +4855,7 @@ fn present_bad_debtor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -4761,7 +4867,7 @@ fn present_bad_debtor_name_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -4861,7 +4967,7 @@ fn present_bad_debtor_country_of_residence_makes_payment_instruction_invalid() {
         b"",
         true,
         b"D",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -4873,7 +4979,7 @@ fn present_bad_debtor_country_of_residence_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -4973,7 +5079,7 @@ fn bad_debtor_agent_bic_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF5",
+        b"DEUTDEFF5", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -4985,7 +5091,7 @@ fn bad_debtor_agent_bic_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -5085,7 +5191,7 @@ fn present_bad_ultimate_debtor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         true,
         b"",
         false,
@@ -5097,7 +5203,7 @@ fn present_bad_ultimate_debtor_name_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -5197,7 +5303,7 @@ fn present_bad_ultimate_debtor_country_of_residence_makes_payment_instruction_in
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         true,
@@ -5209,7 +5315,7 @@ fn present_bad_ultimate_debtor_country_of_residence_makes_payment_instruction_in
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -5309,7 +5415,7 @@ fn present_bad_charges_account_agent_bic_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, Some(iban_account(b"DE89370400440532013000")),
         false,
         b"",
         false,
@@ -5321,7 +5427,7 @@ fn present_bad_charges_account_agent_bic_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -5421,7 +5527,7 @@ fn present_bad_creditor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -5433,7 +5539,7 @@ fn present_bad_creditor_name_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -5533,7 +5639,7 @@ fn present_bad_intermediary_agent_2_bic_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -5545,7 +5651,7 @@ fn present_bad_intermediary_agent_2_bic_makes_payment_instruction_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -5645,7 +5751,7 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_payment_instruction_
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -5657,7 +5763,7 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_payment_instruction_
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -6096,7 +6202,7 @@ fn real_message_is_valid() {
         b"John Doe",
         true,
         b"FR",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         true,
         b"Jane Doe",
         true,
@@ -6108,7 +6214,7 @@ fn real_message_is_valid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         true,
         b"DEUTDEFF",
@@ -6217,7 +6323,7 @@ fn present_bad_mandate_final_payment_date_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -6229,7 +6335,7 @@ fn present_bad_mandate_final_payment_date_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -6338,7 +6444,7 @@ fn present_bad_exchange_rate_contract_identification_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -6350,7 +6456,7 @@ fn present_bad_exchange_rate_contract_identification_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -6459,7 +6565,7 @@ fn present_bad_instruction_for_creditor_agent_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -6471,7 +6577,7 @@ fn present_bad_instruction_for_creditor_agent_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -6580,7 +6686,7 @@ fn bad_group_header_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -6592,7 +6698,7 @@ fn bad_group_header_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -6701,7 +6807,7 @@ fn empty_payment_information_identification_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -6713,7 +6819,7 @@ fn empty_payment_information_identification_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -6822,7 +6928,7 @@ fn present_bad_payment_information_number_of_transactions_makes_message_invalid(
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -6834,7 +6940,7 @@ fn present_bad_payment_information_number_of_transactions_makes_message_invalid(
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -6943,7 +7049,7 @@ fn present_bad_payment_information_control_sum_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -6955,7 +7061,7 @@ fn present_bad_payment_information_control_sum_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -7064,7 +7170,7 @@ fn present_bad_pooling_adjustment_date_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -7076,7 +7182,7 @@ fn present_bad_pooling_adjustment_date_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -7185,7 +7291,7 @@ fn present_bad_instruction_for_debtor_agent_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -7197,7 +7303,7 @@ fn present_bad_instruction_for_debtor_agent_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -7306,7 +7412,7 @@ fn present_bad_debtor_name_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -7318,7 +7424,7 @@ fn present_bad_debtor_name_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -7427,7 +7533,7 @@ fn bad_debtor_agent_bic_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF5",
+        b"DEUTDEFF5", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -7439,7 +7545,7 @@ fn bad_debtor_agent_bic_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -7548,7 +7654,7 @@ fn present_bad_ultimate_debtor_name_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         true,
         b"",
         false,
@@ -7560,7 +7666,7 @@ fn present_bad_ultimate_debtor_name_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -7669,7 +7775,7 @@ fn present_bad_charges_account_agent_bic_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, Some(iban_account(b"DE89370400440532013000")),
         false,
         b"",
         false,
@@ -7681,7 +7787,7 @@ fn present_bad_charges_account_agent_bic_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -7790,7 +7896,7 @@ fn present_bad_creditor_name_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -7802,7 +7908,7 @@ fn present_bad_creditor_name_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -7911,7 +8017,7 @@ fn present_bad_intermediary_agent_3_bic_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -7923,7 +8029,7 @@ fn present_bad_intermediary_agent_3_bic_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -8032,7 +8138,7 @@ fn present_bad_ultimate_creditor_name_makes_message_invalid() {
         b"",
         false,
         b"",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         false,
         b"",
         false,
@@ -8044,7 +8150,7 @@ fn present_bad_ultimate_creditor_name_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         false,
         b"",
@@ -8153,7 +8259,7 @@ fn ultimate_debtor_at_both_levels_makes_message_invalid() {
         b"John Doe",
         true,
         b"FR",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         true,
         b"Jane Doe",
         true,
@@ -8165,7 +8271,7 @@ fn ultimate_debtor_at_both_levels_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         true,
         b"DEUTDEFF",
@@ -8274,7 +8380,7 @@ fn instruction_for_debtor_agent_at_both_levels_makes_message_invalid() {
         b"John Doe",
         true,
         b"FR",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         true,
         b"Jane Doe",
         true,
@@ -8286,7 +8392,7 @@ fn instruction_for_debtor_agent_at_both_levels_makes_message_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         true,
         b"DEUTDEFF",
@@ -8395,7 +8501,7 @@ fn ultimate_debtor_at_payment_level_only_makes_message_valid() {
         b"John Doe",
         true,
         b"FR",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         true,
         b"Jane Doe",
         true,
@@ -8407,7 +8513,7 @@ fn ultimate_debtor_at_payment_level_only_makes_message_valid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         true,
         b"DEUTDEFF",
@@ -8516,7 +8622,7 @@ fn ultimate_debtor_at_credit_transfer_level_only_makes_message_valid() {
         b"John Doe",
         true,
         b"FR",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         true,
         b"Jane Doe",
         true,
@@ -8528,7 +8634,7 @@ fn ultimate_debtor_at_credit_transfer_level_only_makes_message_valid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         true,
         b"DEUTDEFF",
@@ -8637,7 +8743,7 @@ fn instruction_for_debtor_agent_at_credit_transfer_level_only_makes_message_vali
         b"John Doe",
         true,
         b"FR",
-        b"DEUTDEFF",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
         true,
         b"Jane Doe",
         true,
@@ -8649,7 +8755,7 @@ fn instruction_for_debtor_agent_at_credit_transfer_level_only_makes_message_vali
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         true,
         b"DEUTDEFF",
@@ -8739,7 +8845,7 @@ fn present_bad_tax_sequence_number_makes_credit_transfer_invalid() {
         b"MSG-REF-001",
         b"6284534.12",
         b"EUR",
-        b"DE89370400440532013000",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
         true,
         b"DEUTDEFF",
@@ -8859,4 +8965,403 @@ fn fractional_sequence_number_is_invalid() {
 #[total]
 fn non_digit_sequence_number_is_invalid() {
     assert!(!is_valid_sequence_number(b"1A"));
+}
+
+// ---- Accounts.
+
+#[total]
+fn iban_account<'a>(number: &'a [u8]) -> CashAccount<'a>
+    ensures { specs.account_ok result ≡ specs.iban_ok number.now }
+{
+    CashAccount { id: Some(AccountId::Iban(number)), kind: None, currency: None, name: None, proxy: None }
+}
+
+#[test]
+#[total]
+fn non_iban_creditor_account_is_valid() {
+    let other = CashAccount {
+        id: Some(AccountId::Other(b"123456789", None, None)),
+        kind: None,
+        currency: None,
+        name: None,
+        proxy: None,
+    };
+    assert!(is_valid_transfer_accounts(Some(other), false, None, false, None, false, None, None));
+}
+
+#[test]
+#[total]
+fn absent_creditor_account_is_valid() {
+    assert!(is_valid_transfer_accounts(None, false, None, false, None, false, None, None));
+}
+
+#[test]
+#[total]
+fn intermediary_account_without_its_agent_is_invalid() {
+    let account = iban_account(b"GB82WEST12345698765432");
+    assert!(!is_valid_transfer_accounts(None, false, Some(account), false, None, false, None, None));
+}
+
+#[test]
+#[total]
+fn second_intermediary_account_with_its_agent_is_valid() {
+    let account = iban_account(b"GB82WEST12345698765432");
+    assert!(is_valid_transfer_accounts(None, true, None, true, Some(account), false, None, None));
+}
+
+#[test]
+#[total]
+fn charges_agent_without_charges_account_is_invalid() {
+    let debtor = iban_account(b"GB82WEST12345698765432");
+    assert!(!is_valid_payment_accounts(debtor, None, None, true));
+}
+
+#[test]
+#[total]
+fn debtor_account_alone_is_valid() {
+    let debtor = iban_account(b"GB82WEST12345698765432");
+    assert!(is_valid_payment_accounts(debtor, None, None, false));
+}
+
+#[test]
+#[total]
+fn bad_debtor_iban_is_invalid() {
+    let debtor = iban_account(b"GB83WEST12345698765432");
+    assert!(!is_valid_payment_accounts(debtor, None, None, false));
+}
+
+#[test]
+#[total]
+fn charges_agent_with_account_makes_payment_instruction_valid() {
+    assert!(is_valid_payment_instruction(
+        b"PMTINF-REF-001",
+        true,
+        b"5",
+        true,
+        b"6284534.12",
+        true,
+        b"2023-05-01",
+        true,
+        b"Please process urgently",
+        true,
+        b"John Doe",
+        true,
+        b"FR",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, Some(iban_account(b"DE89370400440532013000")),
+        true,
+        b"Jane Doe",
+        true,
+        b"GB",
+        true,
+        b"DEUTDEFF",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"Acme Creditor Ltd",
+        true,
+        b"GB",
+        true,
+        b"Acme Ultimate Creditor",
+        true,
+        b"FR",
+        true,
+        b"Please advise by phone",
+        true,
+        b"EUR", false, b"",
+        true,
+        b"CONTRACT-REF-001",
+        true,
+        b"MANDATE-REF-001",
+        true,
+        b"2023-01-15",
+        true,
+        b"2023-01-20T10:00:00",
+        true,
+        b"signature-bytes",
+        true,
+        b"2023-02-01",
+        true,
+        b"2023-12-01",
+        true,
+        b"CRED-TAX-001",
+        true,
+        b"CRED-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"DEBT-TAX-001",
+        true,
+        b"DEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"ULTDEBT-TAX-001",
+        true,
+        b"ULTDEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"Zone-A",
+        true,
+        b"Tax reference for this payment",
+        true,
+        b"Method-A",
+        true,
+        b"6284534.12",
+        true,
+        b"628.45",
+        true,
+        b"2023-07-01",
+        false, b"",
+        true,
+        b"CHQ-NUM-001",
+        true,
+        b"FORM-A",
+        true,
+        b"Zone-B",
+        true,
+        b"London",
+        true,
+        b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
+        false,
+        false,
+        false,
+    ));
+}
+
+#[test]
+#[total]
+fn charges_agent_without_account_makes_payment_instruction_invalid() {
+    assert!(!is_valid_payment_instruction(
+        b"PMTINF-REF-001",
+        true,
+        b"5",
+        true,
+        b"6284534.12",
+        true,
+        b"2023-05-01",
+        true,
+        b"Please process urgently",
+        true,
+        b"John Doe",
+        true,
+        b"FR",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013000"), None, None,
+        true,
+        b"Jane Doe",
+        true,
+        b"GB",
+        true,
+        b"DEUTDEFF",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"Acme Creditor Ltd",
+        true,
+        b"GB",
+        true,
+        b"Acme Ultimate Creditor",
+        true,
+        b"FR",
+        true,
+        b"Please advise by phone",
+        true,
+        b"EUR", false, b"",
+        true,
+        b"CONTRACT-REF-001",
+        true,
+        b"MANDATE-REF-001",
+        true,
+        b"2023-01-15",
+        true,
+        b"2023-01-20T10:00:00",
+        true,
+        b"signature-bytes",
+        true,
+        b"2023-02-01",
+        true,
+        b"2023-12-01",
+        true,
+        b"CRED-TAX-001",
+        true,
+        b"CRED-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"DEBT-TAX-001",
+        true,
+        b"DEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"ULTDEBT-TAX-001",
+        true,
+        b"ULTDEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"Zone-A",
+        true,
+        b"Tax reference for this payment",
+        true,
+        b"Method-A",
+        true,
+        b"6284534.12",
+        true,
+        b"628.45",
+        true,
+        b"2023-07-01",
+        false, b"",
+        true,
+        b"CHQ-NUM-001",
+        true,
+        b"FORM-A",
+        true,
+        b"Zone-B",
+        true,
+        b"London",
+        true,
+        b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
+        false,
+        false,
+        false,
+    ));
+}
+
+#[test]
+#[total]
+fn bad_debtor_iban_makes_payment_instruction_invalid() {
+    assert!(!is_valid_payment_instruction(
+        b"PMTINF-REF-001",
+        true,
+        b"5",
+        true,
+        b"6284534.12",
+        true,
+        b"2023-05-01",
+        true,
+        b"Please process urgently",
+        true,
+        b"John Doe",
+        true,
+        b"FR",
+        b"DEUTDEFF", iban_account(b"DE89370400440532013001"), None, None,
+        true,
+        b"Jane Doe",
+        true,
+        b"GB",
+        false,
+        b"",
+        false,
+        b"2023-06-15",
+        b"MSG-REF-001",
+        b"6284534.12",
+        b"EUR",
+        Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"DEUTDEFF",
+        true,
+        b"Acme Creditor Ltd",
+        true,
+        b"GB",
+        true,
+        b"Acme Ultimate Creditor",
+        true,
+        b"FR",
+        true,
+        b"Please advise by phone",
+        true,
+        b"EUR", false, b"",
+        true,
+        b"CONTRACT-REF-001",
+        true,
+        b"MANDATE-REF-001",
+        true,
+        b"2023-01-15",
+        true,
+        b"2023-01-20T10:00:00",
+        true,
+        b"signature-bytes",
+        true,
+        b"2023-02-01",
+        true,
+        b"2023-12-01",
+        true,
+        b"CRED-TAX-001",
+        true,
+        b"CRED-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"DEBT-TAX-001",
+        true,
+        b"DEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"ULTDEBT-TAX-001",
+        true,
+        b"ULTDEBT-REG-001",
+        true,
+        b"ITax",
+        true,
+        b"Zone-A",
+        true,
+        b"Tax reference for this payment",
+        true,
+        b"Method-A",
+        true,
+        b"6284534.12",
+        true,
+        b"628.45",
+        true,
+        b"2023-07-01",
+        false, b"",
+        true,
+        b"CHQ-NUM-001",
+        true,
+        b"FORM-A",
+        true,
+        b"Zone-B",
+        true,
+        b"London",
+        true,
+        b"2023-08-01",
+        true,
+        b"Please settle invoice INV-2023-001",
+        false,
+        false,
+        false,
+    ));
 }

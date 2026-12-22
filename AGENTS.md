@@ -31,7 +31,7 @@ gap, over-restrictive rather than unsafe, not yet fixed since fixing it
 means adding a scalar-value-counting primitive this project doesn't have
 yet and changing a function every dependent crate already reuses; see
 `is_valid_name`'s own note below, which shares the exact same gap) are
-the first seven proved crates, each with
+the first seven proved crates (`common/account`, below, is the eighth), each with
 proved `#[test]` vectors against real-world examples (the first four also
 have a `demo/`, from before demos were dropped as redundant — see
 "Trusting a proof" below). `messages/pain/pain.001/` is the first message
@@ -79,12 +79,7 @@ flag), and `RequestedExecutionDate` (a
 `common/datetime`, modeled as a boolean discriminant plus the one string
 it selects); not yet covered: `BatchBooking` (a plain indicator — no
 shape to formalize),
-`RequestedAdviceType`, `PaymentTypeInformation`, `DebtorAccount`,
-`DebtorAgentAccount`, `ChargesAccount` (both `CashAccount40` — a choice
-between an IBAN and an `Other` generic identifier, plus optional
-type/currency/name/proxy sub-fields — genuinely a new choice-type design
-decision, not a direct reuse, so left for deliberate review rather than
-unattended work), and
+`RequestedAdviceType`, `PaymentTypeInformation`, and
 `PaymentMethod` (its `PaymentMethod3Code` enumeration's wire-format
 values aren't in the eRepository export this project uses, only the
 long-form code names, so not modeled without an authoritative source for
@@ -92,10 +87,7 @@ the actual codes). `CreditTransferTransactionInformation`
 (`CreditTransferTransaction76`, per transaction, repeatable —
 repetition/grouping itself out of scope, one transaction modeled as a
 flat bag of fields): `EndToEndIdentification` (via `common/text`) +
-amount + currency + creditor IBAN (a pre-existing simplification —
-`CreditorAccount`'s real type is `CashAccount40`, the same IBAN-vs-`Other`
-choice type left open for `DebtorAccount`/`ChargesAccount`, not revisited
-here) + creditor BIC, plus `IntermediaryAgent1`/`2`/`3` (each the exact
+amount + currency + `CreditorAccount` + creditor BIC, plus `IntermediaryAgent1`/`2`/`3` (each the exact
 same `BranchAndFinancialInstitutionIdentification8` type as
 `CreditorAgent`, a separate optional BICFI-only slice per agent, now also
 cross-checked against each other: `IntermediaryAgent2Rule`/
@@ -199,13 +191,27 @@ sub-fields (see above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
 sub-fields (see above), `RemittanceInformation`'s own `Structured`
 sub-field (see above), and `RelatedRemittanceInformation` in full (see
 above),
-`CreditorAgentAccount` and the three
-`IntermediaryAgent` accounts (all `CashAccount40`), and `Purpose`/
+`Purpose`/
 `RegulatoryReporting`. No postal addresses anywhere. `tests/smoke` still
 just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) — it's
 not a template for real work; `common/bic`, `common/iban`,
 `common/currency`, `common/amount`, `common/date`, `common/datetime`,
 `common/text` and `messages/pain/pain.001` are.
+
+`common/account` is the eRepository's `CashAccount40`, the type of every
+account in `pain.001`: an optional identification (IBAN, checked by
+`common/iban`, or `Other`: 1 to 34 characters with optional scheme name and
+issuer), type, currency, name (`Max70Text`) and proxy, with
+`IdentificationOrProxyPresenceRule` (identification or proxy present).
+External codes are checked for 1 to 4 characters, not list membership. It
+is this project's first crate over structs and enums, and it lives in
+`common/` although only `pain.001` uses it so far, to prove the type on its
+own. `pain.001` uses it for `DebtorAccount` (mandatory),
+`DebtorAgentAccount`, `ChargesAccount`, `CreditorAccount`,
+`CreditorAgentAccount` and the three `IntermediaryAgent` accounts, and
+checks that an intermediary agent's account comes only with its agent and
+that `ChargesAccountAgent` comes only with a `ChargesAccount`. The cheque
+rules on `CreditorAccount` depend on `PaymentMethod`, so they aren't checked.
 
 ## Toolchain
 

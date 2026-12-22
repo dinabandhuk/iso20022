@@ -1,0 +1,52 @@
+from Prim.Native.Nat use ℕ
+from RattleOwnership.References use RefValue
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, leb, ◌&&◌, ◌||◌
+from native.List use length
+from Rattle.iban.specs use valid as valid_iban
+from Rattle.text.specs use valid as valid_max35
+from Rattle.currency.specs use valid as valid_currency
+from Rattle.account.types use AccountId, CashAccount, Code, CodeOrProprietary, Iban, Other, Proprietary, Proxy
+
+-- A text of 1 to `max` characters (the eRepository's minLength and maxLength).
+abbrev pub bounded : ℕ → List ℕ → Bool
+bounded max s = leb 1 (length s) && leb (length s) max
+
+abbrev pub valid_code : Option CodeOrProprietary → Bool
+valid_code None = true
+valid_code (Some (Code code)) = bounded 4 code.now
+valid_code (Some (Proprietary text)) = valid_max35 text.now
+
+abbrev pub valid_issuer : Option (RefValue (List ℕ)) → Bool
+valid_issuer None = true
+valid_issuer (Some name) = valid_max35 name.now
+
+abbrev pub valid_id : Option AccountId → Bool
+valid_id None = true
+valid_id (Some (Iban number)) = valid_iban number.now
+valid_id (Some (Other id scheme issuer)) =
+    bounded 34 id.now && valid_code scheme && valid_issuer issuer
+
+abbrev pub valid_currency_of : Option (RefValue (List ℕ)) → Bool
+valid_currency_of None = true
+valid_currency_of (Some code) = valid_currency code.now
+
+abbrev pub valid_name : Option (RefValue (List ℕ)) → Bool
+valid_name None = true
+valid_name (Some name) = bounded 70 name.now
+
+abbrev pub valid_proxy : Option Proxy → Bool
+valid_proxy None = true
+valid_proxy (Some proxy) = valid_code proxy.kind && bounded 2048 proxy.id.now
+
+abbrev pub present : {A B : Type 0} → Option A → Option B → Bool
+present None None = false
+present _ _ = true
+
+abbrev pub valid : CashAccount → Bool
+valid account =
+    present account.id account.proxy
+        && valid_id account.id
+        && valid_code account.kind
+        && valid_currency_of account.currency
+        && valid_name account.name
+        && valid_proxy account.proxy

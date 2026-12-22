@@ -1,5 +1,6 @@
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, drop, ◌&&◌, ◌+◌, ◌-◌, ◌∷◌, []
+from Rattle.account.types use CashAccount
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, drop, ◌&&◌, ◌+◌, ◌-◌, ◌∷◌, []
 from native.List use get_or, length
 
 abbrev pub is_digit : ℕ → Bool
@@ -188,8 +189,42 @@ valid_cheque_instruction
         && cond print_location_present (Rattle.text.specs.valid print_location) true
         && cond cheque_maturity_date_present (Rattle.date.specs.valid cheque_maturity_date) true
 
+abbrev pub iban_ok : List ℕ → Bool
+iban_ok number = Rattle.iban.specs.valid number
+
+abbrev pub account_ok : CashAccount → Bool
+account_ok value = Rattle.account.specs.valid value
+
+abbrev pub valid_optional_account : Option CashAccount → Bool
+valid_optional_account None = true
+valid_optional_account (Some value) = account_ok value
+
+abbrev pub valid_agent_account : Bool → Option CashAccount → Bool
+valid_agent_account _ None = true
+valid_agent_account agent_present (Some value) = agent_present && account_ok value
+
+abbrev pub valid_transfer_accounts :
+    Option CashAccount → Bool → Option CashAccount → Bool → Option CashAccount →
+    Bool → Option CashAccount → Option CashAccount → Bool
+valid_transfer_accounts creditor present_1 account_1 present_2 account_2 present_3 account_3 creditor_agent =
+    valid_optional_account creditor
+        && valid_agent_account present_1 account_1
+        && valid_agent_account present_2 account_2
+        && valid_agent_account present_3 account_3
+        && valid_optional_account creditor_agent
+
+abbrev pub charges_given : Bool → Option CashAccount → Bool
+charges_given agent_present None = cond agent_present false true
+charges_given _ (Some value) = account_ok value
+
+abbrev pub valid_payment_accounts :
+    CashAccount → Option CashAccount → Option CashAccount → Bool → Bool
+valid_payment_accounts debtor debtor_agent charges charges_agent_present =
+    account_ok debtor && valid_optional_account debtor_agent && charges_given charges_agent_present charges
+
 abbrev pub valid_credit_transfer :
-    List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Bool →
+    List ℕ → List ℕ → List ℕ → Option CashAccount → Option CashAccount → Option CashAccount →
+    Option CashAccount → Option CashAccount → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
@@ -202,11 +237,12 @@ abbrev pub valid_credit_transfer :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool
+    List ℕ → Bool → List ℕ → Bool
 valid_credit_transfer
     end_to_end_id amount
-    currency creditor_iban
+    currency creditor_account
+    intermediary_agent_1_account intermediary_agent_2_account
+    intermediary_agent_3_account creditor_agent_account
     creditor_bic intermediary_agent_1_bic_present
     intermediary_agent_1_bic intermediary_agent_2_bic_present
     intermediary_agent_2_bic intermediary_agent_3_bic_present
@@ -246,12 +282,16 @@ valid_credit_transfer
     regional_clearing_zone print_location_present
     print_location cheque_maturity_date_present
     cheque_maturity_date remittance_information_unstructured_present
-    remittance_information_unstructured
- =
+    remittance_information_unstructured =
     Rattle.text.specs.valid end_to_end_id
         && Rattle.amount.specs.valid amount
         && Rattle.currency.specs.valid currency
-        && Rattle.iban.specs.valid creditor_iban
+        && valid_transfer_accounts
+            creditor_account
+            intermediary_agent_1_bic_present intermediary_agent_1_account
+            intermediary_agent_2_bic_present intermediary_agent_2_account
+            intermediary_agent_3_bic_present intermediary_agent_3_account
+            creditor_agent_account
         && Rattle.bic.specs.valid creditor_bic
         && cond intermediary_agent_1_bic_present (Rattle.bic.specs.valid intermediary_agent_1_bic) true
         && cond intermediary_agent_2_bic_present (Rattle.bic.specs.valid intermediary_agent_2_bic) true
@@ -309,23 +349,24 @@ valid_requested_execution_date is_datetime s =
 abbrev pub valid_payment_instruction :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → List ℕ → List ℕ →
-    List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → List ℕ → CashAccount → Option CashAccount → Option CashAccount → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → Bool → Bool →
-    Bool
+    List ℕ → List ℕ → List ℕ → List ℕ → Option CashAccount → Option CashAccount →
+    Option CashAccount → Option CashAccount → Option CashAccount → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → Bool →
+    Bool → Bool
 valid_payment_instruction
     payment_information_identification payment_information_number_of_transactions_present
     payment_information_number_of_transactions payment_information_control_sum_present
@@ -334,54 +375,57 @@ valid_payment_instruction
     instruction_for_debtor_agent debtor_name_present
     debtor_name debtor_country_of_residence_present
     debtor_country_of_residence debtor_agent_bic
-    ultimate_debtor_name_present ultimate_debtor_name
-    ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence
-    charges_account_agent_bic_present charges_account_agent_bic
-    requested_execution_date_is_datetime requested_execution_date
-    end_to_end_id amount
-    currency creditor_iban
-    creditor_bic intermediary_agent_1_bic_present
-    intermediary_agent_1_bic intermediary_agent_2_bic_present
-    intermediary_agent_2_bic intermediary_agent_3_bic_present
-    intermediary_agent_3_bic creditor_name_present
-    creditor_name creditor_country_of_residence_present
-    creditor_country_of_residence ultimate_creditor_name_present
-    ultimate_creditor_name ultimate_creditor_country_of_residence_present
-    ultimate_creditor_country_of_residence instruction_for_creditor_agent_present
-    instruction_for_creditor_agent exchange_rate_unit_currency_present
-    exchange_rate_unit_currency exchange_rate_present
-    exchange_rate exchange_rate_contract_identification_present
-    exchange_rate_contract_identification mandate_identification_present
-    mandate_identification mandate_date_of_signature_present
-    mandate_date_of_signature mandate_date_of_verification_present
-    mandate_date_of_verification mandate_electronic_signature_present
-    mandate_electronic_signature mandate_first_payment_date_present
-    mandate_first_payment_date mandate_final_payment_date_present
-    mandate_final_payment_date tax_creditor_tax_identification_present
-    tax_creditor_tax_identification tax_creditor_registration_identification_present
-    tax_creditor_registration_identification tax_creditor_tax_type_present
-    tax_creditor_tax_type tax_debtor_tax_identification_present
-    tax_debtor_tax_identification tax_debtor_registration_identification_present
-    tax_debtor_registration_identification tax_debtor_tax_type_present
-    tax_debtor_tax_type tax_ultimate_debtor_tax_identification_present
-    tax_ultimate_debtor_tax_identification tax_ultimate_debtor_registration_identification_present
-    tax_ultimate_debtor_registration_identification tax_ultimate_debtor_tax_type_present
-    tax_ultimate_debtor_tax_type tax_administration_zone_present
-    tax_administration_zone tax_reference_number_present
-    tax_reference_number tax_method_present
-    tax_method tax_total_taxable_base_amount_present
-    tax_total_taxable_base_amount tax_total_tax_amount_present
-    tax_total_tax_amount tax_date_present
-    tax_date tax_sequence_number_present
-    tax_sequence_number cheque_number_present
-    cheque_number forms_code_present
-    forms_code regional_clearing_zone_present
-    regional_clearing_zone print_location_present
-    print_location cheque_maturity_date_present
-    cheque_maturity_date remittance_information_unstructured_present
-    remittance_information_unstructured ultimate_debtor_present
-    credit_transfer_ultimate_debtor_present credit_transfer_instruction_for_debtor_agent_present
- =
+    debtor_account debtor_agent_account
+    charges_account ultimate_debtor_name_present
+    ultimate_debtor_name ultimate_debtor_country_of_residence_present
+    ultimate_debtor_country_of_residence charges_account_agent_bic_present
+    charges_account_agent_bic requested_execution_date_is_datetime
+    requested_execution_date end_to_end_id
+    amount currency
+    creditor_account intermediary_agent_1_account
+    intermediary_agent_2_account intermediary_agent_3_account
+    creditor_agent_account creditor_bic
+    intermediary_agent_1_bic_present intermediary_agent_1_bic
+    intermediary_agent_2_bic_present intermediary_agent_2_bic
+    intermediary_agent_3_bic_present intermediary_agent_3_bic
+    creditor_name_present creditor_name
+    creditor_country_of_residence_present creditor_country_of_residence
+    ultimate_creditor_name_present ultimate_creditor_name
+    ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
+    instruction_for_creditor_agent_present instruction_for_creditor_agent
+    exchange_rate_unit_currency_present exchange_rate_unit_currency
+    exchange_rate_present exchange_rate
+    exchange_rate_contract_identification_present exchange_rate_contract_identification
+    mandate_identification_present mandate_identification
+    mandate_date_of_signature_present mandate_date_of_signature
+    mandate_date_of_verification_present mandate_date_of_verification
+    mandate_electronic_signature_present mandate_electronic_signature
+    mandate_first_payment_date_present mandate_first_payment_date
+    mandate_final_payment_date_present mandate_final_payment_date
+    tax_creditor_tax_identification_present tax_creditor_tax_identification
+    tax_creditor_registration_identification_present tax_creditor_registration_identification
+    tax_creditor_tax_type_present tax_creditor_tax_type
+    tax_debtor_tax_identification_present tax_debtor_tax_identification
+    tax_debtor_registration_identification_present tax_debtor_registration_identification
+    tax_debtor_tax_type_present tax_debtor_tax_type
+    tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
+    tax_ultimate_debtor_registration_identification_present tax_ultimate_debtor_registration_identification
+    tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
+    tax_administration_zone_present tax_administration_zone
+    tax_reference_number_present tax_reference_number
+    tax_method_present tax_method
+    tax_total_taxable_base_amount_present tax_total_taxable_base_amount
+    tax_total_tax_amount_present tax_total_tax_amount
+    tax_date_present tax_date
+    tax_sequence_number_present tax_sequence_number
+    cheque_number_present cheque_number
+    forms_code_present forms_code
+    regional_clearing_zone_present regional_clearing_zone
+    print_location_present print_location
+    cheque_maturity_date_present cheque_maturity_date
+    remittance_information_unstructured_present remittance_information_unstructured
+    ultimate_debtor_present credit_transfer_ultimate_debtor_present
+    credit_transfer_instruction_for_debtor_agent_present =
     Rattle.text.specs.valid payment_information_identification
         && cond payment_information_number_of_transactions_present
             (valid_number_of_transactions payment_information_number_of_transactions) true
@@ -392,6 +436,8 @@ valid_payment_instruction
             debtor_name_present debtor_name
             debtor_country_of_residence_present debtor_country_of_residence
         && Rattle.bic.specs.valid debtor_agent_bic
+        && valid_payment_accounts
+            debtor_account debtor_agent_account charges_account charges_account_agent_bic_present
         && valid_initiating_party
             ultimate_debtor_name_present ultimate_debtor_name
             ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence
@@ -401,7 +447,7 @@ valid_payment_instruction
         && cond instruction_for_debtor_agent_present
             (cond credit_transfer_instruction_for_debtor_agent_present false true) true
         && valid_credit_transfer
-            end_to_end_id amount currency creditor_iban creditor_bic
+            end_to_end_id amount currency creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_bic
             intermediary_agent_1_bic_present intermediary_agent_1_bic
             intermediary_agent_2_bic_present intermediary_agent_2_bic
             intermediary_agent_3_bic_present intermediary_agent_3_bic
@@ -461,24 +507,24 @@ abbrev pub valid_message :
     List ℕ → List ℕ → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → List ℕ → Bool →
+    Bool → List ℕ → Bool → List ℕ → List ℕ → CashAccount →
+    Option CashAccount → Option CashAccount → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → List ℕ → List ℕ →
+    List ℕ → Option CashAccount → Option CashAccount → Option CashAccount → Option CashAccount → Option CashAccount →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → Bool → Bool →
-    Bool
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → Bool → Bool → Bool
 valid_message
     message_id creation_date_time
     number_of_transactions control_sum_present
@@ -491,55 +537,57 @@ valid_message
     instruction_for_debtor_agent_present instruction_for_debtor_agent
     debtor_name_present debtor_name
     debtor_country_of_residence_present debtor_country_of_residence
-    debtor_agent_bic ultimate_debtor_name_present
-    ultimate_debtor_name ultimate_debtor_country_of_residence_present
-    ultimate_debtor_country_of_residence charges_account_agent_bic_present
-    charges_account_agent_bic requested_execution_date_is_datetime
-    requested_execution_date end_to_end_id
-    amount currency
-    creditor_iban creditor_bic
-    intermediary_agent_1_bic_present intermediary_agent_1_bic
-    intermediary_agent_2_bic_present intermediary_agent_2_bic
-    intermediary_agent_3_bic_present intermediary_agent_3_bic
-    creditor_name_present creditor_name
-    creditor_country_of_residence_present creditor_country_of_residence
-    ultimate_creditor_name_present ultimate_creditor_name
-    ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
-    instruction_for_creditor_agent_present instruction_for_creditor_agent
-    exchange_rate_unit_currency_present exchange_rate_unit_currency
-    exchange_rate_present exchange_rate
-    exchange_rate_contract_identification_present exchange_rate_contract_identification
-    mandate_identification_present mandate_identification
-    mandate_date_of_signature_present mandate_date_of_signature
-    mandate_date_of_verification_present mandate_date_of_verification
-    mandate_electronic_signature_present mandate_electronic_signature
-    mandate_first_payment_date_present mandate_first_payment_date
-    mandate_final_payment_date_present mandate_final_payment_date
-    tax_creditor_tax_identification_present tax_creditor_tax_identification
-    tax_creditor_registration_identification_present tax_creditor_registration_identification
-    tax_creditor_tax_type_present tax_creditor_tax_type
-    tax_debtor_tax_identification_present tax_debtor_tax_identification
-    tax_debtor_registration_identification_present tax_debtor_registration_identification
-    tax_debtor_tax_type_present tax_debtor_tax_type
-    tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
-    tax_ultimate_debtor_registration_identification_present tax_ultimate_debtor_registration_identification
-    tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
-    tax_administration_zone_present tax_administration_zone
-    tax_reference_number_present tax_reference_number
-    tax_method_present tax_method
-    tax_total_taxable_base_amount_present tax_total_taxable_base_amount
-    tax_total_tax_amount_present tax_total_tax_amount
-    tax_date_present tax_date
-    tax_sequence_number_present tax_sequence_number
-    cheque_number_present cheque_number
-    forms_code_present forms_code
-    regional_clearing_zone_present regional_clearing_zone
-    print_location_present print_location
-    cheque_maturity_date_present cheque_maturity_date
-    remittance_information_unstructured_present remittance_information_unstructured
-    ultimate_debtor_present credit_transfer_ultimate_debtor_present
-    credit_transfer_instruction_for_debtor_agent_present
- =
+    debtor_agent_bic debtor_account
+    debtor_agent_account charges_account
+    ultimate_debtor_name_present ultimate_debtor_name
+    ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence
+    charges_account_agent_bic_present charges_account_agent_bic
+    requested_execution_date_is_datetime requested_execution_date
+    end_to_end_id amount
+    currency creditor_account
+    intermediary_agent_1_account intermediary_agent_2_account
+    intermediary_agent_3_account creditor_agent_account
+    creditor_bic intermediary_agent_1_bic_present
+    intermediary_agent_1_bic intermediary_agent_2_bic_present
+    intermediary_agent_2_bic intermediary_agent_3_bic_present
+    intermediary_agent_3_bic creditor_name_present
+    creditor_name creditor_country_of_residence_present
+    creditor_country_of_residence ultimate_creditor_name_present
+    ultimate_creditor_name ultimate_creditor_country_of_residence_present
+    ultimate_creditor_country_of_residence instruction_for_creditor_agent_present
+    instruction_for_creditor_agent exchange_rate_unit_currency_present
+    exchange_rate_unit_currency exchange_rate_present
+    exchange_rate exchange_rate_contract_identification_present
+    exchange_rate_contract_identification mandate_identification_present
+    mandate_identification mandate_date_of_signature_present
+    mandate_date_of_signature mandate_date_of_verification_present
+    mandate_date_of_verification mandate_electronic_signature_present
+    mandate_electronic_signature mandate_first_payment_date_present
+    mandate_first_payment_date mandate_final_payment_date_present
+    mandate_final_payment_date tax_creditor_tax_identification_present
+    tax_creditor_tax_identification tax_creditor_registration_identification_present
+    tax_creditor_registration_identification tax_creditor_tax_type_present
+    tax_creditor_tax_type tax_debtor_tax_identification_present
+    tax_debtor_tax_identification tax_debtor_registration_identification_present
+    tax_debtor_registration_identification tax_debtor_tax_type_present
+    tax_debtor_tax_type tax_ultimate_debtor_tax_identification_present
+    tax_ultimate_debtor_tax_identification tax_ultimate_debtor_registration_identification_present
+    tax_ultimate_debtor_registration_identification tax_ultimate_debtor_tax_type_present
+    tax_ultimate_debtor_tax_type tax_administration_zone_present
+    tax_administration_zone tax_reference_number_present
+    tax_reference_number tax_method_present
+    tax_method tax_total_taxable_base_amount_present
+    tax_total_taxable_base_amount tax_total_tax_amount_present
+    tax_total_tax_amount tax_date_present
+    tax_date tax_sequence_number_present
+    tax_sequence_number cheque_number_present
+    cheque_number forms_code_present
+    forms_code regional_clearing_zone_present
+    regional_clearing_zone print_location_present
+    print_location cheque_maturity_date_present
+    cheque_maturity_date remittance_information_unstructured_present
+    remittance_information_unstructured ultimate_debtor_present
+    credit_transfer_ultimate_debtor_present credit_transfer_instruction_for_debtor_agent_present =
     valid_group_header
         message_id creation_date_time number_of_transactions control_sum_present control_sum
         initiating_party_name_present initiating_party_name
@@ -553,11 +601,12 @@ valid_message
             debtor_name_present debtor_name
             debtor_country_of_residence_present debtor_country_of_residence
             debtor_agent_bic
+            debtor_account debtor_agent_account charges_account
             ultimate_debtor_name_present ultimate_debtor_name
             ultimate_debtor_country_of_residence_present ultimate_debtor_country_of_residence
             charges_account_agent_bic_present charges_account_agent_bic
             requested_execution_date_is_datetime requested_execution_date
-            end_to_end_id amount currency creditor_iban creditor_bic
+            end_to_end_id amount currency creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_bic
             intermediary_agent_1_bic_present intermediary_agent_1_bic
             intermediary_agent_2_bic_present intermediary_agent_2_bic
             intermediary_agent_3_bic_present intermediary_agent_3_bic

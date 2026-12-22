@@ -1,0 +1,186 @@
+//! `CashAccount40`: the eRepository's account component, used for every account
+//! in `pain.001` (`DebtorAccount`, `CreditorAccount`, the agent accounts, ...).
+//!
+//! An optional identification (an `IBAN2007Identifier`, or a generic
+//! identifier of up to 34 characters with an optional scheme and issuer), type,
+//! currency, name and proxy. Its one checkable rule,
+//! `IdentificationOrProxyPresenceRule`: identification or proxy is present.
+//! `IdentificationAndProxyGuideline` is advice about which of the two to use,
+//! and isn't checked.
+//!
+//! External codes (scheme, account type, proxy type) are checked for the
+//! dictionary's 1 to 4 characters only, not for membership in their lists.
+//! Lengths count bytes, as `common/text` does.
+
+/// A scheme or type, given as an external code or as free text.
+#[derive(Clone, Copy)]
+pub enum CodeOrProprietary<'a> {
+    Code(&'a [u8]),
+    Proprietary(&'a [u8]),
+}
+
+#[derive(Clone, Copy)]
+pub enum AccountId<'a> {
+    Iban(&'a [u8]),
+    /// `GenericAccountIdentification1`: identification, scheme name, issuer.
+    Other(&'a [u8], Option<CodeOrProprietary<'a>>, Option<&'a [u8]>),
+}
+
+/// `ProxyAccountIdentification1`.
+#[derive(Clone, Copy)]
+pub struct Proxy<'a> {
+    pub kind: Option<CodeOrProprietary<'a>>,
+    pub id: &'a [u8],
+}
+
+#[derive(Clone, Copy)]
+pub struct CashAccount<'a> {
+    pub id: Option<AccountId<'a>>,
+    pub kind: Option<CodeOrProprietary<'a>>,
+    pub currency: Option<&'a [u8]>,
+    pub name: Option<&'a [u8]>,
+    pub proxy: Option<Proxy<'a>>,
+}
+
+#[total]
+fn is_bounded(s: &[u8], max: usize) -> bool
+    ensures { result ≡ specs.bounded max s.now }
+{
+    let n = s.len();
+    n >= 1 && n <= max
+}
+
+#[total]
+fn is_valid_code(value: Option<CodeOrProprietary<'_>>) -> bool
+    ensures { result ≡ specs.valid_code value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(code)) => is_bounded(code, 4),
+        Some(CodeOrProprietary::Proprietary(text)) => text::is_valid(text),
+    }
+}
+
+#[total]
+fn is_valid_id(value: Option<AccountId<'_>>) -> bool
+    ensures { result ≡ specs.valid_id value }
+{
+    match value {
+        None => true,
+        Some(AccountId::Iban(number)) => iban::is_valid(number),
+        Some(AccountId::Other(id, scheme, issuer)) => {
+            let issuer_ok = match issuer {
+                None => true,
+                Some(name) => text::is_valid(name),
+            };
+            is_bounded(id, 34) && is_valid_code(scheme) && issuer_ok
+        }
+    }
+}
+
+#[total]
+pub fn is_valid(account: &CashAccount<'_>) -> bool
+    ensures { result ≡ specs.valid account.now }
+{
+    let present = match (account.id, account.proxy) {
+        (None, None) => false,
+        _ => true,
+    };
+    let currency_ok = match account.currency {
+        None => true,
+        Some(code) => currency::is_valid(code),
+    };
+    let name_ok = match account.name {
+        None => true,
+        Some(name) => is_bounded(name, 70),
+    };
+    let proxy_ok = match account.proxy {
+        None => true,
+        Some(proxy) => is_valid_code(proxy.kind) && is_bounded(proxy.id, 2048),
+    };
+    present && is_valid_id(account.id) && is_valid_code(account.kind) && currency_ok && name_ok && proxy_ok
+}
+
+// Proved, not just run. The IBAN is the widely published GB example, and the
+// lengths are the eRepository's own stated bounds.
+
+#[total]
+fn blank<'a>() -> CashAccount<'a>
+    ensures { (result.id ≡ None) × (result.kind ≡ None) × (result.currency ≡ None) × (result.name ≡ None) × (result.proxy ≡ None) }
+{
+    CashAccount { id: None, kind: None, currency: None, name: None, proxy: None }
+}
+
+#[test]
+#[total]
+fn iban_account_is_valid() {
+    let mut account = blank();
+    account.id = Some(AccountId::Iban(b"GB82WEST12345698765432"));
+    assert!(is_valid(&account));
+}
+
+#[test]
+#[total]
+fn iban_with_wrong_check_digits_is_invalid() {
+    let mut account = blank();
+    account.id = Some(AccountId::Iban(b"GB83WEST12345698765432"));
+    assert!(!is_valid(&account));
+}
+
+#[test]
+#[total]
+fn neither_identification_nor_proxy_is_invalid() {
+    let mut account = blank();
+    account.currency = Some(b"EUR");
+    assert!(!is_valid(&account));
+}
+
+#[test]
+#[total]
+fn proxy_alone_is_enough() {
+    let mut account = blank();
+    account.proxy = Some(Proxy { kind: None, id: b"a" });
+    assert!(is_valid(&account));
+}
+
+#[test]
+#[total]
+fn other_identification_of_thirty_four_bytes_is_valid() {
+    let mut account = blank();
+    account.id = Some(AccountId::Other(b"1234567890123456789012345678901234", None, None));
+    assert!(is_valid(&account));
+}
+
+#[test]
+#[total]
+fn other_identification_of_thirty_five_bytes_is_invalid() {
+    let mut account = blank();
+    account.id = Some(AccountId::Other(b"12345678901234567890123456789012345", None, None));
+    assert!(!is_valid(&account));
+}
+
+#[test]
+#[total]
+fn five_byte_scheme_code_is_invalid() {
+    let mut account = blank();
+    account.id = Some(AccountId::Other(b"1", Some(CodeOrProprietary::Code(b"ABCDE")), None));
+    assert!(!is_valid(&account));
+}
+
+#[test]
+#[total]
+fn seventy_one_byte_name_is_invalid() {
+    let mut account = blank();
+    account.id = Some(AccountId::Iban(b"GB82WEST12345698765432"));
+    account.name = Some(b"12345678901234567890123456789012345678901234567890123456789012345678901");
+    assert!(!is_valid(&account));
+}
+
+#[test]
+#[total]
+fn lowercase_currency_is_invalid() {
+    let mut account = blank();
+    account.id = Some(AccountId::Iban(b"GB82WEST12345698765432"));
+    account.currency = Some(b"eur");
+    assert!(!is_valid(&account));
+}

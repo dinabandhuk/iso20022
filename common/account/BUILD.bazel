@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "account",
+    deps = [
+        "//common/currency",
+        "//common/iban",
+        "//common/text",
+        "@rattle//library/std",
+    ],
+)
