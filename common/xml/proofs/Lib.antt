@@ -12,11 +12,11 @@ from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, se
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
-from Rattle.xml.crate.proofs.Lists use typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
+from Rattle.xml.crate.proofs.Lists use get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
 pub ruleset default_tactic = (auto)
@@ -280,3 +280,16 @@ are_currencies_given-returns-clause-sound known _ node index of typed listed tak
             grind (at_bound known.args.types.now node typed, known.loop-node-test.is,
                 known.len.ensures.value)
     in known.loop-node.invariant node inside index of typed listed takes
+
+pub is_at-returns-then-n-m-clause-missed : is_at-returns-then-n-m-clause-missed-goal {𝓁}
+is_at-returns-then-n-m-clause-missed known _ inside there =
+    let long : length known.args.input.now - known.args.pos < length known.args.word.now =
+            grind (known.after-if-pos-n-2.branch, known.len-n.ensures.value, known.len-m.ensures.value)
+    in let last : ℕ = length known.args.word.now - 1
+    in let listed : last < length known.args.word.now = omega
+    in let found = get-within known.args.word.now last listed
+    in let got : get_elem? known.args.input.now (known.args.pos + last) ≡ Some found.0 =
+            there last listed ∙ found.1
+    in let within : known.args.pos + last < length known.args.input.now =
+            at_bound known.args.input.now (known.args.pos + last) got
+    in absurd omega

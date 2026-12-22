@@ -48,7 +48,9 @@ pub struct Document {
 }
 
 #[total]
-fn is_space(c: u8) -> bool {
+fn is_space(c: u8) -> bool
+    ensures white { result ≡ true → specs.space c }
+{
     c == b' ' || c == b'\t' || c == b'\n' || c == b'\r'
 }
 
@@ -64,7 +66,10 @@ fn is_name_byte(c: u8) -> bool {
 
 /// Whether `word` is at `pos`.
 #[total]
-fn is_at(input: &[u8], pos: usize, word: &[u8]) -> bool {
+fn is_at(input: &[u8], pos: usize, word: &[u8]) -> bool
+    ensures matched { result ≡ true → specs.at input.now pos word.now }
+    ensures missed { result ≡ false → pos ≤ length input.now → ¬ specs.at input.now pos word.now }
+{
     let n = input.len();
     let m = word.len();
     if pos > n || n - pos < m {
@@ -237,14 +242,35 @@ fn characters(input: &[u8], start: usize, until: u8, text: &mut Vec<u8>) -> Opti
     Some((pos, blank))
 }
 
-/// The comment at `start`, which may not contain `--`.
+/// Whether the byte at `pos` belongs to a character XML allows: not a control other than white
+/// space, and not the start of `U+FFFE` or `U+FFFF`. The input is known to be UTF-8.
 #[total]
-fn comment(input: &[u8], start: usize) -> Option<usize> {
+fn is_xml_byte(input: &[u8], pos: usize) -> bool
+    ensures allowed { result ≡ true → specs.xml_byte input.now pos }
+{
+    if pos >= input.len() {
+        return false;
+    }
+    let c = input[pos];
+    (c >= 0x20 || is_space(c))
+        && !is_at(input, pos, b"\xEF\xBF\xBE")
+        && !is_at(input, pos, b"\xEF\xBF\xBF")
+}
+
+/// The comment at `start`: its characters are ones XML allows, and no `--` occurs before the
+/// closing `-->`.
+#[total]
+fn comment(input: &[u8], start: usize) -> Option<usize>
+    ensures well_formed { (end : ℕ) → result ≡ Some end → specs.comment_body input.now start end }
+{
     let n = input.len();
     let mut pos = start.checked_add(4)?;
     while pos < n {
         if is_at(input, pos, b"--") {
             return if is_at(input, pos, b"-->") { pos.checked_add(3) } else { None };
+        }
+        if !is_xml_byte(input, pos) {
+            return None;
         }
         pos += 1;
     }
@@ -904,6 +930,16 @@ pub fn parse(input: &[u8]) -> Option<Document> {
         return None;
     }
     Some(document)
+}
+
+#[test]
+fn comment_characters_are_checked() {
+    assert!(accepts(b"<a><!-- fine \t\r\n \xC3\xA9 - --></a>"));
+    assert!(!accepts(b"<a><!-- \x01 --></a>"));
+    assert!(!accepts(b"<a><!-- \x00 --></a>"));
+    assert!(!accepts(b"<a><!-- \xEF\xBF\xBE --></a>"));
+    assert!(!accepts(b"<a><!-- \xEF\xBF\xBF --></a>"));
+    assert!(!accepts(b"<a><!----->"));
 }
 
 // Each case is a rule of XML 1.0, or of the module's subset of it. These run; `parse` has no

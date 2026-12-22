@@ -155,3 +155,26 @@ abbrev pub currencies_given : Document → List ContentType → List ℕ → Typ
 currencies_given document table types =
     (node : ℕ) → (index : ℕ) → (of : ContentType) → get_elem? types node ≡ Some index
         → get_elem? table index ≡ Some of → of.currency ≡ true → has_ccy document node
+
+-- ---- Lexical rules of XML 1.0, over the bytes of an input already known to be UTF-8
+
+-- `word` is at position `pos`.
+abbrev pub at : List ℕ → ℕ → List ℕ → Type 0
+at input pos word = (i : ℕ) → i < length word → get_elem? input (pos + i) ≡ get_elem? word i
+
+-- `S`: space, tab, line feed, carriage return.
+abbrev pub space : ℕ → Type 0
+space c = (c ≡ 32) ⊎ (c ≡ 9) ⊎ (c ≡ 10) ⊎ (c ≡ 13)
+
+-- A byte of a `Char`: no control but white space, and not the start of U+FFFE or U+FFFF.
+abbrev pub xml_byte : List ℕ → ℕ → Type 0
+xml_byte input pos =
+    ((c : ℕ) × (get_elem? input pos ≡ Some c) × ((32 ≤ c) ⊎ space c))
+        × (¬ at input pos [ 239, 191, 190 ]) × (¬ at input pos [ 239, 191, 191 ])
+
+-- `Comment ::= '<!--' ((Char - '-') | ('-' (Char - '-')))* '-->'`, from `start` to `end`: the
+-- characters between are `Char`s, and `--` occurs only where the comment closes.
+abbrev pub comment_body : List ℕ → ℕ → ℕ → Type 0
+comment_body input start end =
+    (close : ℕ) × (end ≡ close + 3) × (start + 4 ≤ close) × at input close [ 45, 45, 62 ]
+        × ((i : ℕ) → start + 4 ≤ i → i < close → xml_byte input i × (¬ at input i [ 45, 45 ]))
