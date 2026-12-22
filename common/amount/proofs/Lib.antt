@@ -2,31 +2,5 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.amount.crate.needs use
-    is_valid-returns-then-not-is_digit-2-goal, is_valid-overflow_add-dots-goal, is_valid-overflow_add-int_digits-goal,
-    is_valid-overflow_add-frac_digits-goal, is_valid-scan-preserved-goal,
-    is_valid-overflow_add-int_digits-then-dots-le1-goal, is_valid-returns-goal
-from native.List use get_elem?-eq-get_or
 
 pub ruleset default_tactic = (auto)
-
-pub is_valid-returns-then-not-is_digit-2 : is_valid-returns-then-not-is_digit-2-goal {𝓁}
-is_valid-returns-then-not-is_digit-2 known = grind (get_elem?-eq-get_or)
-
-pub is_valid-overflow_add-dots : is_valid-overflow_add-dots-goal {𝓁}
-is_valid-overflow_add-dots known = grind (known.scan.invariant.0, known.ranges.s-length)
-
-pub is_valid-overflow_add-int_digits : is_valid-overflow_add-int_digits-goal {𝓁}
-is_valid-overflow_add-int_digits known = grind (known.scan.invariant.0, known.ranges.s-length)
-
-pub is_valid-overflow_add-frac_digits : is_valid-overflow_add-frac_digits-goal {𝓁}
-is_valid-overflow_add-frac_digits known = grind (known.scan.invariant.0, known.ranges.s-length)
-
-pub is_valid-scan-preserved : is_valid-scan-preserved-goal {𝓁}
-is_valid-scan-preserved known = grind (known.scan.invariant.0, known.scan.invariant.1)
-
-pub is_valid-overflow_add-int_digits-then-dots-le1 : is_valid-overflow_add-int_digits-then-dots-le1-goal {𝓁}
-is_valid-overflow_add-int_digits-then-dots-le1 known = grind (known.scan.invariant.0, known.ranges.s-length)
-
-pub is_valid-returns : is_valid-returns-goal {𝓁}
-is_valid-returns known = grind (known.scan.invariant.0, known.scan.invariant.1, get_elem?-eq-get_or)

@@ -1,0 +1,232 @@
+//! XML Schema's `decimal`, with its `totalDigits` and `fractionDigits` facets, for the dictionary's
+//! amounts, rates and quantities.
+//!
+//! The lexical form is an optional sign, then digits with at most one point and at least one digit:
+//! `5`, `+5`, `-5.0`, `.5` and `5.` are all decimals. The facets bound the value's digits, so
+//! leading zeros and the fraction's trailing zeros don't count.
+
+#[total]
+fn is_digit(c: u8) -> bool
+    ensures { result ≡ specs.is_digit c }
+{
+    c >= b'0' && c <= b'9'
+}
+
+#[total]
+pub fn is_valid(s: &[u8], total: usize, fraction: usize) -> bool
+    ensures { result ≡ specs.valid total fraction s.now }
+{
+    let mut first = true;
+    let mut point = false;
+    let mut digit = false;
+    let mut whole: usize = 0;
+    let mut part: usize = 0;
+    let mut zeros: usize = 0;
+    let mut ok = true;
+    for &c in s {
+        if first && (c == b'+' || c == b'-') {
+        } else if c == b'.' {
+            if point {
+                ok = false;
+            }
+            point = true;
+        } else if is_digit(c) {
+            digit = true;
+            if !point {
+                if whole > 0 || c != b'0' {
+                    whole += 1;
+                }
+            } else if c == b'0' {
+                zeros += 1;
+            } else {
+                part += zeros + 1;
+                zeros = 0;
+            }
+        } else {
+            ok = false;
+        }
+        first = false;
+    }
+    ok && digit && part <= fraction && part <= total && whole <= total - part
+}
+
+/// Whether a `-` stands before a digit other than zero.
+#[total]
+pub fn is_below_zero(s: &[u8]) -> bool
+    ensures { result ≡ specs.below_zero s.now }
+{
+    if s.len() == 0 || s[0] != b'-' {
+        return false;
+    }
+    let mut found = false;
+    for &c in s {
+        if c >= b'1' && c <= b'9' {
+            found = true;
+        }
+    }
+    found
+}
+
+// The lexical forms are XML Schema Part 2's, and the bounds are facet definitions at their edges.
+
+#[test]
+#[total]
+fn integer_is_a_decimal() {
+    assert!(is_valid(b"5", 18, 5));
+}
+
+#[test]
+#[total]
+fn plus_sign_is_a_decimal() {
+    assert!(is_valid(b"+5", 18, 5));
+}
+
+#[test]
+#[total]
+fn minus_sign_is_a_decimal() {
+    assert!(is_valid(b"-5.0", 18, 5));
+}
+
+#[test]
+#[total]
+fn leading_point_is_a_decimal() {
+    assert!(is_valid(b".5", 18, 5));
+}
+
+#[test]
+#[total]
+fn trailing_point_is_a_decimal() {
+    assert!(is_valid(b"5.", 18, 5));
+}
+
+#[test]
+#[total]
+fn schema_example_is_a_decimal() {
+    assert!(is_valid(b"-1.23", 18, 5));
+}
+
+#[test]
+#[total]
+fn schema_example_with_zeros_is_a_decimal() {
+    assert!(is_valid(b"+100000.00", 18, 5));
+}
+
+#[test]
+#[total]
+fn leading_zeros_is_a_decimal() {
+    assert!(is_valid(b"0005", 18, 5));
+}
+
+#[test]
+#[total]
+fn empty_is_not_a_decimal() {
+    assert!(!is_valid(b"", 18, 5));
+}
+
+#[test]
+#[total]
+fn sign_alone_is_not_a_decimal() {
+    assert!(!is_valid(b"+", 18, 5));
+}
+
+#[test]
+#[total]
+fn point_alone_is_not_a_decimal() {
+    assert!(!is_valid(b".", 18, 5));
+}
+
+#[test]
+#[total]
+fn two_points_is_not_a_decimal() {
+    assert!(!is_valid(b"1.2.3", 18, 5));
+}
+
+#[test]
+#[total]
+fn two_signs_is_not_a_decimal() {
+    assert!(!is_valid(b"+-1", 18, 5));
+}
+
+#[test]
+#[total]
+fn sign_inside_is_not_a_decimal() {
+    assert!(!is_valid(b"1-", 18, 5));
+}
+
+#[test]
+#[total]
+fn letter_is_not_a_decimal() {
+    assert!(!is_valid(b"1a", 18, 5));
+}
+
+#[test]
+#[total]
+fn exponent_is_not_a_decimal() {
+    assert!(!is_valid(b"1e5", 18, 5));
+}
+
+#[test]
+#[total]
+fn five_fraction_digits_fit() {
+    assert!(is_valid(b"1.00001", 18, 5));
+}
+
+#[test]
+#[total]
+fn six_fraction_digits_do_not_fit() {
+    assert!(!is_valid(b"1.000001", 18, 5));
+}
+
+#[test]
+#[total]
+fn trailing_fraction_zeros_do_not_count() {
+    assert!(is_valid(b"1.000000000", 18, 5));
+}
+
+#[test]
+#[total]
+fn leading_zeros_do_not_count() {
+    assert!(is_valid(b"000000000000000000001", 18, 5));
+}
+
+#[test]
+#[total]
+fn eighteen_digits_fit() {
+    assert!(is_valid(b"123456789012345678", 18, 5));
+}
+
+#[test]
+#[total]
+fn nineteen_digits_do_not_fit() {
+    assert!(!is_valid(b"1234567890123456789", 18, 5));
+}
+
+#[test]
+#[total]
+fn eighteen_digits_with_a_fraction_fit() {
+    assert!(is_valid(b"1234567890123.45678", 18, 5));
+}
+
+#[test]
+#[total]
+fn nineteen_digits_with_a_fraction_do_not_fit() {
+    assert!(!is_valid(b"12345678901234.56789", 18, 5));
+}
+
+#[test]
+#[total]
+fn minus_one_is_below_zero() {
+    assert!(is_below_zero(b"-1"));
+}
+
+#[test]
+#[total]
+fn minus_zero_is_not_below_zero() {
+    assert!(!is_below_zero(b"-0.00"));
+}
+
+#[test]
+#[total]
+fn one_is_not_below_zero() {
+    assert!(!is_below_zero(b"1"));
+}

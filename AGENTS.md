@@ -12,10 +12,14 @@ an incremental fold and an independently-stated textbook definition),
 `common/currency` (ISO 4217 currency code structure, per the eRepository's
 own `[A-Z]{3,3}` `CodeSet` pattern — not membership in the externally
 maintained, time-varying list of currently valid codes, which ISO 20022's
-own dictionary doesn't embed either), `common/amount`
-(`ActiveOrHistoricCurrencyAndAmount`'s decimal-literal shape — non-negative,
-≤18 total digits, ≤5 fraction digits, per the eRepository's own
-`totalDigits`/`fractionDigits`/`minInclusive`), `common/date` (the
+own dictionary doesn't embed either), `common/decimal`
+(XML Schema's `decimal` with the `totalDigits`/`fractionDigits` facets:
+an optional sign, at most one point, at least one digit, so `+5`, `.5` and
+`5.` are accepted; leading zeros and trailing fraction zeros don't count),
+`common/amount` (`ActiveOrHistoricCurrencyAndAmount`'s number: a
+`common/decimal` of at most 18 digits, 5 of them after the point, not below
+zero),
+`common/date` (the
 eRepository's `ISODate`: `YYYY-MM-DD` with real Gregorian calendar bounds,
 leap years included), and `common/datetime` (`ISODateTime`'s local-time
 form only, `YYYY-MM-DDThh:mm:ss` — reuses `common/date` for the date part;
@@ -27,7 +31,7 @@ no further pattern — reused across many ISO 20022 fields, not just
 so `text::is_bounded` also requires well-formed UTF-8, read as table 3-7
 of the Unicode Standard lists it. Its spec is a fold transcribing that
 table; that it agrees with `core`'s `IsUtf8` isn't proved) are
-the first seven proved crates (`common/account`, below, is the eighth), each with
+the first proved crates (`common/account`, below, came later), each with
 proved `#[test]` vectors against real-world examples (the first four also
 have a `demo/`, from before demos were dropped as redundant — see
 "Trusting a proof" below). `messages/pain/pain.001/` is the first message
@@ -40,9 +44,8 @@ its local-time-only scope limit), `NumberOfTransactions`
 `pain.001` itself rather than extracted to `common/`, since no second
 message needs it yet), `ControlSum` (optional — `minOccurs="0"`, modeled
 as a presence flag plus the byte string it selects; its type is
-`DecimalNumber`, which unlike `common/amount`'s
-`ActiveOrHistoricCurrencyAndAmount` allows a leading `-` and up to 17
-fraction digits instead of 5), and `InitiatingParty`, only partially: its
+`DecimalNumber`, which may be negative and has up to 17 fraction
+digits, by `common/decimal`), and `InitiatingParty`, only partially: its
 `Name` field (`Max140Text`, via `common/text`'s `is_bounded`) and its
 `CountryOfResidence` field (`CountryCode`, the eRepository's `[A-Z]{2,2}`
 `CodeSet` — the same fixed-width uppercase shape `common/bic`'s own
@@ -105,13 +108,8 @@ sub-fields: `UnitCurrency`/`ContractIdentification` via the same
 `ActiveOrHistoricCurrencyCode`/`Max35Text` types `common/currency`/
 `common/text` already check, and `ExchangeRate` (a `BaseOneRate` —
 `totalDigits="11" fractionDigits="10"`, no `minInclusive`, so unlike
-`common/amount`'s amount type a leading sign is allowed) via a new
-`is_valid_exchange_rate`, mirroring `is_valid_decimal_number`'s own
-sign/digit/dot-counting body and its `specs.valid_decimal_number`'s
-`decimal_fold`/`has_sign`/`sign_offset` machinery exactly, just with the
-(11, 10) bounds instead of (18, 17) — the same "inline a new bound rather
-than parameterize the existing one" precedent `is_valid_name`/
-`is_valid_electronic_signature` already set. `RateType` (an unconfirmed
+`common/amount`'s amount type it may be negative), by
+`common/decimal` with those bounds. `RateType` (an unconfirmed
 external codelist) is the only sub-field still left out), and
 `MandateRelatedInformation`
 (`CreditTransferMandateData1`'s sub-fields; six as flat parameters: `MandateIdentification`
@@ -200,9 +198,7 @@ doesn't change every call: `ForwardingAgent`, `InitiationSource`,
 `Amount` is the whole `AmountType4Choice`, instructed or equivalent. A code
 list's wire values are in its parent code set, named by its `trace`
 attribute. Still not modeled: `SupplementaryData` (open content) and repeats
-of `InstructionForCreditorAgent` and `Unstructured`. The decimal checks are
-narrower than `xs:decimal`: they refuse `+5`, `.5` and `5.`, and count
-leading zeros as digits.
+of `InstructionForCreditorAgent` and `Unstructured`.
 
 `PaymentTypeInformation` is checked at both levels for `LocalInstrument`
 and `CategoryPurpose` (code of at most 35 and 4 characters, or

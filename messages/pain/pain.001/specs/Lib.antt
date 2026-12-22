@@ -30,40 +30,8 @@ valid_sequence_number s =
     let n = length s in
     leb 1 n && leb n 18 && fold true s
 
-abbrev pub is_dot : ℕ → Bool
-is_dot c = eqb c 46
-
--- Mirrors common::amount's step/fold shape exactly (dots seen, digits
--- before the first dot, digits after it, all-digits-or-dots-so-far flag),
--- but over the slice after an optional leading sign, and with the
--- different (18, 17) total/fraction bounds DecimalNumber allows.
-
-abbrev pub decimal_step : (ℕ × ℕ × ℕ × Bool) → ℕ → (ℕ × ℕ × ℕ × Bool)
-decimal_step st c =
-    cond (is_dot c) (st.0 + 1, st.1, st.2, st.3)
-        (cond (is_digit c)
-            (cond (eqb st.0 0) (st.0, st.1 + 1, st.2, st.3) (st.0, st.1, st.2 + 1, st.3))
-            (st.0, st.1, st.2, false))
-
-abbrev pub decimal_fold : (ℕ × ℕ × ℕ × Bool) → List ℕ → (ℕ × ℕ × ℕ × Bool)
-decimal_fold st [] = st
-decimal_fold st (c ∷ rest) = decimal_fold (decimal_step st c) rest
-
-abbrev pub has_sign : List ℕ → Bool
-has_sign s = eqb (get_or s 0 0) 45
-
-abbrev pub sign_offset : List ℕ → ℕ
-sign_offset s = cond (has_sign s) 1 0
-
 abbrev pub valid_decimal_number : List ℕ → Bool
-valid_decimal_number s =
-    leb 1 (length s)
-        && (let digits = drop (sign_offset s) s in
-            let dn = length digits in
-            leb 1 dn
-                && is_digit (get_or digits 0 0) && is_digit (get_or digits (dn - 1) 0)
-                && (let final = decimal_fold (0, 0, 0, true) digits in
-                    final.3 && leb final.0 1 && leb (final.1 + final.2) 18 && leb final.2 17))
+valid_decimal_number s = Rattle.decimal.specs.valid 18 17 s
 
 abbrev pub valid_control_sum : Bool → List ℕ → Bool
 valid_control_sum present s = cond present (valid_decimal_number s) true
@@ -74,16 +42,7 @@ valid_control_sum present s = cond present (valid_decimal_number s) true
 -- valid_decimal_number does, just with the different (11, 10) bounds.
 
 abbrev pub valid_exchange_rate : Bool → List ℕ → Bool
-valid_exchange_rate present s =
-    cond present
-        (leb 1 (length s)
-            && (let digits = drop (sign_offset s) s in
-                let dn = length digits in
-                leb 1 dn
-                    && is_digit (get_or digits 0 0) && is_digit (get_or digits (dn - 1) 0)
-                    && (let final = decimal_fold (0, 0, 0, true) digits in
-                        final.3 && leb final.0 1 && leb (final.1 + final.2) 11 && leb final.2 10)))
-        true
+valid_exchange_rate present s = cond present (Rattle.decimal.specs.valid 11 10 s) true
 
 abbrev pub valid_name : List ℕ → Bool
 valid_name s = Rattle.text.specs.bounded 140 s

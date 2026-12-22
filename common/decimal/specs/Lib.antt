@@ -1,0 +1,45 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
+from native.List use get_or, length
+
+-- '+' 43, '-' 45, '.' 46, '0' 48 to '9' 57.
+
+abbrev pub is_digit : ℕ → Bool
+is_digit c = leb 48 c && leb c 57
+
+-- What has been read: whether nothing has, whether a point and a digit have, the significant digits
+-- before the point, those after it up to the last non-zero one, the zeros since, and whether all was
+-- well formed.
+abbrev pub step : (Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool) → ℕ → (Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool)
+step (first, point, digit, whole, part, zeros, ok) c =
+    cond (first && (eqb c 43 || eqb c 45))
+        (false, point, digit, whole, part, zeros, ok)
+    (cond (eqb c 46)
+        (false, true, digit, whole, part, zeros, cond point false ok)
+    (cond (is_digit c)
+        (cond point
+            (cond (eqb c 48)
+                (false, point, true, whole, part, zeros + 1, ok)
+                (false, point, true, whole, part + zeros + 1, 0, ok))
+            (cond (leb 1 whole || cond (eqb c 48) false true)
+                (false, point, true, whole + 1, part, zeros, ok)
+                (false, point, true, whole, part, zeros, ok)))
+        (false, point, digit, whole, part, zeros, false)))
+
+abbrev pub fold : (Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool) → List ℕ → (Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool)
+fold st [] = st
+fold st (c ∷ rest) = fold (step st c) rest
+
+abbrev pub finish : ℕ → ℕ → (Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool) → Bool
+finish total fraction (_, _, digit, whole, part, _, ok) =
+    ok && digit && leb part fraction && leb part total && leb whole (total - part)
+
+abbrev pub valid : ℕ → ℕ → List ℕ → Bool
+valid total fraction s = finish total fraction (fold (true, false, false, 0, 0, 0, true) s)
+
+abbrev pub has_nonzero : List ℕ → Bool
+has_nonzero [] = false
+has_nonzero (c ∷ rest) = (leb 49 c && leb c 57) || has_nonzero rest
+
+abbrev pub below_zero : List ℕ → Bool
+below_zero s = leb 1 (length s) && eqb (get_or s 0 0) 45 && has_nonzero s

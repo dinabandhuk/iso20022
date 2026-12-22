@@ -1,0 +1,21 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.decimal.crate.given use is_valid-given, is_below_zero-given
+from Rattle.decimal.specs use fold, has_nonzero
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use true, false, ◌≡◌, ◌≤◌, ◌+◌, ◌||◌
+from native.List use length
+
+abbrev pub is_valid {𝓁} : is_valid-given {𝓁, _}
+is_valid = record {
+  loop-c = λ now.
+      now.whole + now.part + now.zeros + length now.c-iterator ≤ length now.s.now
+          × fold (now.first, now.point, now.digit, now.whole, now.part, now.zeros, now.ok) now.c-iterator
+              ≡ fold (true, false, false, 0, 0, 0, true) now.s.now;
+}
+
+abbrev pub is_below_zero {𝓁} : is_below_zero-given {𝓁, _}
+is_below_zero = record {
+  loop-c = λ now. (now.found || has_nonzero now.c-iterator) ≡ has_nonzero now.s.now;
+}
