@@ -1,6 +1,7 @@
 from Prim.Native.Nat use ℕ
 from Rattle.account.types use Code, CodeOrProprietary, Proprietary
-from Rattle.mandate.types use Every, Frequency, MandateType, Period, PointInTime
+from Rattle.mandate.types use Every, Frequency, Mandate, MandateType, Period, PointInTime
+from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, ◌&&◌, ◌||◌
 from native.List use get_or, length
 
@@ -63,3 +64,32 @@ abbrev pub mandate_reason : Option CodeOrProprietary → Bool
 mandate_reason None = true
 mandate_reason (Some (Code code)) = Rattle.text.specs.bounded 4 code.now
 mandate_reason (Some (Proprietary free)) = Rattle.text.specs.bounded 70 free.now
+
+abbrev pub optional_text35 : Option (RefValue (List ℕ)) → Bool
+optional_text35 None = true
+optional_text35 (Some free) = Rattle.text.specs.valid free.now
+
+abbrev pub optional_date : Option (RefValue (List ℕ)) → Bool
+optional_date None = true
+optional_date (Some day) = Rattle.date.specs.valid day.now
+
+abbrev pub valid_electronic_signature : List ℕ → Bool
+valid_electronic_signature s =
+    let n = length s in
+    leb 1 n && leb n 10240
+
+abbrev pub verification_ok : Option (RefValue (List ℕ)) → Bool
+verification_ok None = true
+verification_ok (Some at_) = Rattle.datetime.specs.valid at_.now
+
+abbrev pub signature_ok : Option (RefValue (List ℕ)) → Bool
+signature_ok None = true
+signature_ok (Some signature) = valid_electronic_signature signature.now
+
+abbrev pub mandate : Option Mandate → Bool
+mandate None = true
+mandate (Some it) =
+    optional_text35 it.identification && optional_date it.date_of_signature
+        && verification_ok it.date_of_verification && signature_ok it.electronic_signature
+        && optional_date it.first_payment_date && optional_date it.final_payment_date
+        && mandate_type it.kind && frequency it.frequency && mandate_reason it.reason

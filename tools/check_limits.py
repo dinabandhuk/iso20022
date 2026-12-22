@@ -15,6 +15,7 @@ import sys
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
+sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('sweep', os.path.join(os.path.dirname(__file__), 'sweep_reader.py'))
 sweep = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sweep)

@@ -5,6 +5,8 @@ rattle_library(
     visibility = ["//visibility:public"],
     deps = [
         "//common/account",
+        "//common/date",
+        "//common/datetime",
         "//common/decimal",
         "//common/text",
         "@rattle//library/std",

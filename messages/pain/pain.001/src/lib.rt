@@ -2,7 +2,7 @@
 //! payment instructions, each with its transactions, one struct per dictionary component.
 //! `AGENTS.md` lists what is checked and what isn't.
 
-use mandate::{Frequency, MandateType, is_valid_choice, is_mandate_type, is_frequency, is_mandate_reason};
+use mandate::{Frequency, MandateType, Mandate, no_mandate, is_valid_choice, is_mandate};
 use account::{AccountId, CashAccount, CodeOrProprietary};
 use address::{NameAndAddress, PostalAddress, no_address};
 use agent::Agent;
@@ -694,14 +694,6 @@ pub fn is_valid_name(s: &[u8]) -> bool
 }
 
 #[total]
-pub fn is_valid_electronic_signature(s: &[u8]) -> bool
-    ensures { result ≡ specs.valid_electronic_signature s.now }
-{
-    let n = s.len();
-    n >= 1 && n <= 10240
-}
-
-#[total]
 fn is_upper(c: u8) -> bool
     ensures { result ≡ specs.is_upper c }
 {
@@ -744,22 +736,6 @@ pub struct ExchangeRate<'a> {
     pub unit_currency: Option<&'a [u8]>,
     pub rate: Option<&'a [u8]>,
     pub contract_identification: Option<&'a [u8]>,
-}
-
-/// `CreditTransferMandateData1`.
-#[derive(Clone, Copy)]
-pub struct Mandate<'a> {
-    pub identification: Option<&'a [u8]>,
-    pub date_of_signature: Option<&'a [u8]>,
-    pub date_of_verification: Option<&'a [u8]>,
-    /// `Max10KBinary`.
-    pub electronic_signature: Option<&'a [u8]>,
-    pub first_payment_date: Option<&'a [u8]>,
-    pub final_payment_date: Option<&'a [u8]>,
-    /// `Type`.
-    pub kind: Option<MandateType<'a>>,
-    pub frequency: Option<Frequency<'a>>,
-    pub reason: Option<CodeOrProprietary<'a>>,
 }
 
 /// `Cheque19`.
@@ -867,33 +843,6 @@ pub struct Message<'a> {
     pub header: GroupHeader<'a>,
     /// `PaymentInformation`, at least one.
     pub payments: &'a [PaymentInstruction<'a>],
-}
-
-#[total]
-pub fn no_mandate<'a>() -> Mandate<'a>
-    ensures {
-        (result.identification ≡ None)
-            × (result.date_of_signature ≡ None)
-            × (result.date_of_verification ≡ None)
-            × (result.electronic_signature ≡ None)
-            × (result.first_payment_date ≡ None)
-            × (result.final_payment_date ≡ None)
-            × (result.kind ≡ None)
-            × (result.frequency ≡ None)
-            × (result.reason ≡ None)
-    }
-{
-    Mandate {
-        identification: None,
-        date_of_signature: None,
-        date_of_verification: None,
-        electronic_signature: None,
-        first_payment_date: None,
-        final_payment_date: None,
-        kind: None,
-        frequency: None,
-        reason: None,
-    }
 }
 
 #[total]
@@ -1162,34 +1111,6 @@ fn is_optional_date(value: Option<&[u8]>) -> bool
     match value {
         None => true,
         Some(day) => date::is_valid(day),
-    }
-}
-
-#[total]
-fn is_mandate(value: Option<Mandate<'_>>) -> bool
-    ensures { result ≡ specs.mandate value }
-{
-    match value {
-        None => true,
-        Some(it) => {
-            let verification_ok = match it.date_of_verification {
-                None => true,
-                Some(at) => datetime::is_valid(at),
-            };
-            let signature_ok = match it.electronic_signature {
-                None => true,
-                Some(signature) => is_valid_electronic_signature(signature),
-            };
-            is_optional_text35(it.identification)
-                && is_optional_date(it.date_of_signature)
-                && verification_ok
-                && signature_ok
-                && is_optional_date(it.first_payment_date)
-                && is_optional_date(it.final_payment_date)
-                && is_mandate_type(it.kind)
-                && is_frequency(it.frequency)
-                && is_mandate_reason(it.reason)
-        }
     }
 }
 

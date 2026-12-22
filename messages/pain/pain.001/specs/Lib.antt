@@ -1,5 +1,5 @@
 from Prim.Native.Nat use ℕ
-from Rattle.mandate.specs use valid_choice, mandate_type, frequency, mandate_reason
+from Rattle.mandate.specs use valid_choice, mandate
 from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
 from Rattle.address.types use NameAndAddress, PostalAddress
 from Rattle.agent.types use Agent
@@ -7,7 +7,7 @@ from Rattle.party.types use Party
 from Rattle.tax.types use Tax
 from Rattle.remittance.types use Structured
 from Rattle.mandate.types use MandateType
-from Rattle.pain001.types use AdviceType, Amount, AtDateTime, Cheque, CreditorAgentInstruction, CreditTransfer, DebtorAgentInstruction, Equivalent, ExchangeRate, ExecutionDate, GroupHeader, InitiationSource, Instructed, Mandate, Message, OnDate, PaymentInstruction, PaymentType, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData
+from Rattle.pain001.types use AdviceType, Amount, AtDateTime, Cheque, CreditorAgentInstruction, CreditTransfer, DebtorAgentInstruction, Equivalent, ExchangeRate, ExecutionDate, GroupHeader, InitiationSource, Instructed, Message, OnDate, PaymentInstruction, PaymentType, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, drop, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌∷◌, []
 from native.List use get_or, length
@@ -32,11 +32,6 @@ valid_exchange_rate present s = cond present (Rattle.decimal.specs.valid 11 10 s
 
 abbrev pub valid_name : List ℕ → Bool
 valid_name s = Rattle.text.specs.bounded 140 s
-
-abbrev pub valid_electronic_signature : List ℕ → Bool
-valid_electronic_signature s =
-    let n = length s in
-    leb 1 n && leb n 10240
 
 abbrev pub is_upper : ℕ → Bool
 is_upper c = leb 65 c && leb c 90
@@ -364,22 +359,6 @@ exchange_rate_info (Some it) =
 abbrev pub optional_date : Option (RefValue (List ℕ)) → Bool
 optional_date None = true
 optional_date (Some day) = Rattle.date.specs.valid day.now
-
-abbrev pub verification_ok : Option (RefValue (List ℕ)) → Bool
-verification_ok None = true
-verification_ok (Some at_) = Rattle.datetime.specs.valid at_.now
-
-abbrev pub signature_ok : Option (RefValue (List ℕ)) → Bool
-signature_ok None = true
-signature_ok (Some signature) = valid_electronic_signature signature.now
-
-abbrev pub mandate : Option Mandate → Bool
-mandate None = true
-mandate (Some it) =
-    optional_text35 it.identification && optional_date it.date_of_signature
-        && verification_ok it.date_of_verification && signature_ok it.electronic_signature
-        && optional_date it.first_payment_date && optional_date it.final_payment_date
-        && mandate_type it.kind && frequency it.frequency && mandate_reason it.reason
 
 abbrev pub given_value : Option (RefValue (List ℕ)) → Bool
 given_value None = false

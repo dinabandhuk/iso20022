@@ -130,3 +130,102 @@ pub fn is_mandate_reason(value: Option<CodeOrProprietary<'_>>) -> bool
         Some(CodeOrProprietary::Proprietary(free)) => text::is_bounded(free, 70),
     }
 }
+
+#[total]
+fn is_optional_text35(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_text35 value }
+{
+    match value {
+        None => true,
+        Some(free) => text::is_valid(free),
+    }
+}
+
+#[total]
+fn is_optional_date(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_date value }
+{
+    match value {
+        None => true,
+        Some(day) => date::is_valid(day),
+    }
+}
+
+/// `CreditTransferMandateData1`.
+#[derive(Clone, Copy)]
+pub struct Mandate<'a> {
+    pub identification: Option<&'a [u8]>,
+    pub date_of_signature: Option<&'a [u8]>,
+    pub date_of_verification: Option<&'a [u8]>,
+    /// `Max10KBinary`.
+    pub electronic_signature: Option<&'a [u8]>,
+    pub first_payment_date: Option<&'a [u8]>,
+    pub final_payment_date: Option<&'a [u8]>,
+    /// `Type`.
+    pub kind: Option<MandateType<'a>>,
+    pub frequency: Option<Frequency<'a>>,
+    pub reason: Option<CodeOrProprietary<'a>>,
+}
+
+#[total]
+pub fn no_mandate<'a>() -> Mandate<'a>
+    ensures {
+        (result.identification ≡ None)
+            × (result.date_of_signature ≡ None)
+            × (result.date_of_verification ≡ None)
+            × (result.electronic_signature ≡ None)
+            × (result.first_payment_date ≡ None)
+            × (result.final_payment_date ≡ None)
+            × (result.kind ≡ None)
+            × (result.frequency ≡ None)
+            × (result.reason ≡ None)
+    }
+{
+    Mandate {
+        identification: None,
+        date_of_signature: None,
+        date_of_verification: None,
+        electronic_signature: None,
+        first_payment_date: None,
+        final_payment_date: None,
+        kind: None,
+        frequency: None,
+        reason: None,
+    }
+}
+
+#[total]
+pub fn is_valid_electronic_signature(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_electronic_signature s.now }
+{
+    let n = s.len();
+    n >= 1 && n <= 10240
+}
+
+#[total]
+pub fn is_mandate(value: Option<Mandate<'_>>) -> bool
+    ensures { result ≡ specs.mandate value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            let verification_ok = match it.date_of_verification {
+                None => true,
+                Some(at) => datetime::is_valid(at),
+            };
+            let signature_ok = match it.electronic_signature {
+                None => true,
+                Some(signature) => is_valid_electronic_signature(signature),
+            };
+            is_optional_text35(it.identification)
+                && is_optional_date(it.date_of_signature)
+                && verification_ok
+                && signature_ok
+                && is_optional_date(it.first_payment_date)
+                && is_optional_date(it.final_payment_date)
+                && is_mandate_type(it.kind)
+                && is_frequency(it.frequency)
+                && is_mandate_reason(it.reason)
+        }
+    }
+}
