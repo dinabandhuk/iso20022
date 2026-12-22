@@ -3,9 +3,9 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.xml.crate.given use run-given, attributes_from-given, attributes_fit-given, children_fit-given, conforms-given, is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, declaration-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
 use Rattle.xml.crate.given as given
-from RattleGenerated.Prelude use ⊤, Some, take, ◌+◌, ◌<◌, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use ⊤, Some, true, take, ◌+◌, ◌<◌, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from native.List use length, replicate, get_elem?
-from Rattle.xml.specs use names, Siblings, all_above, same_upto, satisfied_upto
+from Rattle.xml.specs use names, Siblings, kept, all_typed, typed_by, satisfied_upto
 
 abbrev pub is_at {𝓁} : is_at-given {𝓁, _}
 is_at = record {
@@ -87,18 +87,22 @@ attributes_fit = record {
 
 abbrev pub children_fit {𝓁} : children_fit-given {𝓁, _}
 children_fit = record {
-  loop-child = λ now. Siblings now.document.now (now.node + 1) now.child (names now.tags)
-    × (now.node < now.child) × all_above now.node now.children;
+  loop-child = λ now. Siblings now.document.now (now.node + 1) now.child now.children (names now.tags);
   loop-child-measure = λ now. now.end - now.child;
-  loop-at = λ now. (length now.types.old ≡ length now.args.types.old) × all_above now.node now.at-iterator × same_upto now.node now.types.old now.args.types.old;
-  loop-at-measure = λ now. length now.at-iterator;
-  loop-field = λ now. (length now.types.old ≡ length now.args.types.old) × (now.node < now.at) × same_upto now.node now.types.old now.args.types.old;
-  loop-field-measure = λ now. length now.field-iterator;
+  loop-k = λ now. (length now.types.old ≡ length now.args.types.old)
+    × kept now.unset now.args.types.old now.types.old
+    × all_typed now.document.now now.own.now now.unset now.types.old now.children now.k;
+  loop-k-measure = λ now. length now.children - now.k;
+  loop-j = λ now. (length now.types.old ≡ length now.args.types.old)
+    × kept now.unset now.args.types.old now.types.old
+    × all_typed now.document.now now.own.now now.unset now.types.old now.children now.k
+    × (now.found ≡ true → typed_by now.document.now now.own.now now.unset now.types.old now.at);
+  loop-j-measure = λ now. length now.own - now.j;
 }
 
 abbrev pub conforms {𝓁} : conforms-given {𝓁, _}
 conforms = record {
-  loop-i = λ now. (now.i ≤ now.n) × (now.types ≡ replicate now.i 0);
+  loop-i = λ now. (now.i ≤ now.n) × (now.types ≡ replicate now.i now.unset);
   loop-i-measure = λ now. now.n - now.i;
   loop-node = λ now. (length now.types ≡ now.n) × (get_elem? now.types 0 ≡ Some 0)
     × satisfied_upto now.document.now now.table.now now.fields.now now.types now.node;

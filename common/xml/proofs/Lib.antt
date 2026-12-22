@@ -2,20 +2,19 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, zero, ℕ
-from RattleGenerated.Prelude use List, [], Some, take, drop, inl, inr, ◌⊎◌, ◌++◌, ◌<◌, true, leb, ◌-◌, ◌+◌, ◌≤◌, ◌≡◌, ◌∷◌
+from RattleGenerated.Prelude use List, [], Some, None, take, drop, inl, inr, ◌⊎◌, ◌++◌, ◌≢◌, ◌<◌, true, leb, ◌-◌, ◌+◌, ◌≤◌, ◌≡◌, ◌∷◌
 from native.List use length, replicate, take-length, get_elem?
 from Rattle.core.specs.Sequences.Slice use between
 from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
-from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_other
-from native.List use drop-take, lengths, length-replicate
-from Rattle.xml.specs use names, chosen, follows, fields_of, all_above, name_of, Siblings, none, more
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
+from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
+from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
-    tag_of-returns-then-node-len-goal, tag_of-returns-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal,
-    children_fit-returns-clause-in_order-goal, children_fit-returns-clause-one_of-goal, children_fit-loop-field-preserved-goal,
-    conforms-loop-i-preserved-goal, conforms-loop-node-init-goal
-from Rattle.xml.crate.proofs.Lists use names-length, names-drop, names-snoc, above-snoc, run-extend, replicate-snoc, first-of-replicate
+    tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal,
+    conforms-loop-i-preserved-goal
+from Rattle.xml.crate.proofs.Lists use typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
 pub ruleset default_tactic = (auto)
@@ -69,110 +68,47 @@ sequence-returns known accepted =
         , ( grind (known.if-n-min.is), known.run-n.ensures.bounded )
         , rest )
 
-pub tag_of-returns-then-node-len : tag_of-returns-then-node-len-goal {𝓁}
-tag_of-returns-then-node-len known it found =
-    grind (found, at_bound known.args.document.now.nodes known.args.node found,
-        known.if-node-len.is, known.len.ensures.value)
+pub tag_of-returns-then-node-len-clause-named : tag_of-returns-then-node-len-clause-named-goal {𝓁}
+tag_of-returns-then-node-len-clause-named known =
+    let none : get_elem? known.args.document.now.nodes known.args.node ≡ None =
+            get_elem?-eq-none known.args.document.now.nodes
+                (grind (known.if-node-len.is, known.len.ensures.value))
+    in ap (name_in known.args.document.now) (sym none)
 
-pub tag_of-returns : tag_of-returns-goal {𝓁}
-tag_of-returns known it found =
-    let same : it ≡ known.element-value.value =
-            grind (known.element-value.is, known.deref-it.ensures.value, found)
-    in let value = known.element-value.value
+pub tag_of-returns-clause-named : tag_of-returns-clause-named-goal {𝓁}
+tag_of-returns-clause-named known =
+    let value = known.element-value.value
     in let text = known.args.document.now.text
-    in let picked : known.index.result.now
-                ≡ between text value.name_start value.name_end =
+    in let found : get_elem? known.args.document.now.nodes known.args.node ≡ Some value =
+            grind (known.element-value.is, known.deref-it.ensures.value)
+    in let picked : known.index.result.now ≡ between text value.name_start value.name_end =
             grind (known.index.ensures.value, known.deref.ensures.value)
     in let ordered : leb value.name_start value.name_end ≡ true =
             grind (known.if-name_start-name_end.is)
     in let inside : leb value.name_end (length text) ≡ true =
             grind (known.if-name_end-len.is, known.len-else-name_start-name_end.ensures.value,
                 known.deref.ensures.value)
-    in let whole : name_of known.args.document.now value
-                ≡ between text value.name_start value.name_end =
+    in let whole : name_of known.args.document.now value ≡ between text value.name_start value.name_end =
             grind_qf only (ordered, inside)
-    in picked ∙ sym whole ∙ ap (name_of known.args.document.now) (sym same)
+    in picked ∙ sym whole ∙ ap (name_in known.args.document.now) (sym found)
 
 pub children_fit-loop-child-init : children_fit-loop-child-init-goal {𝓁}
 children_fit-loop-child-init known =
-    ( none (grind (known.checked_add-child.ensures.value, known.in-Some.is))
+    none (grind (known.checked_add-child.ensures.value, known.in-Some.is))
+        known.new-children.ensures.value
         (grind (known.new-tags.ensures.value))
-    , grind (known.checked_add-child.ensures.value, known.in-Some.is)
-    , subst (all_above known.args.node) (sym known.new-children.ensures.value) tt )
 
 pub children_fit-loop-child-preserved : children_fit-loop-child-preserved-goal {𝓁}
 children_fit-loop-child-preserved known =
     let found : get_elem? known.args.document.now.nodes known.loop-child.child
                 ≡ Some known.element-value-2.value =
             grind (known.element-value-2.is, known.deref-next.ensures.value)
-    in let name = known.tag_of.ensures.value known.element-value-2.value found
-    in let past : known.args.node < known.loop-child.child = known.loop-child.invariant.1
-    in ( more known.loop-child.child known.element-value-2.value (names known.loop-child.tags)
-            known.loop-child.invariant.0 found refl
-            (grind (names-snoc known.loop-child.tags known.tag_of.result,
-                known.push-then-child-len.ensures.value, name))
-       , grind (past, known.if-next-child.is)
-       , subst (all_above known.args.node) (sym known.push.ensures.value)
-            (above-snoc known.args.node known.loop-child.children known.loop-child.child
-                known.loop-child.invariant.2 past) )
-
-pub children_fit-returns-clause-in_order : children_fit-returns-clause-in_order-goal {𝓁}
-children_fit-returns-clause-in_order known accepted kind =
-    let document = known.args.document.now
-    in let fields = known.args.fields.now
-    in let tags = known.loop-child.tags
-    in let element = known.element-value.value
-    in let found : get_elem? document.nodes known.args.node ≡ Some element =
-            grind (known.element-value.is, known.deref-end.ensures.value)
-    in let closed : known.loop-child.child ≡ element.end = grind (known.if-child-end-2.is)
-    in let chain : Siblings document (known.args.node + 1) element.end (names tags) =
-            subst (λ to. Siblings document (known.args.node + 1) to (names tags)) closed
-                known.loop-child.invariant.0
-    in let own : known.index-own.result.now ≡ fields_of known.args.of.first known.args.of.count fields =
-            grind (known.index-own.ensures.value, known.checked_add-last.ensures.value,
-                known.in-Some-checked_add.is,
-                drop-take known.args.of.first (known.args.of.first + known.args.of.count) fields)
-    in elim known.if-choice.branch
-        [ inl way ↦ grind (way.if-choice.is, kind)
-        | inr way ↦ ( names tags, ( element, found, chain )
-            , subst (λ f. follows f (names tags)) own
-                (subst (λ t. follows known.index-own.result.now (names t)) (grind (way.deref-else-choice.ensures.value))
-                    (way.sequence-fits.ensures.value (grind (way.fits-is, known.if-not-fits.is, accepted)))) ) ]
-
-pub children_fit-returns-clause-one_of : children_fit-returns-clause-one_of-goal {𝓁}
-children_fit-returns-clause-one_of known accepted kind =
-    let document = known.args.document.now
-    in let fields = known.args.fields.now
-    in let tags = known.loop-child.tags
-    in let element = known.element-value.value
-    in let found : get_elem? document.nodes known.args.node ≡ Some element =
-            grind (known.element-value.is, known.deref-end.ensures.value)
-    in let closed : known.loop-child.child ≡ element.end = grind (known.if-child-end-2.is)
-    in let chain : Siblings document (known.args.node + 1) element.end (names tags) =
-            subst (λ to. Siblings document (known.args.node + 1) to (names tags)) closed
-                known.loop-child.invariant.0
-    in let own : known.index-own.result.now ≡ fields_of known.args.of.first known.args.of.count fields =
-            grind (known.index-own.ensures.value, known.checked_add-last.ensures.value,
-                known.in-Some-checked_add.is,
-                drop-take known.args.of.first (known.args.of.first + known.args.of.count) fields)
-    in elim known.if-choice.branch
-        [ inl way ↦ ( names tags, ( element, found, chain )
-            , subst (λ f. chosen f (names tags)) own
-                (subst (λ t. chosen known.index-own.result.now (names t)) (grind (way.deref.ensures.value))
-                    (way.choice-fits.ensures.value (grind (way.fits-is, known.if-not-fits.is, accepted)))) )
-        | inr way ↦ grind (way.if-choice.is, kind) ]
-
-pub children_fit-loop-field-preserved : children_fit-loop-field-preserved-goal {𝓁}
-children_fit-loop-field-preserved known =
-    ( elim known.after-if-not-found.branch
-        [ inl way ↦ grind (way.types-is, way.deref_mut.ensures, way.deref_mut.range-last_length,
-                known.loop-field.invariant.0, lengths)
-        | inr way ↦ grind (way.types-is, known.loop-field.invariant.0) ]
-    , known.loop-field.invariant.1
-    , elim known.after-if-not-found.branch
-        [ inl way ↦ (λ k below. grind (way.types-is, way.deref_mut.ensures, at_set_other,
-                known.loop-field.invariant.1, known.loop-field.invariant.2 k below, below))
-        | inr way ↦ (λ k below. grind (way.types-is, known.loop-field.invariant.2 k below)) ] )
+    in let name = known.tag_of.ensures.named ∙ ap (name_in known.args.document.now) found
+    in more known.loop-child.child known.element-value-2.value known.loop-child.children
+        (names known.loop-child.tags) known.loop-child.invariant found refl
+        known.push.ensures.value
+        (grind (names-snoc known.loop-child.tags known.tag_of.result,
+            known.push-then-child-len.ensures.value, name))
 
 pub conforms-loop-i-preserved : conforms-loop-i-preserved-goal {𝓁}
 conforms-loop-i-preserved known =
@@ -180,20 +116,138 @@ conforms-loop-i-preserved known =
     in let next : i + 1 ≡ suc i = omega
     in ( grind (known.loop-i-test.is, known.i.is)
        , known.push.ensures.value
-            ∙ ap (λ xs. xs ++ [ 0 ]) known.loop-i.invariant.1
-            ∙ replicate-snoc i 0
-            ∙ ap (λ m. replicate m 0) (sym next ∙ sym known.i.is) )
+            ∙ ap (λ xs. xs ++ [ known.len-unset.result ]) known.loop-i.invariant.1
+            ∙ replicate-snoc i known.len-unset.result
+            ∙ ap (λ m. replicate m known.len-unset.result) (sym next ∙ sym known.i.is) )
 
-pub conforms-loop-node-init : conforms-loop-node-init-goal {𝓁}
-conforms-loop-node-init known =
-    let types = known.loop-i.types
-    in let n = known.len-n.result
-    in let full : known.loop-i.i ≡ n =
-            grind (known.loop-i-test.is, known.loop-i.invariant.0)
-    in let zeros : types ≡ replicate n 0 =
-            known.loop-i.invariant.1 ∙ ap (λ m. replicate m 0) full
-    in let nonempty : 0 < n =
-            grind (known.has_tag.ensures.in_range, known.if-not-has_tag.is, known.len-n.ensures.value)
-    in ( grind (zeros, length-replicate {A = ℕ} n 0)
-       , ap (λ xs. get_elem? xs 0) zeros ∙ first-of-replicate n nonempty
-       , λ node below. grind (below) )
+
+pub children_fit-loop-j-preserved : children_fit-loop-j-preserved-goal {𝓁}
+children_fit-loop-j-preserved known = elim known.after-if-eq.branch
+    [ inl way ↦
+        let document = known.args.document.now
+        in let own = known.index-own.result.now
+        in let unset = known.args.unset
+        in let at = known.element-value-2.value
+        in let field = known.element-own.value
+        in let types = known.loop-j.types
+        in let empty : get_elem? types at ≡ Some unset =
+                grind (way.element-value-3.is, way.if-deref-unset.is, way.deref-then-at-len.ensures.value)
+        in let written : known.after-if-eq.types ≡ set types at field.of =
+                grind (way.types-is, way.deref_mut.ensures)
+        in let held : kept unset types known.after-if-eq.types =
+                kept-write unset types known.after-if-eq.types at field.of empty written
+        in let now : get_elem? known.after-if-eq.types at ≡ Some field.of =
+                grind (written, way.if-at-len.is, way.len-then-of-unset.ensures.value,
+                    at_set_same types at field.of)
+        in let name : field.tag.now ≡ name_in document (get_elem? document.nodes at) =
+                grind (with_lists, known.eq.ensures.value, way.if-eq.is) ∙ known.tag_of-name.ensures.named
+        in ( grind (written, known.loop-j.invariant.0, lengths)
+           , kept-trans unset known.args.types.old types known.after-if-eq.types known.loop-j.invariant.1 held
+           , λ i below child listed. typed-kept document own unset types known.after-if-eq.types child held
+                (known.loop-j.invariant.2 i below child listed)
+           , λ _. ( known.loop-j.j, field, grind (known.element-own.is), name
+                  , grind (way.if-of-unset.is), now ) )
+    | inr way ↦
+        ( grind (way.types-is, known.loop-j.invariant.0)
+        , subst (kept known.args.unset known.args.types.old) (sym way.types-is) known.loop-j.invariant.1
+        , λ i below child listed.
+            subst (λ t. typed_by known.args.document.now known.index-own.result.now known.args.unset t child)
+                (sym way.types-is) (known.loop-j.invariant.2 i below child listed)
+        , λ found. absurd (grind (found, way.found-is, known.if-not-found.is)) ) ]
+
+pub children_fit-returns-clause-fits : children_fit-returns-clause-fits-goal {𝓁}
+children_fit-returns-clause-fits known accepted =
+    let document = known.args.document.now
+    in let fields = known.args.fields.now
+    in let tags = known.loop-child.tags
+    in let element = known.element-value.value
+    in let own-fields = fields_of known.args.of.first known.args.of.count fields
+    in let found : get_elem? document.nodes known.args.node ≡ Some element =
+            grind (known.element-value.is, known.deref-end.ensures.value)
+    in let closed : known.loop-child.child ≡ element.end = grind (known.if-child-end-2.is)
+    in let chain : Siblings document (known.args.node + 1) element.end known.loop-child.children (names tags) =
+            subst (λ to. Siblings document (known.args.node + 1) to known.loop-child.children (names tags))
+                closed known.loop-child.invariant
+    in let own : known.index-own.result.now ≡ own-fields =
+            grind (known.index-own.ensures.value, known.checked_add-last.ensures.value,
+                known.in-Some-checked_add.is,
+                drop-take known.args.of.first (known.args.of.first + known.args.of.count) fields)
+    in let every : all_typed document own-fields known.args.unset known.args.types.new
+                known.loop-child.children (length known.loop-child.children) =
+            λ i below child listed.
+                let done : i < known.loop-k.k =
+                        grind (below, known.loop-k-test.is, known.len-2.ensures.value)
+                in subst (λ t. typed_by document own-fields known.args.unset t child)
+                    (grind (known.end-types))
+                    (subst (λ o. typed_by document o known.args.unset known.loop-k.types child) own
+                        (known.loop-k.invariant.2 i done child listed))
+    in ( (λ kind. elim known.if-choice.branch
+            [ inl way ↦ absurd (grind (way.if-choice.is, kind))
+            | inr way ↦ ( known.loop-child.children, names tags, ( element, found, chain )
+            , subst (λ f. follows f (names tags)) own
+                (subst (λ t. follows known.index-own.result.now (names t)) (grind (way.deref-else-choice.ensures.value))
+                    (way.sequence-fits.ensures.value (grind (way.fits-is, known.if-not-fits.is, accepted))))
+            , every ) ])
+       , (λ kind. elim known.if-choice.branch
+            [ inl way ↦ ( known.loop-child.children, names tags, ( element, found, chain )
+            , subst (λ f. chosen f (names tags)) own
+                (subst (λ t. chosen known.index-own.result.now (names t)) (grind (way.deref.ensures.value))
+                    (way.choice-fits.ensures.value (grind (way.fits-is, known.if-not-fits.is, accepted))))
+            , every )
+            | inr way ↦ absurd (grind (way.if-choice.is, kind)) ]) )
+
+pub conforms-loop-node-preserved : conforms-loop-node-preserved-goal {𝓁}
+conforms-loop-node-preserved known =
+    let document = known.args.document.now
+    in let table = known.args.table.now
+    in let fields = known.args.fields.now
+    in let before = known.loop-node.types
+    in let node = known.loop-node.node
+    in let size : length before ≡ length document.nodes =
+            grind (known.loop-node.invariant.0, known.len-n.ensures.value)
+    in let inside : node < length before =
+            grind (size, known.loop-node-test.is, known.len-n.ensures.value)
+    in let next : known.node.result ≡ suc node = grind (known.node.is)
+    in let at0 : get_elem? before node ≡ Some known.element-value-3.value =
+            grind (known.element-value-3.is, known.deref-2.ensures.value)
+    in let of = known.element-table.value
+    in let listed : get_elem? table known.element-value-3.value ≡ Some of =
+            grind (known.element-table.is)
+    in let step : (after : List ℕ) → kept (length table) before after → length after ≡ length before
+                → content document fields (length table) after node of
+                → length after ≡ known.len-n.result × get_elem? after 0 ≡ Some 0
+                    × satisfied_upto document table fields after known.node.result =
+            λ after held same holds.
+                ( same ∙ known.loop-node.invariant.0
+                , held 0 0 known.loop-node.invariant.1
+                    (λ same0. absurd (grind (same0, at_bound table known.element-value-3.value listed)))
+                , subst (satisfied_upto document table fields after) (sym next)
+                    (satisfied-step document table fields before after node held
+                        known.loop-node.invariant.2 inside known.element-value-3.value at0
+                        (of, listed, holds)) )
+    in elim known.if-count-eq0.branch
+        [ inl way ↦
+            step known.if-count-eq0.types
+                (subst (kept (length table) before) (sym way.types-is) (kept-same (length table) before))
+                (ap length way.types-is)
+                ( (λ _ it found. grind (found, known.element-value-4.is, known.deref-it.ensures.value,
+                        way.if-has_children.is))
+                , (λ composite. absurd (composite way.if-count-eq0.is)) )
+        | inr way ↦
+            let unset : way.len-else-not-is_blank.result ≡ length table =
+                    grind (way.len-else-not-is_blank.ensures.value)
+            in let written : known.if-count-eq0.types ≡ way.borrow-children_fit.new =
+                    grind (way.types-is)
+            in let held : kept (length table) before known.if-count-eq0.types =
+                    subst (λ u. kept u before known.if-count-eq0.types) unset
+                        (subst (kept way.len-else-not-is_blank.result before) (sym written)
+                            way.children_fit.ensures.earlier_kept)
+            in let same : length known.if-count-eq0.types ≡ length before =
+                    ap length written ∙ way.children_fit.ensures.same_length
+            in let fits : children_fit_type document fields (length table) known.if-count-eq0.types node of =
+                    subst (λ t. children_fit_type document fields (length table) t node of) (sym written)
+                        (subst (λ u. children_fit_type document fields u way.borrow-children_fit.new node of)
+                            unset
+                            (way.children_fit.ensures.fits (grind (way.if-not-children_fit.is))))
+            in step known.if-count-eq0.types held same
+                ( (λ zero. absurd (way.if-count-eq0.is zero)), (λ _. fits) ) ]

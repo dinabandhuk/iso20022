@@ -9,8 +9,8 @@
 //! [`parse`] is proved not to panic and to terminate. What it returns isn't specified yet.
 //! When [`conforms`] accepts, it is proved that every element has been given a type from the table,
 //! the root type 0, and that each element's direct children are what its type allows
-//! (`satisfied_upto` in `specs/Lib.antt`). Not proved: that a child's type is the one its parent's
-//! field names, and the attribute rules.
+//! and that each child has the type given by a field of its parent's type with the child's name
+//! (`satisfied_upto` in `specs/Lib.antt`). Not proved: the attribute rules.
 
 /// An element. Ranges are into [`Document::text`].
 ghost { from native.List use replicate, get_elem?, length };
@@ -591,9 +591,7 @@ fn choice(tags: &[&[u8]], fields: &[Field<'_>]) -> bool
 /// The name of element `node`.
 #[total]
 fn tag_of(document: &Document, node: usize) -> &[u8]
-    ensures {
-        (it : types.Node) → get_elem? document.now.nodes node ≡ Some it → result.now ≡ specs.name_of document.now it
-    }
+    ensures named { result.now ≡ specs.name_in document.now (get_elem? document.now.nodes node) }
 {
     if node >= document.nodes.len() {
         return b"";
@@ -605,7 +603,8 @@ fn tag_of(document: &Document, node: usize) -> &[u8]
     &document.text[it.name_start..it.name_end]
 }
 
-/// Checks the children of `node`, of type `of`, and records each child's type.
+/// Checks the children of `node`, of type `of`, and records each child's type. An element is given
+/// a type only once: `unset` marks one without.
 #[total]
 fn children_fit(
     document: &Document,
@@ -613,18 +612,12 @@ fn children_fit(
     of: Type,
     fields: &[Field<'_>],
     types: &mut Vec<usize>,
+    unset: usize,
 ) -> bool
     ensures same_length { length types.new ≡ length types.old }
-    ensures earlier_kept { specs.same_upto node types.new types.old }
-    ensures in_order {
-        result ≡ true → of.choice ≡ false
-            → (names : List (List ℕ)) × specs.children_named document.now node names
-                × specs.follows (specs.fields_of of.first of.count fields.now) names
-    }
-    ensures one_of {
-        result ≡ true → of.choice ≡ true
-            → (names : List (List ℕ)) × specs.children_named document.now node names
-                × specs.chosen (specs.fields_of of.first of.count fields.now) names
+    ensures earlier_kept { specs.kept unset types.old types.new }
+    ensures fits {
+        result ≡ true → specs.children_fit_type document.now fields.now unset types.new node of
     }
 {
     if node >= document.nodes.len() {
@@ -655,18 +648,24 @@ fn children_fit(
     if !fits {
         return false;
     }
-    for &at in &children {
+    let mut k: usize = 0;
+    while k < children.len() {
+        let at = children[k];
         let name = tag_of(document, at);
         let mut found = false;
-        for field in own {
-            if !found && field.tag == name && at < types.len() {
+        let mut j: usize = 0;
+        while j < own.len() && !found {
+            let field = own[j];
+            if field.tag == name && field.of != unset && at < types.len() && types[at] == unset {
                 types[at] = field.of;
                 found = true;
             }
+            j += 1;
         }
         if !found {
             return false;
         }
+        k += 1;
     }
     true
 }
@@ -693,11 +692,16 @@ pub fn conforms(
     }
     // The type of each element, filled in by its parent before it is reached.
     let mut types: Vec<usize> = Vec::new();
+    let unset = table.len();
     let mut i: usize = 0;
     while i < n {
-        types.push(0);
+        types.push(unset);
         i += 1;
     }
+    if unset == 0 || 0 >= types.len() {
+        return None;
+    }
+    types[0] = 0;
     let mut node: usize = 0;
     while node < n {
         if node >= types.len() || node >= document.nodes.len() || types[node] >= table.len() {
@@ -711,7 +715,7 @@ pub fn conforms(
             }
         } else if !is_blank(&document.text, it.text_start, it.text_end) {
             return None;
-        } else if !children_fit(document, node, of, fields, &mut types) {
+        } else if !children_fit(document, node, of, fields, &mut types, table.len()) {
             return None;
         }
         if !attributes_fit(document, node, of.currency) {

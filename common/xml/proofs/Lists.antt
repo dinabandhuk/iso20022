@@ -1,11 +1,14 @@
 -- Facts about the tag lists that the content-model matcher is proved with.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from RattleGenerated.Prelude use List, [], Option, Some, None, take, drop, refl, ◌∷◌, ◌≡◌, ◌++◌
-from native.List use length, replicate, get_elem?
-from std.Path use ap, ◌∙◌
+from RattleGenerated.Prelude use List, [], Option, Some, None, take, drop, refl, ◌∷◌, ◌≡◌, ◌≢◌, ◌++◌, ◌≤◌
+from native.List use length, replicate, get_elem?, set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_other, at_bound
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, sym, subst, ◌∙◌
 from Rattle.core.crate.declarations use slice-RefSlice-Value
-from Rattle.xml.specs use names, all_above
+from Rattle.xml.specs use names, kept, typed_by, satisfies, satisfied_upto, fields_of
+from Rattle.xml.types use Field, Document, «Type» as ContentType
 
 pub names-length : (tags : List (slice-RefSlice-Value ℕ)) → length (names tags) ≡ length tags
 names-length [] = refl
@@ -38,17 +41,85 @@ unfolding names
 names-snoc [] _ = refl
 names-snoc (head ∷ rest) tag = ap (λ xs. head.now ∷ xs) (names-snoc rest tag)
 
-pub above-snoc : (bound : ℕ) (list : List ℕ) (index : ℕ) → all_above bound list → bound < index
-    → all_above bound (list ++ [ index ])
-above-snoc _ [] _ _ above = (above, tt)
-above-snoc bound (_ ∷ rest) index held above = (held.0, above-snoc bound rest index held.1 above)
-
 pub replicate-snoc : (n : ℕ) (x : ℕ) → replicate n x ++ [ x ] ≡ replicate (suc n) x
 unfolding replicate
 replicate-snoc zero _ = refl
 replicate-snoc (suc n) x = ap (λ xs. x ∷ xs) (replicate-snoc n x)
 
-pub first-of-replicate : (n : ℕ) → 0 < n → get_elem? {A = ℕ} (replicate n 0) 0 ≡ Some 0
-unfolding replicate
-first-of-replicate zero positive = absurd omega
-first-of-replicate (suc _) _ = refl
+-- Typing a child survives any change that leaves set entries alone.
+pub typed-kept : (document : Document) (own : List Field) (unset : ℕ) (before after : List ℕ) (child : ℕ)
+    → kept unset before after → typed_by document own unset before child
+    → typed_by document own unset after child
+typed-kept _ _ _ _ _ child held typed =
+    ( typed.0, typed.1, typed.2, typed.3, typed.4, held child typed.1.of typed.5 typed.4 )
+
+-- Writing into an unset entry leaves the set ones alone.
+pub kept-write : (unset : ℕ) (list after : List ℕ) (position value : ℕ)
+    → get_elem? list position ≡ Some unset → after ≡ set list position value
+    → kept unset list after
+kept-write unset list after position value was written k t found other =
+    let apart : k ≢ position = λ same. other (grind (same, found, was))
+    in grind (written, at_set_other list position k value apart, found)
+
+pub kept-trans : (unset : ℕ) (a b c : List ℕ) → kept unset a b → kept unset b c → kept unset a c
+kept-trans _ _ _ _ first then_ k t found other = then_ k t (first k t found other) other
+
+pub get-within : (list : List ℕ) (k : ℕ) → k < length list → (t : ℕ) × (get_elem? list k ≡ Some t)
+get-within [] _ below = absurd omega
+get-within (head ∷ _) zero _ = (head, refl)
+get-within (_ ∷ rest) (suc k) below = get-within rest k omega
+
+-- A satisfied element stays so when only unset entries are filled.
+pub satisfies-kept : (document : Document) (table : List ContentType) (fields : List Field)
+    (before after : List ℕ) (node index : ℕ) → kept (length table) before after
+    → satisfies document table fields before node index
+    → satisfies document table fields after node index
+satisfies-kept document table fields before after node index held was =
+    ( was.0
+    , was.1
+    , ( was.2.0
+      , λ composite.
+            ( λ sequence.
+                let found = (was.2.1 composite).0 sequence
+                in ( found.0, found.1, found.2, found.3
+                   , λ i below child listed. typed-kept document
+                        (fields_of was.0.first was.0.count fields) (length table) before after child
+                        held (found.4 i below child listed) )
+            , λ choice.
+                let found = (was.2.1 composite).1 choice
+                in ( found.0, found.1, found.2, found.3
+                   , λ i below child listed. typed-kept document
+                        (fields_of was.0.first was.0.count fields) (length table) before after child
+                        held (found.4 i below child listed) ) ) ) )
+
+-- One more element satisfies its type, after a step that only filled unset entries.
+pub satisfied-step : (document : Document) (table : List ContentType) (fields : List Field)
+    (before after : List ℕ) (node : ℕ) → kept (length table) before after
+    → satisfied_upto document table fields before node
+    → node < length before
+    → (index : ℕ) → get_elem? before node ≡ Some index
+    → satisfies document table fields after node index
+    → satisfied_upto document table fields after (suc node)
+satisfied-step document table fields before after node held earlier inside index0 at0 new0 =
+    λ k below index got.
+        let cases : (k < node) ⊎ (k ≡ node) = omega
+        in elim cases
+            [ inl lt ↦
+                let old = get-within before k omega
+                in let was = earlier k lt old.0 old.1
+                in let apart : old.0 ≢ length table =
+                        λ same. absurd (grind (same, at_bound table old.0 was.1))
+                in let now : get_elem? after k ≡ Some old.0 = held k old.0 old.1 apart
+                in let equal : old.0 ≡ index = grind (now, got)
+                in subst (satisfies document table fields after k) equal
+                    (satisfies-kept document table fields before after k old.0 held was)
+            | inr eq ↦
+                let apart : index0 ≢ length table =
+                        λ same. absurd (grind (same, at_bound table index0 new0.1))
+                in let now : get_elem? after node ≡ Some index0 = held node index0 at0 apart
+                in let equal : index0 ≡ index = grind (now, got, eq)
+                in subst (satisfies document table fields after k) equal
+                    (subst (λ m. satisfies document table fields after m index0) (sym eq) new0) ]
+
+pub kept-same : (unset : ℕ) (list : List ℕ) → kept unset list list
+kept-same _ _ _ _ found _ = found

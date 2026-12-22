@@ -2,7 +2,7 @@
 -- are each field's tag in turn, repeated a number of times within the field's bounds.
 
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use List, [], Option, Some, take, drop, cond, leb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌<◌, ◌≤◌, ⊤, Bool, false, true, ◌≢◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use List, [], Option, None, Some, take, drop, cond, leb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌<◌, ◌≤◌, ⊤, Bool, false, true, ◌≢◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from native.List use length, replicate, get_elem?
 from Rattle.core.specs.Sequences.Slice use between
 from Rattle.xml.types use Field, Document, Node, «Type» as ContentType
@@ -38,19 +38,27 @@ name_of document it =
         (between document.text it.name_start it.name_end)
         []
 
--- The names of the elements met from `from` up to `to`, each step skipping the element's subtree.
--- From `node + 1` to the node's `end`, these are the node's direct children.
-pub data Siblings (document : Document) (from : ℕ) : ℕ → List (List ℕ) → Type 0 where
-  none : {to : ℕ} {names : List (List ℕ)} → to ≡ from → names ≡ [] → Siblings document from to names
-  more : {to : ℕ} {names : List (List ℕ)} (middle : ℕ) (it : Node) (before : List (List ℕ))
-      → Siblings document from middle before → get_elem? document.nodes middle ≡ Some it
-      → to ≡ it.end → names ≡ before ++ [ name_of document it ]
-      → Siblings document from to names
+-- The name of the element at `index`; empty when there is none.
+abbrev pub name_in : Document → Option Node → List ℕ
+name_in _ None = []
+name_in document (Some it) = name_of document it
 
--- Element `node` has `names` as the names of its direct children.
-abbrev pub children_named : Document → ℕ → List (List ℕ) → Type 0
-children_named document node names =
-    (it : Node) × (get_elem? document.nodes node ≡ Some it) × Siblings document (node + 1) it.end names
+-- The elements met from `from` up to `to`, each step skipping the element's subtree, with their
+-- names. From `node + 1` to the node's `end`, these are the node's direct children.
+pub data Siblings (document : Document) (from : ℕ) : ℕ → List ℕ → List (List ℕ) → Type 0 where
+  none : {to : ℕ} {indices : List ℕ} {names : List (List ℕ)} → to ≡ from → indices ≡ [] → names ≡ []
+      → Siblings document from to indices names
+  more : {to : ℕ} {indices : List ℕ} {names : List (List ℕ)}
+      (middle : ℕ) (it : Node) (earlier : List ℕ) (before : List (List ℕ))
+      → Siblings document from middle earlier before → get_elem? document.nodes middle ≡ Some it
+      → to ≡ it.end → indices ≡ earlier ++ [ middle ] → names ≡ before ++ [ name_of document it ]
+      → Siblings document from to indices names
+
+-- Element `node` has `indices` as its direct children, named `names`.
+abbrev pub children_named : Document → ℕ → List ℕ → List (List ℕ) → Type 0
+children_named document node indices names =
+    (it : Node) × (get_elem? document.nodes node ≡ Some it)
+        × Siblings document (node + 1) it.end indices names
 
 -- The `count` fields from `first` on.
 abbrev pub fields_of : ℕ → ℕ → List Field → List Field
@@ -65,24 +73,48 @@ all_above bound (index ∷ rest) = (bound < index) × all_above bound rest
 abbrev pub same_upto : ℕ → List ℕ → List ℕ → Type 0
 same_upto bound after before = (k : ℕ) → k ≤ bound → get_elem? after k ≡ get_elem? before k
 
--- Element `node` has the content that type `of` allows: no elements for a leaf; otherwise its
--- direct children are a sequence, or a choice, of the type's fields.
-abbrev pub content : Document → List Field → ℕ → ContentType → Type 0
-content document fields node of =
-    ((of.count ≡ 0 → (it : Node) → get_elem? document.nodes node ≡ Some it → it.has_children ≡ false)
-    × (of.count ≢ 0 → of.choice ≡ false
-        → (names : List (List ℕ)) × children_named document node names
-            × follows (fields_of of.first of.count fields) names)
-    × (of.count ≢ 0 → of.choice ≡ true
-        → (names : List (List ℕ)) × children_named document node names
-            × chosen (fields_of of.first of.count fields) names))
+-- Element `child` has the type that one of `own`, a field with the child's name, gives it.
+abbrev pub typed_by : Document → List Field → ℕ → List ℕ → ℕ → Type 0
+typed_by document own unset types child =
+    (position : ℕ) × (field : Field) × (get_elem? own position ≡ Some field)
+        × (field.tag.now ≡ name_in document (get_elem? document.nodes child)) × (field.of ≢ unset)
+        × get_elem? types child ≡ Some field.of
 
-abbrev pub satisfies : Document → List ContentType → List Field → ℕ → ℕ → Type 0
-satisfies document table fields node index =
-    (of : ContentType) × (get_elem? table index ≡ Some of) × content document fields node of
+-- The first `count` of the listed children are typed.
+abbrev pub all_typed : Document → List Field → ℕ → List ℕ → List ℕ → ℕ → Type 0
+all_typed document own unset types indices count =
+    (i : ℕ) → i < count → (child : ℕ) → get_elem? indices i ≡ Some child
+        → typed_by document own unset types child
+
+-- An entry that is set, to anything but `unset`, is never changed.
+abbrev pub kept : ℕ → List ℕ → List ℕ → Type 0
+kept unset before after =
+    (k : ℕ) → (t : ℕ) → get_elem? before k ≡ Some t → t ≢ unset → get_elem? after k ≡ Some t
+
+-- Element `node` has the content that type `of` allows: no elements for a leaf; otherwise its
+-- direct children are a sequence, or a choice, of the type's fields, each with its field's type.
+abbrev pub children_fit_type : Document → List Field → ℕ → List ℕ → ℕ → ContentType → Type 0
+children_fit_type document fields unset types node of =
+    ((of.choice ≡ false
+        → (indices : List ℕ) × (names : List (List ℕ)) × children_named document node indices names
+            × follows (fields_of of.first of.count fields) names
+            × all_typed document (fields_of of.first of.count fields) unset types indices (length indices))
+    × (of.choice ≡ true
+        → (indices : List ℕ) × (names : List (List ℕ)) × children_named document node indices names
+            × chosen (fields_of of.first of.count fields) names
+            × all_typed document (fields_of of.first of.count fields) unset types indices (length indices)))
+
+abbrev pub content : Document → List Field → ℕ → List ℕ → ℕ → ContentType → Type 0
+content document fields unset types node of =
+    ((of.count ≡ 0 → (it : Node) → get_elem? document.nodes node ≡ Some it → it.has_children ≡ false)
+    × (of.count ≢ 0 → children_fit_type document fields unset types node of))
+
+abbrev pub satisfies : Document → List ContentType → List Field → List ℕ → ℕ → ℕ → Type 0
+satisfies document table fields types node index =
+    (of : ContentType) × (get_elem? table index ≡ Some of) × content document fields (length table) types node of
 
 -- Each of the first `count` elements satisfies the type recorded for it.
 abbrev pub satisfied_upto : Document → List ContentType → List Field → List ℕ → ℕ → Type 0
 satisfied_upto document table fields types count =
     (node : ℕ) → node < count → (index : ℕ) → get_elem? types node ≡ Some index
-        → satisfies document table fields node index
+        → satisfies document table fields types node index

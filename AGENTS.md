@@ -48,7 +48,8 @@ named by the set's `trace` attribute.
   structure check is proved: when `conforms` accepts, every element has a type
   from the table (the root, type 0) and either is a leaf with no elements or has
   direct children that are each field's tag in turn, within
-  `minOccurs`/`maxOccurs`, or all one field's tag for a choice.
+  `minOccurs`/`maxOccurs`, or all one field's tag for a choice, each child
+  having the type that the field with its name gives.
 
 ### `messages/pain/pain.001`: `CustomerCreditTransferInitiationV13`
 
@@ -93,10 +94,10 @@ element order is taken to be the dictionary's (there is no XSD to check it
 against), and the namespace must be the default one, unprefixed.
 
 Proved: no panic, termination, and that every element of an accepted document
-satisfies the content model of a type in the table. Not proved: that the parser
-accepts exactly well-formed XML, that a child's type is the one its parent's
-field names, the attribute rules, that the table matches the dictionary, or that
-each element reaches the field it names. The last is tested by
+satisfies the content model of its type, the type its parent's field gives it.
+Not proved: that the parser accepts exactly well-formed XML, the attribute rules,
+that the table matches the dictionary, or that each element reaches the field it
+names. The last is tested by
 `tools/sweep_reader.py`, which builds documents with every element and empties
 one value at a time; run it after changing the binder or the table.
 
