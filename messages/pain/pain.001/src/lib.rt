@@ -1050,6 +1050,7 @@ fn at_one_level(payment: Option<PaymentType<'_>>, transaction: Option<PaymentTyp
 use account::{AccountId, CashAccount, CodeOrProprietary};
 use address::{NameAndAddress, PostalAddress, no_address};
 use agent::Agent;
+use party::{Party, no_party};
 
 #[total]
 fn is_valid_optional_account(value: Option<CashAccount<'_>>) -> bool
@@ -1264,8 +1265,8 @@ pub fn is_valid_credit_transfer(
         && agent::is_optional(intermediary_agent_3)
         && (if present(intermediary_agent_2) { present(intermediary_agent_1) } else { true })
         && (if present(intermediary_agent_3) { present(intermediary_agent_2) } else { true })
-        && is_valid_party(creditor)
-        && is_valid_party(ultimate_creditor)
+        && party::is_valid(creditor)
+        && party::is_valid(ultimate_creditor)
         && (if exchange_rate_unit_currency_present { currency::is_valid(exchange_rate_unit_currency) } else { true })
         && is_valid_exchange_rate(exchange_rate_present, exchange_rate)
         && (if exchange_rate_contract_identification_present {
@@ -1457,44 +1458,6 @@ pub fn is_valid_country_code(s: &[u8]) -> bool
     ensures { result ≡ specs.valid_country_code s.now }
 {
     s.len() == 2 && is_upper(s[0]) && is_upper(s[1])
-}
-
-/// `PartyIdentification272`: its `Name`, `PostalAddress` and `CountryOfResidence`.
-#[derive(Clone, Copy)]
-pub struct Party<'a> {
-    pub name: Option<&'a [u8]>,
-    pub postal_address: Option<PostalAddress<'a>>,
-    pub country_of_residence: Option<&'a [u8]>,
-}
-
-#[total]
-pub fn no_party<'a>() -> Party<'a>
-    ensures {
-        (result.name ≡ None) × (result.postal_address ≡ None) × (result.country_of_residence ≡ None)
-    }
-{
-    Party { name: None, postal_address: None, country_of_residence: None }
-}
-
-#[total]
-fn is_optional_address(value: Option<PostalAddress<'_>>) -> bool
-    ensures { result ≡ specs.optional_address value }
-{
-    match value {
-        None => true,
-        Some(it) => address::is_valid(it),
-    }
-}
-
-#[total]
-pub fn is_valid_party(party: Party<'_>) -> bool
-    ensures { result ≡ specs.valid_party party }
-{
-    let country_ok = match party.country_of_residence {
-        None => true,
-        Some(code) => is_valid_country_code(code),
-    };
-    is_optional_name(party.name) && is_optional_address(party.postal_address) && country_ok
 }
 
 // `MandateRelatedInformation` (`CreditTransferMandateData1`)'s 6 mechanical
@@ -1730,7 +1693,7 @@ pub fn is_valid_group_header(
         && datetime::is_valid(creation_date_time)
         && is_valid_number_of_transactions(number_of_transactions)
         && is_valid_control_sum(control_sum_present, control_sum)
-        && is_valid_party(initiating_party)
+        && party::is_valid(initiating_party)
         && is_valid_header_details(header)
 }
 
@@ -1940,12 +1903,12 @@ pub fn is_valid_payment_instruction(
         } else {
             true
         })
-        && is_valid_party(debtor)
+        && party::is_valid(debtor)
         && agent::is_valid(debtor_agent)
         && is_valid_payment_accounts(
             debtor_account, debtor_agent_account, charges_account, present(charges_account_agent),
         )
-        && is_valid_party(ultimate_debtor)
+        && party::is_valid(ultimate_debtor)
         && agent::is_optional(charges_account_agent)
         && is_valid_requested_execution_date(requested_execution_date_is_datetime, requested_execution_date)
         && is_valid_payment_type(payment_level_payment_type_information)
@@ -2248,8 +2211,8 @@ fn real_credit_transfer_is_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -3124,7 +3087,7 @@ fn present_bad_creditor_name_makes_credit_transfer_invalid() {
         None,
         None,
         None,
-        Party { name: Some(b""), postal_address: None, country_of_residence: None },
+        Party { name: Some(b""), ..no_party() },
         no_party(),
         false,
         b"", false, b"",
@@ -3197,7 +3160,7 @@ fn present_bad_creditor_country_of_residence_makes_credit_transfer_invalid() {
         None,
         None,
         None,
-        Party { name: None, postal_address: None, country_of_residence: Some(b"D") },
+        Party { country_of_residence: Some(b"D"), ..no_party() },
         no_party(),
         false,
         b"", false, b"",
@@ -3271,7 +3234,7 @@ fn present_bad_ultimate_creditor_name_makes_credit_transfer_invalid() {
         None,
         None,
         no_party(),
-        Party { name: Some(b""), postal_address: None, country_of_residence: None },
+        Party { name: Some(b""), ..no_party() },
         false,
         b"", false, b"",
         false,
@@ -3344,7 +3307,7 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_credit_transfer_inva
         None,
         None,
         no_party(),
-        Party { name: None, postal_address: None, country_of_residence: Some(b"D") },
+        Party { country_of_residence: Some(b"D"), ..no_party() },
         false,
         b"", false, b"",
         false,
@@ -4020,9 +3983,9 @@ fn real_payment_instruction_is_valid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -4033,8 +3996,8 @@ fn real_payment_instruction_is_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -5021,7 +4984,7 @@ fn present_bad_debtor_name_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        Party { name: Some(b""), postal_address: None, country_of_residence: None },
+        Party { name: Some(b""), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
         no_party(),
         None,
@@ -5112,7 +5075,7 @@ fn present_bad_debtor_country_of_residence_makes_payment_instruction_invalid() {
         b"",
         false,
         b"",
-        Party { name: None, postal_address: None, country_of_residence: Some(b"D") },
+        Party { country_of_residence: Some(b"D"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
         no_party(),
         None,
@@ -5296,7 +5259,7 @@ fn present_bad_ultimate_debtor_name_makes_payment_instruction_invalid() {
         b"",
         no_party(),
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b""), postal_address: None, country_of_residence: None },
+        Party { name: Some(b""), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -5387,7 +5350,7 @@ fn present_bad_ultimate_debtor_country_of_residence_makes_payment_instruction_in
         b"",
         no_party(),
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: None, postal_address: None, country_of_residence: Some(b"D") },
+        Party { country_of_residence: Some(b"D"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -5580,7 +5543,7 @@ fn present_bad_creditor_name_makes_payment_instruction_invalid() {
         None,
         None,
         None,
-        Party { name: Some(b""), postal_address: None, country_of_residence: None },
+        Party { name: Some(b""), ..no_party() },
         no_party(),
         false,
         b"", false, b"",
@@ -5763,7 +5726,7 @@ fn present_bad_ultimate_creditor_country_of_residence_makes_payment_instruction_
         None,
         None,
         no_party(),
-        Party { name: None, postal_address: None, country_of_residence: Some(b"D") },
+        Party { country_of_residence: Some(b"D"), ..no_party() },
         false,
         b"", false, b"",
         false,
@@ -6035,19 +5998,19 @@ fn hundred_forty_one_byte_name_is_invalid() {
 #[test]
 #[total]
 fn absent_initiating_party_name_is_valid() {
-    assert!(is_valid_party(no_party()));
+    assert!(party::is_valid(no_party()));
 }
 
 #[test]
 #[total]
 fn present_valid_initiating_party_name_is_valid() {
-    assert!(is_valid_party(Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: None }));
+    assert!(party::is_valid(Party { name: Some(b"ACME Corp"), ..no_party() }));
 }
 
 #[test]
 #[total]
 fn present_invalid_initiating_party_name_is_invalid() {
-    assert!(!is_valid_party(Party { name: Some(b""), postal_address: None, country_of_residence: None }));
+    assert!(!party::is_valid(Party { name: Some(b""), ..no_party() }));
 }
 
 #[test]
@@ -6077,19 +6040,19 @@ fn three_letter_country_code_is_invalid() {
 #[test]
 #[total]
 fn absent_country_of_residence_is_valid() {
-    assert!(is_valid_party(no_party()));
+    assert!(party::is_valid(no_party()));
 }
 
 #[test]
 #[total]
 fn present_valid_country_of_residence_is_valid() {
-    assert!(is_valid_party(Party { name: None, postal_address: None, country_of_residence: Some(b"DE") }));
+    assert!(party::is_valid(Party { country_of_residence: Some(b"DE"), ..no_party() }));
 }
 
 #[test]
 #[total]
 fn present_invalid_country_of_residence_is_invalid() {
-    assert!(!is_valid_party(Party { name: None, postal_address: None, country_of_residence: Some(b"de") }));
+    assert!(!party::is_valid(Party { country_of_residence: Some(b"de"), ..no_party() }));
 }
 
 #[test]
@@ -6097,7 +6060,7 @@ fn present_invalid_country_of_residence_is_invalid() {
 fn real_group_header_is_valid() {
     assert!(is_valid_group_header(
         b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") }, no_header_details(),
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() }, no_header_details(),
     ));
 }
 
@@ -6145,7 +6108,7 @@ fn present_bad_control_sum_makes_group_header_invalid() {
 #[total]
 fn present_bad_initiating_party_name_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", Party { name: Some(b""), postal_address: None, country_of_residence: None }, no_header_details(),
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", Party { name: Some(b""), ..no_party() }, no_header_details(),
     ));
 }
 
@@ -6153,7 +6116,7 @@ fn present_bad_initiating_party_name_makes_group_header_invalid() {
 #[total]
 fn present_bad_country_of_residence_makes_group_header_invalid() {
     assert!(!is_valid_group_header(
-        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", Party { name: None, postal_address: None, country_of_residence: Some(b"de") }, no_header_details(),
+        b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", false, b"", Party { country_of_residence: Some(b"de"), ..no_party() }, no_header_details(),
     ));
 }
 
@@ -6166,7 +6129,7 @@ fn real_message_is_valid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         true,
         b"5",
@@ -6176,9 +6139,9 @@ fn real_message_is_valid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -6189,8 +6152,8 @@ fn real_message_is_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -6263,7 +6226,7 @@ fn present_bad_mandate_final_payment_date_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -6360,7 +6323,7 @@ fn present_bad_exchange_rate_contract_identification_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -6457,7 +6420,7 @@ fn present_bad_instruction_for_creditor_agent_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -6651,7 +6614,7 @@ fn empty_payment_information_identification_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"",
         false,
         b"",
@@ -6748,7 +6711,7 @@ fn present_bad_payment_information_number_of_transactions_makes_message_invalid(
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         true,
         b"",
@@ -6845,7 +6808,7 @@ fn present_bad_payment_information_control_sum_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -6942,7 +6905,7 @@ fn present_bad_pooling_adjustment_date_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -7039,7 +7002,7 @@ fn present_bad_instruction_for_debtor_agent_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -7136,7 +7099,7 @@ fn present_bad_debtor_name_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -7146,7 +7109,7 @@ fn present_bad_debtor_name_makes_message_invalid() {
         b"",
         false,
         b"",
-        Party { name: Some(b""), postal_address: None, country_of_residence: None },
+        Party { name: Some(b""), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
         no_party(),
         None,
@@ -7233,7 +7196,7 @@ fn bad_debtor_agent_bic_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -7330,7 +7293,7 @@ fn present_bad_ultimate_debtor_name_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -7342,7 +7305,7 @@ fn present_bad_ultimate_debtor_name_makes_message_invalid() {
         b"",
         no_party(),
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b""), postal_address: None, country_of_residence: None },
+        Party { name: Some(b""), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -7427,7 +7390,7 @@ fn present_bad_charges_account_agent_bic_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -7524,7 +7487,7 @@ fn present_bad_creditor_name_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -7547,7 +7510,7 @@ fn present_bad_creditor_name_makes_message_invalid() {
         None,
         None,
         None,
-        Party { name: Some(b""), postal_address: None, country_of_residence: None },
+        Party { name: Some(b""), ..no_party() },
         no_party(),
         false,
         b"", false, b"",
@@ -7621,7 +7584,7 @@ fn present_bad_intermediary_agent_3_bic_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -7718,7 +7681,7 @@ fn present_bad_ultimate_creditor_name_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         false,
         b"",
@@ -7742,7 +7705,7 @@ fn present_bad_ultimate_creditor_name_makes_message_invalid() {
         None,
         None,
         no_party(),
-        Party { name: Some(b""), postal_address: None, country_of_residence: None },
+        Party { name: Some(b""), ..no_party() },
         false,
         b"", false, b"",
         false,
@@ -7815,7 +7778,7 @@ fn ultimate_debtor_at_both_levels_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         true,
         b"5",
@@ -7825,9 +7788,9 @@ fn ultimate_debtor_at_both_levels_makes_message_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -7838,8 +7801,8 @@ fn ultimate_debtor_at_both_levels_makes_message_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -7912,7 +7875,7 @@ fn instruction_for_debtor_agent_at_both_levels_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         true,
         b"5",
@@ -7922,9 +7885,9 @@ fn instruction_for_debtor_agent_at_both_levels_makes_message_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -7935,8 +7898,8 @@ fn instruction_for_debtor_agent_at_both_levels_makes_message_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -8009,7 +7972,7 @@ fn ultimate_debtor_at_payment_level_only_makes_message_valid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         true,
         b"5",
@@ -8019,9 +7982,9 @@ fn ultimate_debtor_at_payment_level_only_makes_message_valid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -8032,8 +7995,8 @@ fn ultimate_debtor_at_payment_level_only_makes_message_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -8106,7 +8069,7 @@ fn ultimate_debtor_at_credit_transfer_level_only_makes_message_valid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         true,
         b"5",
@@ -8116,9 +8079,9 @@ fn ultimate_debtor_at_credit_transfer_level_only_makes_message_valid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -8129,8 +8092,8 @@ fn ultimate_debtor_at_credit_transfer_level_only_makes_message_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -8203,7 +8166,7 @@ fn instruction_for_debtor_agent_at_credit_transfer_level_only_makes_message_vali
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         true,
         b"5",
@@ -8213,9 +8176,9 @@ fn instruction_for_debtor_agent_at_credit_transfer_level_only_makes_message_vali
         b"2023-05-01",
         false,
         b"",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -8226,8 +8189,8 @@ fn instruction_for_debtor_agent_at_credit_transfer_level_only_makes_message_vali
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -8302,8 +8265,8 @@ fn present_bad_tax_sequence_number_makes_credit_transfer_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -8482,9 +8445,9 @@ fn charges_agent_with_account_makes_payment_instruction_valid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, Some(iban_account(b"DE89370400440532013000")),
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         Some(agent::by_bic(b"DEUTDEFF")),
         None, false,
         b"2023-06-15",
@@ -8495,8 +8458,8 @@ fn charges_agent_with_account_makes_payment_instruction_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -8573,9 +8536,9 @@ fn charges_agent_without_account_makes_payment_instruction_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         Some(agent::by_bic(b"DEUTDEFF")),
         None, false,
         b"2023-06-15",
@@ -8586,8 +8549,8 @@ fn charges_agent_without_account_makes_payment_instruction_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -8664,9 +8627,9 @@ fn bad_debtor_iban_makes_payment_instruction_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013001"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -8677,8 +8640,8 @@ fn bad_debtor_iban_makes_payment_instruction_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -8757,9 +8720,9 @@ fn payment_type_at_payment_level_is_valid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: Some(CodeOrProprietary::Code(b"11111111111111111111111111111111111")), category_purpose: Some(CodeOrProprietary::Code(b"SALA")) }), false,
         b"2023-06-15",
@@ -8770,8 +8733,8 @@ fn payment_type_at_payment_level_is_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -8848,9 +8811,9 @@ fn payment_type_at_transaction_level_is_valid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -8861,8 +8824,8 @@ fn payment_type_at_transaction_level_is_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -8939,9 +8902,9 @@ fn payment_type_at_both_levels_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: None, category_purpose: None }), false,
         b"2023-06-15",
@@ -8952,8 +8915,8 @@ fn payment_type_at_both_levels_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -9030,9 +8993,9 @@ fn five_character_category_purpose_code_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: None, category_purpose: Some(CodeOrProprietary::Code(b"SALAR")) }), false,
         b"2023-06-15",
@@ -9043,8 +9006,8 @@ fn five_character_category_purpose_code_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -9121,9 +9084,9 @@ fn long_local_instrument_code_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: Some(CodeOrProprietary::Code(b"111111111111111111111111111111111111")), category_purpose: None }), false,
         b"2023-06-15",
@@ -9134,8 +9097,8 @@ fn long_local_instrument_code_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -9212,9 +9175,9 @@ fn bad_transaction_payment_type_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -9225,8 +9188,8 @@ fn bad_transaction_payment_type_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -9435,8 +9398,8 @@ fn equivalent_amount_is_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -9508,8 +9471,8 @@ fn bad_currency_of_transfer_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -9581,8 +9544,8 @@ fn bad_transaction_details_make_credit_transfer_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -9656,9 +9619,9 @@ fn charge_bearer_at_payment_level_is_valid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -9669,8 +9632,8 @@ fn charge_bearer_at_payment_level_is_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -9747,9 +9710,9 @@ fn unknown_payment_charge_bearer_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -9760,8 +9723,8 @@ fn unknown_payment_charge_bearer_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -9838,9 +9801,9 @@ fn charge_bearer_at_both_levels_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -9851,8 +9814,8 @@ fn charge_bearer_at_both_levels_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -9929,9 +9892,9 @@ fn bad_transaction_details_make_payment_instruction_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -9942,8 +9905,8 @@ fn bad_transaction_details_make_payment_instruction_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -10016,7 +9979,7 @@ fn bad_header_details_make_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         true,
         b"5",
@@ -10026,9 +9989,9 @@ fn bad_header_details_make_message_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -10039,8 +10002,8 @@ fn bad_header_details_make_message_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -10113,7 +10076,7 @@ fn charge_bearer_at_both_levels_makes_message_invalid() {
         b"1",
         true,
         b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() },
         b"PMTINF-REF-001",
         true,
         b"5",
@@ -10123,9 +10086,9 @@ fn charge_bearer_at_both_levels_makes_message_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -10136,8 +10099,8 @@ fn charge_bearer_at_both_levels_makes_message_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -10206,7 +10169,7 @@ fn charge_bearer_at_both_levels_makes_message_invalid() {
 fn bad_header_details_make_group_header_invalid() {
     assert!(!is_valid_group_header(
         b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"6284534.12",
-        Party { name: Some(b"ACME Corp"), postal_address: None, country_of_residence: Some(b"DE") }, HeaderDetails { authorisations: &[], forwarding_agent: Some(agent::by_bic(b"DEUT")), initiation_source: None },
+        Party { name: Some(b"ACME Corp"), country_of_residence: Some(b"DE"), ..no_party() }, HeaderDetails { authorisations: &[], forwarding_agent: Some(agent::by_bic(b"DEUT")), initiation_source: None },
     ));
 }
 
@@ -10519,8 +10482,8 @@ fn chqb_with_a_creditor_account_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -10950,13 +10913,13 @@ fn payment_type_priority_is_checked() {
 #[test]
 #[total]
 fn party_with_a_good_address_is_valid() {
-    assert!(is_valid_party(Party { name: None, postal_address: Some(PostalAddress { lines: &[b"1111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), country_of_residence: None }));
+    assert!(party::is_valid(Party { postal_address: Some(PostalAddress { lines: &[b"1111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), ..no_party() }));
 }
 
 #[test]
 #[total]
 fn party_with_a_bad_address_is_invalid() {
-    assert!(!is_valid_party(Party { name: None, postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), country_of_residence: None }));
+    assert!(!party::is_valid(Party { postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), ..no_party() }));
 }
 
 #[test]
@@ -10964,7 +10927,7 @@ fn party_with_a_bad_address_is_invalid() {
 fn bad_initiating_party_address_is_invalid() {
     assert!(!is_valid_group_header(
         b"MSG-REF-001", b"2023-06-15T09:30:00", b"1", true, b"6284534.12",
-        Party { name: None, postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), country_of_residence: None }, no_header_details(),
+        Party { postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), ..no_party() }, no_header_details(),
     ));
 }
 
@@ -10979,8 +10942,8 @@ fn bad_creditor_address_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: None, postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), country_of_residence: None },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11052,8 +11015,8 @@ fn bad_ultimate_creditor_address_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: None, postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), country_of_residence: None },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11127,9 +11090,9 @@ fn bad_debtor_address_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: None, postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), country_of_residence: None },
+        Party { postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -11140,8 +11103,8 @@ fn bad_debtor_address_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11218,9 +11181,9 @@ fn bad_ultimate_debtor_address_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: None, postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), country_of_residence: None },
+        Party { postal_address: Some(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -11231,8 +11194,8 @@ fn bad_ultimate_debtor_address_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11339,8 +11302,8 @@ fn maturity_date_on_a_bank_cheque_makes_credit_transfer_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11414,8 +11377,8 @@ fn creditor_agent_without_a_bicfi_is_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11487,8 +11450,8 @@ fn absent_creditor_agent_is_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11560,8 +11523,8 @@ fn bad_creditor_agent_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11633,8 +11596,8 @@ fn bad_intermediary_agent_1_is_invalid_full() {
         Some(agent::by_bic(b"DEUT")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11706,8 +11669,8 @@ fn bad_intermediary_agent_2_is_invalid_full() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUT")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11779,8 +11742,8 @@ fn bad_intermediary_agent_3_is_invalid_full() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUT")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11854,9 +11817,9 @@ fn bad_debtor_agent_full_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUT"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -11867,8 +11830,8 @@ fn bad_debtor_agent_full_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -11945,9 +11908,9 @@ fn bad_charges_account_agent_full_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         Some(agent::by_bic(b"DEUT")),
         None, false,
         b"2023-06-15",
@@ -11958,8 +11921,8 @@ fn bad_charges_account_agent_full_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -12196,9 +12159,9 @@ fn cheque_payment_is_valid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -12209,8 +12172,8 @@ fn cheque_payment_is_valid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -12287,9 +12250,9 @@ fn cheque_payment_with_a_creditor_account_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -12300,8 +12263,8 @@ fn cheque_payment_with_a_creditor_account_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -12378,9 +12341,9 @@ fn transfer_with_a_cheque_number_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -12391,8 +12354,8 @@ fn transfer_with_a_cheque_number_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,
@@ -12469,9 +12432,9 @@ fn cheque_payment_with_an_undelivered_agent_is_invalid() {
         b"2023-05-01",
         true,
         b"Please process urgently",
-        Party { name: Some(b"John Doe"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"John Doe"), country_of_residence: Some(b"FR"), ..no_party() },
         agent::by_bic(b"DEUTDEFF"), iban_account(b"DE89370400440532013000"), None, None,
-        Party { name: Some(b"Jane Doe"), postal_address: None, country_of_residence: Some(b"GB") },
+        Party { name: Some(b"Jane Doe"), country_of_residence: Some(b"GB"), ..no_party() },
         None,
         None, false,
         b"2023-06-15",
@@ -12482,8 +12445,8 @@ fn cheque_payment_with_an_undelivered_agent_is_invalid() {
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
         Some(agent::by_bic(b"DEUTDEFF")),
-        Party { name: Some(b"Acme Creditor Ltd"), postal_address: None, country_of_residence: Some(b"GB") },
-        Party { name: Some(b"Acme Ultimate Creditor"), postal_address: None, country_of_residence: Some(b"FR") },
+        Party { name: Some(b"Acme Creditor Ltd"), country_of_residence: Some(b"GB"), ..no_party() },
+        Party { name: Some(b"Acme Ultimate Creditor"), country_of_residence: Some(b"FR"), ..no_party() },
         true,
         b"EUR", false, b"",
         true,

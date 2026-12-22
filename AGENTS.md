@@ -176,16 +176,10 @@ above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
 sub-fields (see above), `RemittanceInformation`'s own `Structured`
 sub-field (see above).
 
-Every `PartyIdentification272` (`InitiatingParty`, `Debtor`,
-`UltimateDebtor`, `Creditor`, `UltimateCreditor`) is one `Party` struct:
-`Name`, `PostalAddress` (via `common/address`) and `CountryOfResidence`.
-Where the text above names `is_valid_initiating_party`, that is now
-`is_valid_party`. Not yet addressed: agents, the remittance location and
-`ChequeFrom`/`DeliverTo`. `tests/smoke` still
-just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) — it's
-not a template for real work; `common/bic`, `common/iban`,
-`common/currency`, `common/amount`, `common/date`, `common/datetime`,
-`common/text` and `messages/pain/pain.001` are.
+Every `PartyIdentification272` in `pain.001` (`InitiatingParty`, `Debtor`,
+`UltimateDebtor`, `Creditor`, `UltimateCreditor`) is `common/party`'s `Party`,
+checked in full. Where the text above names `is_valid_initiating_party`, that
+is `party::is_valid`.
 
 Fields added after the first pass sit in one struct per level
 (`HeaderDetails`, `PaymentDetails`, `TransactionDetails`), so a new one

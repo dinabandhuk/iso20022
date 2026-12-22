@@ -2,7 +2,8 @@ from Prim.Native.Nat use ℕ
 from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
 from Rattle.address.types use NameAndAddress, PostalAddress
 from Rattle.agent.types use Agent
-from Rattle.pain001.types use Amount, Party, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TaxAuthorisation, TransactionDetails, Every
+from Rattle.party.types use Party
+from Rattle.pain001.types use Amount, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TaxAuthorisation, TransactionDetails, Every
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, drop, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌∷◌, []
 from native.List use get_or, length
@@ -68,15 +69,6 @@ optional_name (Some free) = valid_name free.now
 abbrev pub optional_country : Option (RefValue (List ℕ)) → Bool
 optional_country None = true
 optional_country (Some code) = valid_country_code code.now
-
-abbrev pub optional_address : Option PostalAddress → Bool
-optional_address None = true
-optional_address (Some it) = Rattle.address.specs.valid it
-
-abbrev pub valid_party : Party → Bool
-valid_party party =
-    optional_name party.name && optional_address party.postal_address
-        && optional_country party.country_of_residence
 
 abbrev pub valid_mandate_related_information :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
@@ -585,8 +577,8 @@ valid_credit_transfer
         && Rattle.agent.specs.optional_agent intermediary_agent_3
         && cond (present intermediary_agent_2) (present intermediary_agent_1) true
         && cond (present intermediary_agent_3) (present intermediary_agent_2) true
-        && valid_party creditor
-        && valid_party ultimate_creditor
+        && Rattle.party.specs.valid creditor
+        && Rattle.party.specs.valid ultimate_creditor
         && cond exchange_rate_unit_currency_present (Rattle.currency.specs.valid exchange_rate_unit_currency) true
         && valid_exchange_rate exchange_rate_present exchange_rate
         && cond exchange_rate_contract_identification_present
@@ -755,11 +747,11 @@ valid_payment_instruction
         && valid_control_sum payment_information_control_sum_present payment_information_control_sum
         && cond pooling_adjustment_date_present (Rattle.date.specs.valid pooling_adjustment_date) true
         && cond instruction_for_debtor_agent_present (valid_name instruction_for_debtor_agent) true
-        && valid_party debtor
+        && Rattle.party.specs.valid debtor
         && Rattle.agent.specs.valid debtor_agent
         && valid_payment_accounts
             debtor_account debtor_agent_account charges_account (present charges_account_agent)
-        && valid_party ultimate_debtor
+        && Rattle.party.specs.valid ultimate_debtor
         && Rattle.agent.specs.optional_agent charges_account_agent
         && valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
         && valid_payment_type payment_level_payment_type_information
@@ -824,7 +816,7 @@ valid_group_header
         && Rattle.datetime.specs.valid creation_date_time
         && valid_number_of_transactions number_of_transactions
         && valid_control_sum control_sum_present control_sum
-        && valid_party initiating_party
+        && Rattle.party.specs.valid initiating_party
         && header_details_ok header
 
 abbrev pub valid_message :
