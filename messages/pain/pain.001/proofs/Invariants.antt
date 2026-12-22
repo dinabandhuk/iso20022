@@ -1,8 +1,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pain001.crate.given use are_service_levels-given, are_authorisations-given, are_creditor_agent_instructions-given, has_chqb-given, is_valid_number_of_transactions-given, is_valid_sequence_number-given, is_valid_uetr-given
-from Rattle.pain001.specs use service_levels, authorisation_fold, instructions_ok, any_chqb, fold, uetr_fold
+from Rattle.pain001.crate.given use are_location_data-given, are_locations-given, are_regulatory_details-given, are_regulatory_reportings-given, are_service_levels-given, are_authorisations-given, are_creditor_agent_instructions-given, has_chqb-given, is_valid_number_of_transactions-given, is_valid_sequence_number-given, is_valid_uetr-given
+from Rattle.pain001.specs use location_data_fold, location_fold, regulatory_details_fold, regulatory_fold, service_levels, authorisation_fold, instructions_ok, any_chqb, fold, uetr_fold
 from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use Bool, true, false, ◌≡◌, ◌≤◌, ◌+◌
 from native.List use length
@@ -42,4 +42,24 @@ are_creditor_agent_instructions = record {
 abbrev pub has_chqb {𝓁} : has_chqb-given {𝓁, _}
 has_chqb = record {
   loop-item = λ now. any_chqb now.found now.item-iterator ≡ any_chqb false now.items.now;
+}
+
+abbrev pub are_location_data {𝓁} : are_location_data-given {𝓁, _}
+are_location_data = record {
+  loop-item = λ now. location_data_fold now.ok now.item-iterator ≡ location_data_fold true now.items.now;
+}
+
+abbrev pub are_locations {𝓁} : are_locations-given {𝓁, _}
+are_locations = record {
+  loop-item = λ now. location_fold now.ok now.item-iterator ≡ location_fold true now.items.now;
+}
+
+abbrev pub are_regulatory_details {𝓁} : are_regulatory_details-given {𝓁, _}
+are_regulatory_details = record {
+  loop-item = λ now. regulatory_details_fold now.ok now.item-iterator ≡ regulatory_details_fold true now.items.now;
+}
+
+abbrev pub are_regulatory_reportings {𝓁} : are_regulatory_reportings-given {𝓁, _}
+are_regulatory_reportings = record {
+  loop-item = λ now. regulatory_fold now.ok now.item-iterator ≡ regulatory_fold true now.items.now;
 }

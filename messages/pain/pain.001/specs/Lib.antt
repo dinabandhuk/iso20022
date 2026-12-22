@@ -1,6 +1,6 @@
 from Prim.Native.Nat use ℕ
 from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
-from Rattle.pain001.types use Amount, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TaxAuthorisation, TransactionDetails, Every
+from Rattle.pain001.types use Amount, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TaxAuthorisation, TransactionDetails, Every
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, drop, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌∷◌, []
 from native.List use get_or, length
@@ -352,6 +352,91 @@ abbrev pub any_chqb : Bool → List CreditorAgentInstruction → Bool
 any_chqb found [] = found
 any_chqb found (item ∷ rest) = any_chqb (cond (chqb item.code) true found) rest
 
+-- FAXI, EDIC, URID, EMAL, POST, SMSM
+abbrev pub location_method : List ℕ → Bool
+location_method code =
+    word 70 65 88 73 code
+        || word 69 68 73 67 code
+        || word 85 82 73 68 code
+        || word 69 77 65 76 code
+        || word 80 79 83 84 code
+        || word 83 77 83 77 code
+
+abbrev pub electronic_address : Option (RefValue (List ℕ)) → Bool
+electronic_address None = true
+electronic_address (Some address) = Rattle.text.specs.bounded 2048 address.now
+
+abbrev pub location_data : RemittanceLocationData → Bool
+location_data it = location_method it.method.now && electronic_address it.electronic_address
+
+abbrev pub location_data_fold : Bool → List RemittanceLocationData → Bool
+location_data_fold ok [] = ok
+location_data_fold ok (item ∷ rest) = location_data_fold (cond (location_data item) ok false) rest
+
+abbrev pub all_location_data : List RemittanceLocationData → Bool
+all_location_data items = location_data_fold true items
+
+abbrev pub location : RemittanceLocation → Bool
+location it = optional_text35 it.identification && all_location_data it.details.now
+
+abbrev pub location_fold : Bool → List RemittanceLocation → Bool
+location_fold ok [] = ok
+location_fold ok (item ∷ rest) = location_fold (cond (location item) ok false) rest
+
+abbrev pub locations : List RemittanceLocation → Bool
+locations items = location_fold true items && leb (length items) 10
+
+abbrev pub optional_country : Option (RefValue (List ℕ)) → Bool
+optional_country None = true
+optional_country (Some code) = valid_country_code code.now
+
+abbrev pub reporting_code : Option (RefValue (List ℕ)) → List (RefValue (List ℕ)) → Bool
+reporting_code None information = leb 1 (length information)
+reporting_code (Some code) _ = Rattle.text.specs.bounded 10 code.now
+
+abbrev pub reporting_date : Option (RefValue (List ℕ)) → Bool
+reporting_date None = true
+reporting_date (Some day) = Rattle.date.specs.valid day.now
+
+abbrev pub reporting_amount : Option (RefValue (List ℕ) × RefValue (List ℕ)) → Bool
+reporting_amount None = true
+reporting_amount (Some (number, currency)) =
+    Rattle.amount.specs.valid number.now && Rattle.currency.specs.valid currency.now
+
+abbrev pub regulatory_details : RegulatoryDetails → Bool
+regulatory_details it =
+    valid_choice 4 it.kind && reporting_date it.date && optional_country it.country
+        && reporting_code it.reporting_code it.information.now && reporting_amount it.amount
+        && Rattle.text.specs.all_bounded (length it.information.now) 35 it.information.now
+
+abbrev pub regulatory_details_fold : Bool → List RegulatoryDetails → Bool
+regulatory_details_fold ok [] = ok
+regulatory_details_fold ok (item ∷ rest) = regulatory_details_fold (cond (regulatory_details item) ok false) rest
+
+abbrev pub all_regulatory_details : List RegulatoryDetails → Bool
+all_regulatory_details items = regulatory_details_fold true items
+
+abbrev pub authority : Option RegulatoryAuthority → Bool
+authority None = true
+authority (Some it) = optional_name it.name && optional_country it.country
+
+-- CRED, DEBT, BOTH
+abbrev pub indicator : List ℕ → Bool
+indicator code =
+    word 67 82 69 68 code
+        || word 68 69 66 84 code
+        || word 66 79 84 72 code
+
+abbrev pub regulatory : RegulatoryReporting → Bool
+regulatory it = indicator it.indicator.now && authority it.authority && all_regulatory_details it.details.now
+
+abbrev pub regulatory_fold : Bool → List RegulatoryReporting → Bool
+regulatory_fold ok [] = ok
+regulatory_fold ok (item ∷ rest) = regulatory_fold (cond (regulatory item) ok false) rest
+
+abbrev pub regulatories : List RegulatoryReporting → Bool
+regulatories items = regulatory_fold true items && leb (length items) 10
+
 abbrev pub valid_transaction_details : TransactionDetails → Bool
 valid_transaction_details it =
     optional_text35 it.instruction_identification
@@ -367,6 +452,8 @@ valid_transaction_details it =
         && instructions_ok true it.creditor_agent_instructions.now
         && Rattle.text.specs.all_bounded (length it.remittance_unstructured.now) 140
             it.remittance_unstructured.now
+        && locations it.related_remittance.now
+        && regulatories it.regulatory_reporting.now
 
 abbrev pub chqb_rule : List CreditorAgentInstruction → Option CashAccount → Bool
 chqb_rule _ None = true

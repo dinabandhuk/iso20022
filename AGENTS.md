@@ -163,13 +163,6 @@ function from the start, the same proactive pattern as `is_valid_tax`),
 and `RemittanceInformation` (`RemittanceInformation26` — only its
 `Unstructured` sub-field, `common/text`'s `Max140Text`, reused via
 `is_valid_name`; its `Structured` sub-field is a composite, left out).
-`RelatedRemittanceInformation` is left out entirely — a direct
-eRepository lookup found `maxOccurs="10"` on the field itself (it is
-`RemittanceLocation8`, genuinely repeated up to ten times per
-transaction), not a single optional composite as the originating
-`/loop` plan assumed, so it falls under the same repetition/
-multiplicity scope limit as `ChequeInstruction`'s `MemoField`/
-`Signature` above rather than being modeled via its first occurrence.
 Not yet covered at this
 level: `UltimateDebtor` and
 `InstructionForDebtorAgent` (both have their own eRepository cross-field
@@ -181,10 +174,8 @@ above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
 (see above), `ChequeInstruction`'s own `ChequeType`/`InstructionPriority`/
 `ChequeFrom`/`DeliverTo`/`DeliveryMethod`/`MemoField`/`Signature`
 sub-fields (see above), `RemittanceInformation`'s own `Structured`
-sub-field (see above), and `RelatedRemittanceInformation` in full (see
-above),
-`Purpose`/
-`RegulatoryReporting`. No postal addresses anywhere. `tests/smoke` still
+sub-field (see above) and
+`Purpose`. No postal addresses anywhere. `tests/smoke` still
 just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) — it's
 not a template for real work; `common/bic`, `common/iban`,
 `common/currency`, `common/amount`, `common/date`, `common/datetime`,
@@ -197,8 +188,7 @@ doesn't change every call: `ForwardingAgent`, `InitiationSource`,
 `InstructionIdentification`, `UETR` and both `TaxParty2` `Authorisation`s.
 `Amount` is the whole `AmountType4Choice`, instructed or equivalent. A code
 list's wire values are in its parent code set, named by its `trace`
-attribute. Still not modeled: `SupplementaryData` (open content) and
-`RelatedRemittanceInformation`.
+attribute. Still not modeled: `SupplementaryData` (open content).
 
 Repeated fields are borrowed slices, each item checked in a proved loop,
 with the dictionary's maximum where it has one: `Authorisation` (2),
@@ -206,7 +196,10 @@ with the dictionary's maximum where it has one: `Authorisation` (2),
 `InstructionForCreditorAgent` (with its rule: no `CreditorAccount` when a
 code is `CHQB`) and `Unstructured`. `common/text`'s `are_bounded` is the
 shared check for repeated text. Where the text below says a field is left
-out for being repeated, this paragraph replaces it.
+out for being repeated, this paragraph replaces it. The two composite
+repeats are modeled too: `RelatedRemittanceInformation` (10, without its
+postal address yet) and `RegulatoryReporting` (10, with
+`ReportingCodeAndInformationRule`).
 
 `PaymentTypeInformation` is checked at both levels for `LocalInstrument`
 and `CategoryPurpose` (code of at most 35 and 4 characters, or
