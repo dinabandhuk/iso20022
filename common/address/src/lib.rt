@@ -476,3 +476,27 @@ fn eight_lines_are_invalid() {
 fn long_line_is_invalid() {
     assert!(!is_valid(PostalAddress { lines: &[b"11111111111111111111111111111111111111111111111111111111111111111111111"], ..no_address() }));
 }
+
+#[test]
+#[total]
+fn punctuation_at_position_0_of_the_identification_is_invalid() {
+    assert!(!is_valid(PostalAddress { address_type: Some(AddressType::Proprietary(GenericIdentification { identification: b"-1Z9", issuer: b"a", scheme_name: None })), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn punctuation_at_position_1_of_the_identification_is_invalid() {
+    assert!(!is_valid(PostalAddress { address_type: Some(AddressType::Proprietary(GenericIdentification { identification: b"a-Z9", issuer: b"a", scheme_name: None })), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn punctuation_at_position_2_of_the_identification_is_invalid() {
+    assert!(!is_valid(PostalAddress { address_type: Some(AddressType::Proprietary(GenericIdentification { identification: b"a1-9", issuer: b"a", scheme_name: None })), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn punctuation_at_position_3_of_the_identification_is_invalid() {
+    assert!(!is_valid(PostalAddress { address_type: Some(AddressType::Proprietary(GenericIdentification { identification: b"a1Z-", issuer: b"a", scheme_name: None })), ..no_address() }));
+}
