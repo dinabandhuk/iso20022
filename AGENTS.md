@@ -244,6 +244,10 @@ In `pain.001`, `Tax` is one `Option<tax::Tax>`. That replaces what the text
 here says about `is_valid_tax`, `is_valid_tax_party`, the flat tax fields,
 `Record` being left out and `TaxAuthorisation` in `TransactionDetails`.
 
+`common/remittance` is `StructuredRemittanceInformation22` in full, over
+`common/party` and `common/tax`. `RemittanceAmountAndTypeGuideline` is
+guidance and isn't checked.
+
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by
 `common/iban`, or `Other`: 1 to 34 characters with optional scheme name and

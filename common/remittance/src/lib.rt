@@ -1,0 +1,685 @@
+//! `StructuredRemittanceInformation22`: what a payment settles. `RemittanceAmountAndTypeGuideline` is
+//! guidance only and isn't checked.
+
+use account::CodeOrProprietary;
+use party::Party;
+use tax::{Money, Tax};
+
+/// A code of 1 to 4 characters or `Max35Text`, with its issuer: `DocumentType1`,
+/// `DocumentLineType1`, `CreditorReferenceType3` and `GarnishmentType1`, which are alike.
+#[derive(Clone, Copy)]
+pub struct DocumentType<'a> {
+    pub kind: CodeOrProprietary<'a>,
+    pub issuer: Option<&'a [u8]>,
+}
+
+/// `DateAndType1`.
+#[derive(Clone, Copy)]
+pub struct RelatedDate<'a> {
+    pub kind: CodeOrProprietary<'a>,
+    pub date: &'a [u8],
+}
+
+/// `DocumentAmount1`.
+#[derive(Clone, Copy)]
+pub struct TypedAmount<'a> {
+    pub kind: CodeOrProprietary<'a>,
+    pub amount: Money<'a>,
+}
+
+/// `DocumentAdjustment1`.
+#[derive(Clone, Copy)]
+pub struct Adjustment<'a> {
+    pub amount: Money<'a>,
+    /// `CreditDebitCode`: `CRDT` or `DBIT`.
+    pub indicator: Option<&'a [u8]>,
+    pub reason: Option<&'a [u8]>,
+    pub additional_information: Option<&'a [u8]>,
+}
+
+/// `RemittanceAmount4`.
+#[derive(Clone, Copy)]
+pub struct RemittanceAmount<'a> {
+    pub amounts: &'a [TypedAmount<'a>],
+    pub adjustments: &'a [Adjustment<'a>],
+}
+
+/// `DocumentLineIdentification1`.
+#[derive(Clone, Copy)]
+pub struct LineIdentification<'a> {
+    pub kind: Option<DocumentType<'a>>,
+    pub number: Option<&'a [u8]>,
+    pub date: Option<&'a [u8]>,
+}
+
+/// `DocumentLineInformation2`.
+#[derive(Clone, Copy)]
+pub struct Line<'a> {
+    /// At least one.
+    pub identification: &'a [LineIdentification<'a>],
+    pub description: Option<&'a [u8]>,
+    pub amount: Option<RemittanceAmount<'a>>,
+}
+
+/// `ReferredDocumentInformation8`.
+#[derive(Clone, Copy)]
+pub struct Document<'a> {
+    pub kind: Option<DocumentType<'a>>,
+    pub number: Option<&'a [u8]>,
+    pub related_date: Option<RelatedDate<'a>>,
+    pub lines: &'a [Line<'a>],
+}
+
+/// `CreditorReferenceInformation3`.
+#[derive(Clone, Copy)]
+pub struct CreditorReference<'a> {
+    pub kind: Option<DocumentType<'a>>,
+    pub reference: Option<&'a [u8]>,
+}
+
+/// `Garnishment4`. Its two indicators are plain booleans, with no shape to check.
+#[derive(Clone, Copy)]
+pub struct Garnishment<'a> {
+    pub kind: DocumentType<'a>,
+    pub garnishee: Option<Party<'a>>,
+    pub administrator: Option<Party<'a>>,
+    pub reference_number: Option<&'a [u8]>,
+    pub date: Option<&'a [u8]>,
+    pub remitted_amount: Option<Money<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Structured<'a> {
+    pub documents: &'a [Document<'a>],
+    pub amount: Option<RemittanceAmount<'a>>,
+    pub creditor_reference: Option<CreditorReference<'a>>,
+    pub invoicer: Option<Party<'a>>,
+    pub invoicee: Option<Party<'a>>,
+    pub tax: Option<Tax<'a>>,
+    pub garnishment: Option<Garnishment<'a>>,
+    /// At most 3 of `Max140Text`.
+    pub additional_information: &'a [&'a [u8]],
+}
+
+#[total]
+pub fn no_remittance<'a>() -> Structured<'a>
+    ensures {
+        (result.documents.now ≡ [])
+            × (result.additional_information.now ≡ [])
+            × (result.amount ≡ None)
+            × (result.creditor_reference ≡ None)
+            × (result.invoicer ≡ None)
+            × (result.invoicee ≡ None)
+            × (result.tax ≡ None)
+            × (result.garnishment ≡ None)
+    }
+{
+    Structured {
+        amount: None,
+        creditor_reference: None,
+        invoicer: None,
+        invoicee: None,
+        tax: None,
+        garnishment: None,
+        documents: &[],
+        additional_information: &[],
+    }
+}
+
+#[total]
+fn is_text35(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.text35 value }
+{
+    match value {
+        None => true,
+        Some(it) => text::is_bounded(it, 35),
+    }
+}
+
+#[total]
+fn is_text140(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.text140 value }
+{
+    match value {
+        None => true,
+        Some(it) => text::is_bounded(it, 140),
+    }
+}
+
+#[total]
+fn is_date(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.iso_date value }
+{
+    match value {
+        None => true,
+        Some(it) => date::is_valid(it),
+    }
+}
+
+#[total]
+fn is_choice(value: CodeOrProprietary<'_>) -> bool
+    ensures { result ≡ specs.choice value }
+{
+    match value {
+        CodeOrProprietary::Code(code) => text::is_bounded(code, 4),
+        CodeOrProprietary::Proprietary(free) => text::is_bounded(free, 35),
+    }
+}
+
+#[total]
+fn is_type(value: DocumentType<'_>) -> bool
+    ensures { result ≡ specs.document_type value }
+{
+    is_choice(value.kind) && is_text35(value.issuer)
+}
+
+#[total]
+fn is_optional_type(value: Option<DocumentType<'_>>) -> bool
+    ensures { result ≡ specs.optional_type value }
+{
+    match value {
+        None => true,
+        Some(it) => is_type(it),
+    }
+}
+
+#[total]
+fn is_related_date(value: Option<RelatedDate<'_>>) -> bool
+    ensures { result ≡ specs.related_date value }
+{
+    match value {
+        None => true,
+        Some(it) => is_choice(it.kind) && date::is_valid(it.date),
+    }
+}
+
+#[total]
+fn is_money(value: Money<'_>) -> bool
+    ensures { result ≡ specs.money value }
+{
+    amount::is_valid(value.number) && currency::is_valid(value.currency)
+}
+
+#[total]
+fn is_optional_money(value: Option<Money<'_>>) -> bool
+    ensures { result ≡ specs.optional_money value }
+{
+    match value {
+        None => true,
+        Some(it) => is_money(it),
+    }
+}
+
+#[total]
+fn is_typed_amount(value: TypedAmount<'_>) -> bool
+    ensures { result ≡ specs.typed_amount value }
+{
+    is_choice(value.kind) && is_money(value.amount)
+}
+
+#[total]
+fn is_indicator(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.indicator value }
+{
+    match value {
+        None => true,
+        Some(code) => {
+            code.len() == 4
+                && ((code[0] == b'C' && code[1] == b'R' && code[2] == b'D' && code[3] == b'T')
+                    || (code[0] == b'D' && code[1] == b'B' && code[2] == b'I' && code[3] == b'T'))
+        }
+    }
+}
+
+#[total]
+fn is_adjustment(value: Adjustment<'_>) -> bool
+    ensures { result ≡ specs.adjustment value }
+{
+    let reason_ok = match value.reason {
+        None => true,
+        Some(free) => text::is_bounded(free, 4),
+    };
+    is_money(value.amount)
+        && is_indicator(value.indicator)
+        && reason_ok
+        && is_text140(value.additional_information)
+}
+
+#[total]
+fn are_typed_amounts(items: &[TypedAmount<'_>]) -> bool
+    ensures { result ≡ specs.typed_amounts true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_typed_amount(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn are_adjustments(items: &[Adjustment<'_>]) -> bool
+    ensures { result ≡ specs.adjustments true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_adjustment(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_remittance_amount(value: Option<RemittanceAmount<'_>>) -> bool
+    ensures { result ≡ specs.remittance_amount value }
+{
+    match value {
+        None => true,
+        Some(it) => are_typed_amounts(it.amounts) && are_adjustments(it.adjustments),
+    }
+}
+
+#[total]
+fn is_line_identification(value: LineIdentification<'_>) -> bool
+    ensures { result ≡ specs.line_identification value }
+{
+    is_optional_type(value.kind) && is_text35(value.number) && is_date(value.date)
+}
+
+#[total]
+fn are_line_identifications(items: &[LineIdentification<'_>]) -> bool
+    ensures { result ≡ specs.line_identifications true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_line_identification(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_line(value: Line<'_>) -> bool
+    ensures { result ≡ specs.line value }
+{
+    let description_ok = match value.description {
+        None => true,
+        Some(free) => text::is_bounded(free, 2048),
+    };
+    value.identification.len() > 0
+        && are_line_identifications(value.identification)
+        && description_ok
+        && is_remittance_amount(value.amount)
+}
+
+#[total]
+fn are_lines(items: &[Line<'_>]) -> bool
+    ensures { result ≡ specs.lines true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_line(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_document(value: Document<'_>) -> bool
+    ensures { result ≡ specs.document value }
+{
+    is_optional_type(value.kind)
+        && is_text35(value.number)
+        && is_related_date(value.related_date)
+        && are_lines(value.lines)
+}
+
+#[total]
+fn are_documents(items: &[Document<'_>]) -> bool
+    ensures { result ≡ specs.documents true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_document(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_creditor_reference(value: Option<CreditorReference<'_>>) -> bool
+    ensures { result ≡ specs.creditor_reference value }
+{
+    match value {
+        None => true,
+        Some(it) => is_optional_type(it.kind) && is_text35(it.reference),
+    }
+}
+
+#[total]
+fn is_party(value: Option<Party<'_>>) -> bool
+    ensures { result ≡ specs.optional_party value }
+{
+    match value {
+        None => true,
+        Some(it) => party::is_valid(it),
+    }
+}
+
+#[total]
+fn is_tax(value: Option<Tax<'_>>) -> bool
+    ensures { result ≡ specs.optional_tax value }
+{
+    match value {
+        None => true,
+        Some(it) => tax::is_valid(it),
+    }
+}
+
+#[total]
+fn is_garnishment(value: Option<Garnishment<'_>>) -> bool
+    ensures { result ≡ specs.garnishment value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_type(it.kind)
+                && is_party(it.garnishee)
+                && is_party(it.administrator)
+                && is_text140(it.reference_number)
+                && is_date(it.date)
+                && is_optional_money(it.remitted_amount)
+        }
+    }
+}
+
+#[total]
+pub fn is_valid(value: Structured<'_>) -> bool
+    ensures { result ≡ specs.valid value }
+{
+    are_documents(value.documents)
+        && is_remittance_amount(value.amount)
+        && is_creditor_reference(value.creditor_reference)
+        && is_party(value.invoicer)
+        && is_party(value.invoicee)
+        && is_tax(value.tax)
+        && is_garnishment(value.garnishment)
+        && text::are_bounded(value.additional_information, 140, 3)
+}
+
+// Lengths, multiplicities and codes are the dictionary's.
+
+#[test]
+#[total]
+fn empty_structured_remittance_is_valid() {
+    assert!(is_valid(no_remittance()));
+}
+
+#[test]
+#[total]
+fn document_at_its_bounds_is_valid() {
+    assert!(is_valid(Structured { documents: &[Document { kind: Some(DocumentType { kind: CodeOrProprietary::Code(b"1111"), issuer: Some(b"11111111111111111111111111111111111") }), number: Some(b"11111111111111111111111111111111111"), related_date: Some(RelatedDate { kind: CodeOrProprietary::Proprietary(b"11111111111111111111111111111111111"), date: b"2023-01-15" }), lines: &[] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn long_document_type_code_is_invalid() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: Some(DocumentType { kind: CodeOrProprietary::Code(b"11111"), issuer: None }), number: None, related_date: None, lines: &[] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn long_document_type_issuer_is_invalid() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: Some(DocumentType { kind: CodeOrProprietary::Code(b"1111"), issuer: Some(b"111111111111111111111111111111111111") }), number: None, related_date: None, lines: &[] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn long_document_number_is_invalid() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: None, number: Some(b"111111111111111111111111111111111111"), related_date: None, lines: &[] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_related_date_is_invalid() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: None, number: None, related_date: Some(RelatedDate { kind: CodeOrProprietary::Code(b"1111"), date: b"2023-13-01" }), lines: &[] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn long_related_date_type_is_invalid() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: None, number: None, related_date: Some(RelatedDate { kind: CodeOrProprietary::Proprietary(b"111111111111111111111111111111111111"), date: b"2023-01-15" }), lines: &[] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn line_at_its_bounds_is_valid() {
+    assert!(is_valid(Structured { documents: &[Document { kind: None, number: None, related_date: None, lines: &[Line { identification: &[LineIdentification { kind: None, number: None, date: None }], description: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), amount: None }] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn line_without_identification_is_invalid() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: None, number: None, related_date: None, lines: &[Line { identification: &[], description: None, amount: None }] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn long_line_number_is_invalid() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: None, number: None, related_date: None, lines: &[Line { identification: &[LineIdentification { kind: None, number: Some(b"111111111111111111111111111111111111"), date: None }], description: None, amount: None }] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_line_date_is_invalid() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: None, number: None, related_date: None, lines: &[Line { identification: &[LineIdentification { kind: None, number: None, date: Some(b"2023-02-29") }], description: None, amount: None }] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_line_type_is_invalid() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: None, number: None, related_date: None, lines: &[Line { identification: &[LineIdentification { kind: Some(DocumentType { kind: CodeOrProprietary::Code(b"11111"), issuer: None }), number: None, date: None }], description: None, amount: None }] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn long_line_description_is_invalid() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: None, number: None, related_date: None, lines: &[Line { identification: &[LineIdentification { kind: None, number: None, date: None }], description: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), amount: None }] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn amounts_are_valid() {
+    assert!(is_valid(Structured { amount: Some(RemittanceAmount { amounts: &[TypedAmount { kind: CodeOrProprietary::Code(b"1111"), amount: Money { number: b"1", currency: b"EUR" } }], adjustments: &[Adjustment { amount: Money { number: b"1", currency: b"EUR" }, indicator: Some(b"CRDT"), reason: Some(b"1111"), additional_information: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111") }] }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn debit_adjustment_is_valid() {
+    assert!(is_valid(Structured { amount: Some(RemittanceAmount { amounts: &[], adjustments: &[Adjustment { amount: Money { number: b"1", currency: b"EUR" }, indicator: Some(b"DBIT"), reason: None, additional_information: None }] }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn unknown_indicator_is_invalid() {
+    assert!(!is_valid(Structured { amount: Some(RemittanceAmount { amounts: &[], adjustments: &[Adjustment { amount: Money { number: b"1", currency: b"EUR" }, indicator: Some(b"DBIX"), reason: None, additional_information: None }] }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn long_adjustment_reason_is_invalid() {
+    assert!(!is_valid(Structured { amount: Some(RemittanceAmount { amounts: &[], adjustments: &[Adjustment { amount: Money { number: b"1", currency: b"EUR" }, indicator: None, reason: Some(b"11111"), additional_information: None }] }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn long_adjustment_information_is_invalid() {
+    assert!(!is_valid(Structured { amount: Some(RemittanceAmount { amounts: &[], adjustments: &[Adjustment { amount: Money { number: b"1", currency: b"EUR" }, indicator: None, reason: None, additional_information: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111") }] }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_adjustment_amount_is_invalid() {
+    assert!(!is_valid(Structured { amount: Some(RemittanceAmount { amounts: &[], adjustments: &[Adjustment { amount: Money { number: b"-1", currency: b"EUR" }, indicator: None, reason: None, additional_information: None }] }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_typed_amount_is_invalid() {
+    assert!(!is_valid(Structured { amount: Some(RemittanceAmount { amounts: &[TypedAmount { kind: CodeOrProprietary::Code(b"1111"), amount: Money { number: b"x", currency: b"EUR" } }], adjustments: &[] }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_amount_type_is_invalid() {
+    assert!(!is_valid(Structured { amount: Some(RemittanceAmount { amounts: &[TypedAmount { kind: CodeOrProprietary::Code(b"11111"), amount: Money { number: b"1", currency: b"EUR" } }], adjustments: &[] }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn line_amounts_are_checked() {
+    assert!(!is_valid(Structured { documents: &[Document { kind: None, number: None, related_date: None, lines: &[Line { identification: &[LineIdentification { kind: None, number: None, date: None }], description: None, amount: Some(RemittanceAmount { amounts: &[TypedAmount { kind: CodeOrProprietary::Code(b"11111"), amount: Money { number: b"1", currency: b"EUR" } }], adjustments: &[] }) }] }], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn creditor_reference_is_valid() {
+    assert!(is_valid(Structured { creditor_reference: Some(CreditorReference { kind: Some(DocumentType { kind: CodeOrProprietary::Code(b"1111"), issuer: None }), reference: Some(b"11111111111111111111111111111111111") }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn long_creditor_reference_is_invalid() {
+    assert!(!is_valid(Structured { creditor_reference: Some(CreditorReference { kind: None, reference: Some(b"111111111111111111111111111111111111") }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_creditor_reference_type_is_invalid() {
+    assert!(!is_valid(Structured { creditor_reference: Some(CreditorReference { kind: Some(DocumentType { kind: CodeOrProprietary::Code(b"11111"), issuer: None }), reference: None }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn invoicer_is_checked() {
+    assert!(!is_valid(Structured { invoicer: Some(Party { name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..party::no_party() }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn invoicee_is_checked() {
+    assert!(!is_valid(Structured { invoicee: Some(Party { name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..party::no_party() }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn tax_remittance_is_checked() {
+    assert!(!is_valid(Structured { tax: Some(Tax { method: Some(b"111111111111111111111111111111111111"), ..tax::no_tax() }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn garnishment_is_valid() {
+    assert!(is_valid(Structured { garnishment: Some(Garnishment { kind: DocumentType { kind: CodeOrProprietary::Code(b"1111"), issuer: None }, garnishee: None, administrator: None, reference_number: Some(b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), date: Some(b"2023-01-15"), remitted_amount: Some(Money { number: b"1", currency: b"EUR" }) }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_garnishment_type_is_invalid() {
+    assert!(!is_valid(Structured { garnishment: Some(Garnishment { kind: DocumentType { kind: CodeOrProprietary::Code(b"11111"), issuer: None }, garnishee: None, administrator: None, reference_number: None, date: None, remitted_amount: None }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn garnishee_is_checked() {
+    assert!(!is_valid(Structured { garnishment: Some(Garnishment { kind: DocumentType { kind: CodeOrProprietary::Code(b"1111"), issuer: None }, garnishee: Some(Party { name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..party::no_party() }), administrator: None, reference_number: None, date: None, remitted_amount: None }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn administrator_is_checked() {
+    assert!(!is_valid(Structured { garnishment: Some(Garnishment { kind: DocumentType { kind: CodeOrProprietary::Code(b"1111"), issuer: None }, garnishee: None, administrator: Some(Party { name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), ..party::no_party() }), reference_number: None, date: None, remitted_amount: None }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn long_garnishment_reference_is_invalid() {
+    assert!(!is_valid(Structured { garnishment: Some(Garnishment { kind: DocumentType { kind: CodeOrProprietary::Code(b"1111"), issuer: None }, garnishee: None, administrator: None, reference_number: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), date: None, remitted_amount: None }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_garnishment_date_is_invalid() {
+    assert!(!is_valid(Structured { garnishment: Some(Garnishment { kind: DocumentType { kind: CodeOrProprietary::Code(b"1111"), issuer: None }, garnishee: None, administrator: None, reference_number: None, date: Some(b"x"), remitted_amount: None }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn bad_remitted_amount_is_invalid() {
+    assert!(!is_valid(Structured { garnishment: Some(Garnishment { kind: DocumentType { kind: CodeOrProprietary::Code(b"1111"), issuer: None }, garnishee: None, administrator: None, reference_number: None, date: None, remitted_amount: Some(Money { number: b"x", currency: b"EUR" }) }), ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn three_additional_lines_are_valid() {
+    assert!(is_valid(Structured { additional_information: &[b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111", b"1", b"1"], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn four_additional_lines_are_invalid() {
+    assert!(!is_valid(Structured { additional_information: &[b"a", b"a", b"a", b"a"], ..no_remittance() }));
+}
+
+#[test]
+#[total]
+fn indicator_xrdt_is_invalid() {
+    assert!(!is_indicator(Some(b"XRDT")));
+}
+
+#[test]
+#[total]
+fn indicator_cxdt_is_invalid() {
+    assert!(!is_indicator(Some(b"CXDT")));
+}
+
+#[test]
+#[total]
+fn indicator_crxt_is_invalid() {
+    assert!(!is_indicator(Some(b"CRXT")));
+}
+
+#[test]
+#[total]
+fn indicator_crdx_is_invalid() {
+    assert!(!is_indicator(Some(b"CRDX")));
+}
+
+#[test]
+#[total]
+fn indicator_xbit_is_invalid() {
+    assert!(!is_indicator(Some(b"XBIT")));
+}
+
+#[test]
+#[total]
+fn indicator_dxit_is_invalid() {
+    assert!(!is_indicator(Some(b"DXIT")));
+}
+
+#[test]
+#[total]
+fn indicator_dbxt_is_invalid() {
+    assert!(!is_indicator(Some(b"DBXT")));
+}
+
+#[test]
+#[total]
+fn indicator_dbix_is_invalid() {
+    assert!(!is_indicator(Some(b"DBIX")));
+}

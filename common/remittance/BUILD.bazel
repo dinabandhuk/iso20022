@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "remittance",
+    deps = [
+        "//common/account",
+        "//common/amount",
+        "//common/currency",
+        "//common/date",
+        "//common/party",
+        "//common/tax",
+        "//common/text",
+        "@rattle//library/std",
+    ],
+)

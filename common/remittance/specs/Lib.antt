@@ -1,0 +1,127 @@
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
+from native.List use get_or, length
+from RattleOwnership.References use RefValue
+from Rattle.account.types use Code, CodeOrProprietary, Proprietary
+from Rattle.party.types use Party
+from Rattle.tax.types use Money, Tax
+from Rattle.remittance.types use Adjustment, CreditorReference, Document, DocumentType, Garnishment, Line, LineIdentification, RelatedDate, RemittanceAmount, Structured, TypedAmount
+
+abbrev pub text35 : Option (RefValue (List ℕ)) → Bool
+text35 None = true
+text35 (Some it) = Rattle.text.specs.bounded 35 it.now
+
+abbrev pub text140 : Option (RefValue (List ℕ)) → Bool
+text140 None = true
+text140 (Some it) = Rattle.text.specs.bounded 140 it.now
+
+abbrev pub iso_date : Option (RefValue (List ℕ)) → Bool
+iso_date None = true
+iso_date (Some it) = Rattle.date.specs.valid it.now
+
+abbrev pub choice : CodeOrProprietary → Bool
+choice (Code code) = Rattle.text.specs.bounded 4 code.now
+choice (Proprietary free) = Rattle.text.specs.bounded 35 free.now
+
+abbrev pub document_type : DocumentType → Bool
+document_type it = choice it.kind && text35 it.issuer
+
+abbrev pub optional_type : Option DocumentType → Bool
+optional_type None = true
+optional_type (Some it) = document_type it
+
+abbrev pub related_date : Option RelatedDate → Bool
+related_date None = true
+related_date (Some it) = choice it.kind && Rattle.date.specs.valid it.date.now
+
+abbrev pub money : Money → Bool
+money it = Rattle.amount.specs.valid it.number.now && Rattle.currency.specs.valid it.currency.now
+
+abbrev pub optional_money : Option Money → Bool
+optional_money None = true
+optional_money (Some it) = money it
+
+abbrev pub typed_amount : TypedAmount → Bool
+typed_amount it = choice it.kind && money it.amount
+
+-- CRDT, DBIT
+abbrev pub indicator : Option (RefValue (List ℕ)) → Bool
+indicator None = true
+indicator (Some code) =
+    let s = code.now in
+    eqb (length s) 4
+        && ((eqb (get_or s 0 0) 67 && eqb (get_or s 1 0) 82 && eqb (get_or s 2 0) 68 && eqb (get_or s 3 0) 84)
+            || (eqb (get_or s 0 0) 68 && eqb (get_or s 1 0) 66 && eqb (get_or s 2 0) 73
+                && eqb (get_or s 3 0) 84))
+
+abbrev pub reason : Option (RefValue (List ℕ)) → Bool
+reason None = true
+reason (Some it) = Rattle.text.specs.bounded 4 it.now
+
+abbrev pub adjustment : Adjustment → Bool
+adjustment it =
+    money it.amount && indicator it.indicator && reason it.reason && text140 it.additional_information
+
+abbrev pub typed_amounts : Bool → List TypedAmount → Bool
+typed_amounts ok [] = ok
+typed_amounts ok (it ∷ rest) = typed_amounts (cond (typed_amount it) ok false) rest
+
+abbrev pub adjustments : Bool → List Adjustment → Bool
+adjustments ok [] = ok
+adjustments ok (it ∷ rest) = adjustments (cond (adjustment it) ok false) rest
+
+abbrev pub remittance_amount : Option RemittanceAmount → Bool
+remittance_amount None = true
+remittance_amount (Some it) = typed_amounts true it.amounts.now && adjustments true it.adjustments.now
+
+abbrev pub line_identification : LineIdentification → Bool
+line_identification it = optional_type it.kind && text35 it.number && iso_date it.date
+
+abbrev pub line_identifications : Bool → List LineIdentification → Bool
+line_identifications ok [] = ok
+line_identifications ok (it ∷ rest) = line_identifications (cond (line_identification it) ok false) rest
+
+abbrev pub description : Option (RefValue (List ℕ)) → Bool
+description None = true
+description (Some it) = Rattle.text.specs.bounded 2048 it.now
+
+abbrev pub line : Line → Bool
+line it =
+    leb 1 (length it.identification.now) && line_identifications true it.identification.now
+        && description it.description && remittance_amount it.amount
+
+abbrev pub lines : Bool → List Line → Bool
+lines ok [] = ok
+lines ok (it ∷ rest) = lines (cond (line it) ok false) rest
+
+abbrev pub document : Document → Bool
+document it =
+    optional_type it.kind && text35 it.number && related_date it.related_date && lines true it.lines.now
+
+abbrev pub documents : Bool → List Document → Bool
+documents ok [] = ok
+documents ok (it ∷ rest) = documents (cond (document it) ok false) rest
+
+abbrev pub creditor_reference : Option CreditorReference → Bool
+creditor_reference None = true
+creditor_reference (Some it) = optional_type it.kind && text35 it.reference
+
+abbrev pub optional_party : Option Party → Bool
+optional_party None = true
+optional_party (Some it) = Rattle.party.specs.valid it
+
+abbrev pub optional_tax : Option Tax → Bool
+optional_tax None = true
+optional_tax (Some it) = Rattle.tax.specs.valid it
+
+abbrev pub garnishment : Option Garnishment → Bool
+garnishment None = true
+garnishment (Some it) = document_type it.kind && optional_party it.garnishee && optional_party it.administrator
+        && text140 it.reference_number && iso_date it.date && optional_money it.remitted_amount
+
+abbrev pub valid : Structured → Bool
+valid it =
+    documents true it.documents.now && remittance_amount it.amount
+        && creditor_reference it.creditor_reference && optional_party it.invoicer
+        && optional_party it.invoicee && optional_tax it.tax && garnishment it.garnishment
+        && Rattle.text.specs.all_bounded 3 140 it.additional_information.now

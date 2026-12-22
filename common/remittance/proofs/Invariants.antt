@@ -1,0 +1,31 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.remittance.crate.given use are_typed_amounts-given, are_adjustments-given, are_line_identifications-given, are_lines-given, are_documents-given
+from Rattle.remittance.specs use typed_amounts, adjustments, line_identifications, lines, documents
+from RattleGenerated.Prelude use true, ◌≡◌
+
+abbrev pub are_typed_amounts {𝓁} : are_typed_amounts-given {𝓁, _}
+are_typed_amounts = record {
+  loop-item = λ now. typed_amounts now.ok now.item-iterator ≡ typed_amounts true now.items.now;
+}
+
+abbrev pub are_adjustments {𝓁} : are_adjustments-given {𝓁, _}
+are_adjustments = record {
+  loop-item = λ now. adjustments now.ok now.item-iterator ≡ adjustments true now.items.now;
+}
+
+abbrev pub are_line_identifications {𝓁} : are_line_identifications-given {𝓁, _}
+are_line_identifications = record {
+  loop-item = λ now. line_identifications now.ok now.item-iterator ≡ line_identifications true now.items.now;
+}
+
+abbrev pub are_lines {𝓁} : are_lines-given {𝓁, _}
+are_lines = record {
+  loop-item = λ now. lines now.ok now.item-iterator ≡ lines true now.items.now;
+}
+
+abbrev pub are_documents {𝓁} : are_documents-given {𝓁, _}
+are_documents = record {
+  loop-item = λ now. documents now.ok now.item-iterator ≡ documents true now.items.now;
+}
