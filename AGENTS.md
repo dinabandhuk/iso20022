@@ -174,7 +174,14 @@ above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
 (see above), `ChequeInstruction`'s own `ChequeType`/`InstructionPriority`/
 `ChequeFrom`/`DeliverTo`/`DeliveryMethod`/`MemoField`/`Signature`
 sub-fields (see above), `RemittanceInformation`'s own `Structured`
-sub-field (see above). No postal addresses anywhere. `tests/smoke` still
+sub-field (see above).
+
+Every `PartyIdentification272` (`InitiatingParty`, `Debtor`,
+`UltimateDebtor`, `Creditor`, `UltimateCreditor`) is one `Party` struct:
+`Name`, `PostalAddress` (via `common/address`) and `CountryOfResidence`.
+Where the text above names `is_valid_initiating_party`, that is now
+`is_valid_party`. Not yet addressed: agents, the remittance location and
+`ChequeFrom`/`DeliverTo`. `tests/smoke` still
 just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) — it's
 not a template for real work; `common/bic`, `common/iban`,
 `common/currency`, `common/amount`, `common/date`, `common/datetime`,

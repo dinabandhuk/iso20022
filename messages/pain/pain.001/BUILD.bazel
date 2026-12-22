@@ -4,6 +4,7 @@ rattle_library(
     name = "pain001",
     deps = [
         "//common/account",
+        "//common/address",
         "//common/bic",
         "//common/iban",
         "//common/currency",
