@@ -220,7 +220,12 @@ length, at most seven `AddressLine`s, and `AddressType` as a code or a
 `common/agent` is `BranchAndFinancialInstitutionIdentification8`, every
 identification optional including `BICFI`: clearing system member, `LEI`
 (`[A-Z0-9]{18}[0-9]{2}`, pattern only), name, postal address, other
-identification and branch.
+identification and branch. In `pain.001` every agent is this `Agent`:
+`ForwardingAgent`, `DebtorAgent` (mandatory), `ChargesAccountAgent`,
+`CreditorAgent` (optional, as the standard has it) and the intermediaries.
+Where the text below speaks of an agent's `BICFI` slice, this replaces it.
+`ChargesAccountAgentRule` (the charges agent is a branch of the debtor
+agent) isn't checked: what counts as the same agent needs a decision.
 
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by

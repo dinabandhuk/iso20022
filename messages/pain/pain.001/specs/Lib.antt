@@ -1,6 +1,7 @@
 from Prim.Native.Nat use ℕ
 from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
 from Rattle.address.types use PostalAddress
+from Rattle.agent.types use Agent
 from Rattle.pain001.types use Amount, Party, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TaxAuthorisation, TransactionDetails, Every
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, drop, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌∷◌, []
@@ -175,6 +176,10 @@ abbrev pub valid_agent_account : Bool → Option CashAccount → Bool
 valid_agent_account _ None = true
 valid_agent_account agent_present (Some value) = agent_present && account_ok value
 
+abbrev pub present : Option Agent → Bool
+present None = false
+present (Some _) = true
+
 abbrev pub valid_transfer_accounts :
     Option CashAccount → Bool → Option CashAccount → Bool → Option CashAccount →
     Bool → Option CashAccount → Option CashAccount → Bool
@@ -200,10 +205,6 @@ valid_amount (Instructed number currency) =
 valid_amount (Equivalent number currency transfer) =
     Rattle.amount.specs.valid number.now && Rattle.currency.specs.valid currency.now
         && Rattle.currency.specs.valid transfer.now
-
-abbrev pub optional_bic : Option (RefValue (List ℕ)) → Bool
-optional_bic None = true
-optional_bic (Some code) = Rattle.bic.specs.valid code.now
 
 abbrev pub optional_text35 : Option (RefValue (List ℕ)) → Bool
 optional_text35 None = true
@@ -271,7 +272,7 @@ authorisations items = authorisation_fold true items && leb (length items) 2
 
 abbrev pub header_details_ok : HeaderDetails → Bool
 header_details_ok it =
-    optional_bic it.forwarding_agent_bic && source_ok it.initiation_source
+    Rattle.agent.specs.optional_agent it.forwarding_agent && source_ok it.initiation_source
         && authorisations it.authorisations.now
 
 abbrev pub valid_uetr_option : Option (RefValue (List ℕ)) → Bool
@@ -513,75 +514,73 @@ maturity_rule true (Some code) = word 68 82 70 84 code.now || word 69 76 68 82 c
 
 abbrev pub valid_credit_transfer :
     List ℕ → Option PaymentType → Amount → Option CashAccount → Option CashAccount → Option CashAccount →
-    Option CashAccount → Option CashAccount → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Party → Party → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → TransactionDetails →
-    Bool
+    Option CashAccount → Option CashAccount → Option Agent → Option Agent → Option Agent → Option Agent →
+    Party → Party → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → TransactionDetails → Bool
 valid_credit_transfer
     end_to_end_id payment_type_information
     amount creditor_account
     intermediary_agent_1_account intermediary_agent_2_account
     intermediary_agent_3_account creditor_agent_account
-    creditor_bic intermediary_agent_1_bic_present
-    intermediary_agent_1_bic intermediary_agent_2_bic_present
-    intermediary_agent_2_bic intermediary_agent_3_bic_present
-    intermediary_agent_3_bic creditor
-    ultimate_creditor exchange_rate_unit_currency_present
-    exchange_rate_unit_currency exchange_rate_present
-    exchange_rate exchange_rate_contract_identification_present
-    exchange_rate_contract_identification mandate_identification_present
-    mandate_identification mandate_date_of_signature_present
-    mandate_date_of_signature mandate_date_of_verification_present
-    mandate_date_of_verification mandate_electronic_signature_present
-    mandate_electronic_signature mandate_first_payment_date_present
-    mandate_first_payment_date mandate_final_payment_date_present
-    mandate_final_payment_date tax_creditor_tax_identification_present
-    tax_creditor_tax_identification tax_creditor_registration_identification_present
-    tax_creditor_registration_identification tax_creditor_tax_type_present
-    tax_creditor_tax_type tax_debtor_tax_identification_present
-    tax_debtor_tax_identification tax_debtor_registration_identification_present
-    tax_debtor_registration_identification tax_debtor_tax_type_present
-    tax_debtor_tax_type tax_ultimate_debtor_tax_identification_present
-    tax_ultimate_debtor_tax_identification tax_ultimate_debtor_registration_identification_present
-    tax_ultimate_debtor_registration_identification tax_ultimate_debtor_tax_type_present
-    tax_ultimate_debtor_tax_type tax_administration_zone_present
-    tax_administration_zone tax_reference_number_present
-    tax_reference_number tax_method_present
-    tax_method tax_total_taxable_base_amount_present
-    tax_total_taxable_base_amount tax_total_tax_amount_present
-    tax_total_tax_amount tax_date_present
-    tax_date tax_sequence_number_present
-    tax_sequence_number cheque_number_present
-    cheque_number forms_code_present
-    forms_code regional_clearing_zone_present
-    regional_clearing_zone print_location_present
-    print_location cheque_maturity_date_present
-    cheque_maturity_date transaction =
+    creditor_agent intermediary_agent_1
+    intermediary_agent_2 intermediary_agent_3
+    creditor ultimate_creditor
+    exchange_rate_unit_currency_present exchange_rate_unit_currency
+    exchange_rate_present exchange_rate
+    exchange_rate_contract_identification_present exchange_rate_contract_identification
+    mandate_identification_present mandate_identification
+    mandate_date_of_signature_present mandate_date_of_signature
+    mandate_date_of_verification_present mandate_date_of_verification
+    mandate_electronic_signature_present mandate_electronic_signature
+    mandate_first_payment_date_present mandate_first_payment_date
+    mandate_final_payment_date_present mandate_final_payment_date
+    tax_creditor_tax_identification_present tax_creditor_tax_identification
+    tax_creditor_registration_identification_present tax_creditor_registration_identification
+    tax_creditor_tax_type_present tax_creditor_tax_type
+    tax_debtor_tax_identification_present tax_debtor_tax_identification
+    tax_debtor_registration_identification_present tax_debtor_registration_identification
+    tax_debtor_tax_type_present tax_debtor_tax_type
+    tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
+    tax_ultimate_debtor_registration_identification_present tax_ultimate_debtor_registration_identification
+    tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
+    tax_administration_zone_present tax_administration_zone
+    tax_reference_number_present tax_reference_number
+    tax_method_present tax_method
+    tax_total_taxable_base_amount_present tax_total_taxable_base_amount
+    tax_total_tax_amount_present tax_total_tax_amount
+    tax_date_present tax_date
+    tax_sequence_number_present tax_sequence_number
+    cheque_number_present cheque_number
+    forms_code_present forms_code
+    regional_clearing_zone_present regional_clearing_zone
+    print_location_present print_location
+    cheque_maturity_date_present cheque_maturity_date
+    transaction =
     chqb_rule transaction.creditor_agent_instructions.now creditor_account
         && Rattle.text.specs.valid end_to_end_id
         && valid_payment_type payment_type_information
         && valid_amount amount
         && valid_transfer_accounts
             creditor_account
-            intermediary_agent_1_bic_present intermediary_agent_1_account
-            intermediary_agent_2_bic_present intermediary_agent_2_account
-            intermediary_agent_3_bic_present intermediary_agent_3_account
+            (present intermediary_agent_1) intermediary_agent_1_account
+            (present intermediary_agent_2) intermediary_agent_2_account
+            (present intermediary_agent_3) intermediary_agent_3_account
             creditor_agent_account
-        && Rattle.bic.specs.valid creditor_bic
-        && cond intermediary_agent_1_bic_present (Rattle.bic.specs.valid intermediary_agent_1_bic) true
-        && cond intermediary_agent_2_bic_present (Rattle.bic.specs.valid intermediary_agent_2_bic) true
-        && cond intermediary_agent_3_bic_present (Rattle.bic.specs.valid intermediary_agent_3_bic) true
-        && cond intermediary_agent_2_bic_present intermediary_agent_1_bic_present true
-        && cond intermediary_agent_3_bic_present intermediary_agent_2_bic_present true
+        && Rattle.agent.specs.optional_agent creditor_agent
+        && Rattle.agent.specs.optional_agent intermediary_agent_1
+        && Rattle.agent.specs.optional_agent intermediary_agent_2
+        && Rattle.agent.specs.optional_agent intermediary_agent_3
+        && cond (present intermediary_agent_2) (present intermediary_agent_1) true
+        && cond (present intermediary_agent_3) (present intermediary_agent_2) true
         && valid_party creditor
         && valid_party ultimate_creditor
         && cond exchange_rate_unit_currency_present (Rattle.currency.specs.valid exchange_rate_unit_currency) true
@@ -628,12 +627,11 @@ valid_requested_execution_date is_datetime s =
 
 abbrev pub valid_payment_instruction :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Party → List ℕ → CashAccount →
-    Option CashAccount → Option CashAccount → Party → Bool → List ℕ → Option PaymentType →
-    Bool → List ℕ → List ℕ → Option PaymentType → Amount → Option CashAccount →
-    Option CashAccount → Option CashAccount → Option CashAccount → Option CashAccount → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Party →
-    Party → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Party → Agent → CashAccount →
+    Option CashAccount → Option CashAccount → Party → Option Agent → Option PaymentType → Bool →
+    List ℕ → List ℕ → Option PaymentType → Amount → Option CashAccount → Option CashAccount →
+    Option CashAccount → Option CashAccount → Option CashAccount → Option Agent → Option Agent → Option Agent →
+    Option Agent → Party → Party → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
@@ -643,27 +641,25 @@ abbrev pub valid_payment_instruction :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → Bool → Bool → PaymentDetails → TransactionDetails →
-    Bool
+    List ℕ → Bool → List ℕ → Bool → Bool → Bool →
+    PaymentDetails → TransactionDetails → Bool
 valid_payment_instruction
     payment_information_identification payment_information_number_of_transactions_present
     payment_information_number_of_transactions payment_information_control_sum_present
     payment_information_control_sum pooling_adjustment_date_present
     pooling_adjustment_date instruction_for_debtor_agent_present
     instruction_for_debtor_agent debtor
-    debtor_agent_bic debtor_account
+    debtor_agent debtor_account
     debtor_agent_account charges_account
-    ultimate_debtor charges_account_agent_bic_present
-    charges_account_agent_bic payment_level_payment_type_information
-    requested_execution_date_is_datetime requested_execution_date
-    end_to_end_id payment_type_information
-    amount creditor_account
-    intermediary_agent_1_account intermediary_agent_2_account
-    intermediary_agent_3_account creditor_agent_account
-    creditor_bic intermediary_agent_1_bic_present
-    intermediary_agent_1_bic intermediary_agent_2_bic_present
-    intermediary_agent_2_bic intermediary_agent_3_bic_present
-    intermediary_agent_3_bic creditor
+    ultimate_debtor charges_account_agent
+    payment_level_payment_type_information requested_execution_date_is_datetime
+    requested_execution_date end_to_end_id
+    payment_type_information amount
+    creditor_account intermediary_agent_1_account
+    intermediary_agent_2_account intermediary_agent_3_account
+    creditor_agent_account creditor_agent
+    intermediary_agent_1 intermediary_agent_2
+    intermediary_agent_3 creditor
     ultimate_creditor exchange_rate_unit_currency_present
     exchange_rate_unit_currency exchange_rate_present
     exchange_rate exchange_rate_contract_identification_present
@@ -704,11 +700,11 @@ valid_payment_instruction
         && cond pooling_adjustment_date_present (Rattle.date.specs.valid pooling_adjustment_date) true
         && cond instruction_for_debtor_agent_present (valid_name instruction_for_debtor_agent) true
         && valid_party debtor
-        && Rattle.bic.specs.valid debtor_agent_bic
+        && Rattle.agent.specs.valid debtor_agent
         && valid_payment_accounts
-            debtor_account debtor_agent_account charges_account charges_account_agent_bic_present
+            debtor_account debtor_agent_account charges_account (present charges_account_agent)
         && valid_party ultimate_debtor
-        && cond charges_account_agent_bic_present (Rattle.bic.specs.valid charges_account_agent_bic) true
+        && Rattle.agent.specs.optional_agent charges_account_agent
         && valid_requested_execution_date requested_execution_date_is_datetime requested_execution_date
         && valid_payment_type payment_level_payment_type_information
         && at_one_level payment_level_payment_type_information payment_type_information
@@ -716,10 +712,10 @@ valid_payment_instruction
         && cond instruction_for_debtor_agent_present
             (cond credit_transfer_instruction_for_debtor_agent_present false true) true
         && valid_credit_transfer
-            end_to_end_id payment_type_information amount creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_bic
-            intermediary_agent_1_bic_present intermediary_agent_1_bic
-            intermediary_agent_2_bic_present intermediary_agent_2_bic
-            intermediary_agent_3_bic_present intermediary_agent_3_bic
+            end_to_end_id payment_type_information amount creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_agent
+            intermediary_agent_1
+            intermediary_agent_2
+            intermediary_agent_3
             creditor
             ultimate_creditor
             exchange_rate_unit_currency_present exchange_rate_unit_currency
@@ -774,12 +770,11 @@ valid_group_header
 abbrev pub valid_message :
     List ℕ → List ℕ → List ℕ → Bool → List ℕ → Party →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Party → List ℕ → CashAccount →
-    Option CashAccount → Option CashAccount → Party → Bool → List ℕ → Option PaymentType →
-    Bool → List ℕ → List ℕ → Option PaymentType → Amount → Option CashAccount →
-    Option CashAccount → Option CashAccount → Option CashAccount → Option CashAccount → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Party →
-    Party → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Party → Agent → CashAccount →
+    Option CashAccount → Option CashAccount → Party → Option Agent → Option PaymentType → Bool →
+    List ℕ → List ℕ → Option PaymentType → Amount → Option CashAccount → Option CashAccount →
+    Option CashAccount → Option CashAccount → Option CashAccount → Option Agent → Option Agent → Option Agent →
+    Option Agent → Party → Party → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
@@ -789,8 +784,8 @@ abbrev pub valid_message :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → Bool → Bool → HeaderDetails → PaymentDetails →
-    TransactionDetails → Bool
+    List ℕ → Bool → List ℕ → Bool → Bool → Bool →
+    HeaderDetails → PaymentDetails → TransactionDetails → Bool
 valid_message
     message_id creation_date_time
     number_of_transactions control_sum_present
@@ -800,19 +795,17 @@ valid_message
     payment_information_control_sum pooling_adjustment_date_present
     pooling_adjustment_date instruction_for_debtor_agent_present
     instruction_for_debtor_agent debtor
-    debtor_agent_bic debtor_account
+    debtor_agent debtor_account
     debtor_agent_account charges_account
-    ultimate_debtor charges_account_agent_bic_present
-    charges_account_agent_bic payment_level_payment_type_information
-    requested_execution_date_is_datetime requested_execution_date
-    end_to_end_id payment_type_information
-    amount creditor_account
-    intermediary_agent_1_account intermediary_agent_2_account
-    intermediary_agent_3_account creditor_agent_account
-    creditor_bic intermediary_agent_1_bic_present
-    intermediary_agent_1_bic intermediary_agent_2_bic_present
-    intermediary_agent_2_bic intermediary_agent_3_bic_present
-    intermediary_agent_3_bic creditor
+    ultimate_debtor charges_account_agent
+    payment_level_payment_type_information requested_execution_date_is_datetime
+    requested_execution_date end_to_end_id
+    payment_type_information amount
+    creditor_account intermediary_agent_1_account
+    intermediary_agent_2_account intermediary_agent_3_account
+    creditor_agent_account creditor_agent
+    intermediary_agent_1 intermediary_agent_2
+    intermediary_agent_3 creditor
     ultimate_creditor exchange_rate_unit_currency_present
     exchange_rate_unit_currency exchange_rate_present
     exchange_rate exchange_rate_contract_identification_present
@@ -857,15 +850,15 @@ valid_message
             pooling_adjustment_date_present pooling_adjustment_date
             instruction_for_debtor_agent_present instruction_for_debtor_agent
             debtor
-            debtor_agent_bic
+            debtor_agent
             debtor_account debtor_agent_account charges_account
             ultimate_debtor
-            charges_account_agent_bic_present charges_account_agent_bic
+            charges_account_agent
             payment_level_payment_type_information requested_execution_date_is_datetime requested_execution_date
-            end_to_end_id payment_type_information amount creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_bic
-            intermediary_agent_1_bic_present intermediary_agent_1_bic
-            intermediary_agent_2_bic_present intermediary_agent_2_bic
-            intermediary_agent_3_bic_present intermediary_agent_3_bic
+            end_to_end_id payment_type_information amount creditor_account intermediary_agent_1_account intermediary_agent_2_account intermediary_agent_3_account creditor_agent_account creditor_agent
+            intermediary_agent_1
+            intermediary_agent_2
+            intermediary_agent_3
             creditor
             ultimate_creditor
             exchange_rate_unit_currency_present exchange_rate_unit_currency

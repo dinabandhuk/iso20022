@@ -6,6 +6,7 @@ rattle_binary(
     deps = [
         "@rattle//library/std",
         "//common/account",
+        "//common/agent",
         "//common/bic",
         "//common/iban",
         "//common/currency",
