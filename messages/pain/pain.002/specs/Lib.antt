@@ -2,7 +2,8 @@ from Prim.Native.Nat use ℕ
 from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
 from Rattle.party.types use Party
 from Rattle.remittance.types use Structured
-from Rattle.pain002.types use Original, PartyOrAgent, Remittance, Settlement, TransactionAmount, Instructed, Equivalent, Charge, ChargeType, CurrencyExchange, DateOrDateTime, Money, OnDate, AtDateTime, Tracker, TrackerRecord, CountPerStatus, GroupHeader, Message, OriginalGroup, OriginalPayment, StatusReason, TransactionStatus
+from Rattle.mandate.specs use frequency, mandate, mandate_reason
+from Rattle.pain002.types use Amendment, DebitMandate, MandateData, DirectDebit, CreditTransfer, PaymentType, Original, PartyOrAgent, Remittance, Settlement, TransactionAmount, Instructed, Equivalent, Charge, ChargeType, CurrencyExchange, DateOrDateTime, Money, OnDate, AtDateTime, Tracker, TrackerRecord, CountPerStatus, GroupHeader, Message, OriginalGroup, OriginalPayment, StatusReason, TransactionStatus
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
 from native.List use get_or, length
@@ -256,6 +257,87 @@ party_or_agent None = true
 party_or_agent (Some (PartyOrAgent.Party it)) = Rattle.party.specs.valid it
 party_or_agent (Some (PartyOrAgent.Agent it)) = Rattle.agent.specs.valid it
 
+abbrev pub all_coded : ℕ → Bool → List CodeOrProprietary → Bool
+all_coded most ok [] = ok
+all_coded most ok (it ∷ rest) = all_coded most (cond (coded most (Some it)) ok false) rest
+
+-- Priority2Code: HIGH, NORM
+abbrev pub priority : Option (RefValue (List ℕ)) → Bool
+priority None = true
+priority (Some it) = word 72 73 71 72 it.now || word 78 79 82 77 it.now
+
+-- ClearingChannel2Code: RTGS, RTNS, MPNS, BOOK
+abbrev pub channel : Option (RefValue (List ℕ)) → Bool
+channel None = true
+channel (Some it) =
+    word 82 84 71 83 it.now || word 82 84 78 83 it.now || word 77 80 78 83 it.now
+        || word 66 79 79 75 it.now
+
+-- SequenceType3Code: FRST, RCUR, FNAL, OOFF, RPRE
+abbrev pub sequence : Option (RefValue (List ℕ)) → Bool
+sequence None = true
+sequence (Some it) =
+    word 70 82 83 84 it.now || word 82 67 85 82 it.now || word 70 78 65 76 it.now
+        || word 79 79 70 70 it.now || word 82 80 82 69 it.now
+
+abbrev pub optional_payment_type : Option PaymentType → Bool
+optional_payment_type None = true
+optional_payment_type (Some it) =
+    priority it.instruction_priority && channel it.clearing_channel
+        && all_coded 4 true it.service_levels.now && coded 35 it.local_instrument
+        && sequence it.sequence_type && coded 4 it.category_purpose
+
+abbrev pub digit : ℕ → Bool
+digit c = leb 48 c && leb c 57
+
+abbrev pub days : Option (RefValue (List ℕ)) → Bool
+days None = true
+days (Some it) =
+    eqb (length it.now) 2 && digit (get_or it.now 0 0) && digit (get_or it.now 1 0)
+
+abbrev pub optional_amendment : Option Amendment → Bool
+optional_amendment None = true
+optional_amendment (Some it) =
+    text35 it.mandate_identification && optional_party it.creditor_scheme
+        && Rattle.agent.specs.optional_agent it.creditor_agent
+        && optional_account it.creditor_agent_account && optional_party it.debtor
+        && optional_account it.debtor_account && Rattle.agent.specs.optional_agent it.debtor_agent
+        && optional_account it.debtor_agent_account && optional_date it.final_collection_date
+        && frequency it.frequency && mandate_reason it.reason && days it.tracking_days
+
+-- `true` or `1`, and `false` or `0`.
+abbrev pub says_yes : List ℕ → Bool
+says_yes s = word 116 114 117 101 s || (eqb (length s) 1 && eqb (get_or s 0 0) 49)
+
+abbrev pub says_no : List ℕ → Bool
+says_no s =
+    (eqb (length s) 1 && eqb (get_or s 0 0) 48)
+        || (eqb (length s) 5 && eqb (get_or s 0 0) 102 && eqb (get_or s 1 0) 97
+            && eqb (get_or s 2 0) 108 && eqb (get_or s 3 0) 115 && eqb (get_or s 4 0) 101)
+
+-- AmendmentIndicatorTrueRule and AmendmentIndicatorFalseRule
+abbrev pub amendment_rules : Option (RefValue (List ℕ)) → Bool → Bool
+amendment_rules None amended = true
+amendment_rules (Some it) amended =
+    cond (says_yes it.now) amended (cond (says_no it.now) (not amended) false)
+
+abbrev pub signature : Option (RefValue (List ℕ)) → Bool
+signature None = true
+signature (Some it) = Rattle.text.specs.bounded 1025 it.now
+
+abbrev pub debit_mandate : DebitMandate → Bool
+debit_mandate it =
+    text35 it.identification && optional_date it.date_of_signature
+        && amendment_rules it.amendment_indicator (given it.amendment)
+        && optional_amendment it.amendment && signature it.electronic_signature
+        && optional_date it.first_collection_date && optional_date it.final_collection_date
+        && frequency it.frequency && mandate_reason it.reason && days it.tracking_days
+
+abbrev pub optional_mandate : Option MandateData → Bool
+optional_mandate None = true
+optional_mandate (Some (DirectDebit it)) = debit_mandate it
+optional_mandate (Some (CreditTransfer it)) = mandate (Some it)
+
 abbrev pub original : Original → Bool
 original it =
     optional_money it.interbank_amount && optional_amount it.amount
@@ -269,7 +351,8 @@ original it =
         && Rattle.agent.specs.optional_agent it.creditor_agent
         && optional_account it.creditor_agent_account && party_or_agent it.creditor
         && optional_account it.creditor_account && party_or_agent it.ultimate_creditor
-        && coded 4 it.purpose
+        && coded 4 it.purpose && optional_payment_type it.payment_type
+        && optional_mandate it.mandate
 
 abbrev pub optional_original : Option Original → Bool
 optional_original None = true

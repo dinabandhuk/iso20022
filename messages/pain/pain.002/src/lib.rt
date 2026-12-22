@@ -1,5 +1,5 @@
-//! A first slice of `CustomerPaymentStatusReportV15`: the group header, the original group's
-//! status, and each original payment instruction's and transaction's status.
+//! `CustomerPaymentStatusReportV15`, without `SupplementaryData`: the group header, the original
+//! group's status, and each original payment instruction's and transaction's status.
 //! `StatusReasonInformationRule` is read as: additional information only with a group status of
 //! `RJCT` or `PDNG`, when a group status is given.
 
@@ -7,6 +7,7 @@ use account::{CashAccount, CodeOrProprietary};
 #[cfg(test)]
 use account::AccountId;
 use agent::Agent;
+use mandate::{Frequency, Mandate};
 use party::Party;
 use remittance::Structured;
 
@@ -122,8 +123,63 @@ pub struct Remittance<'a> {
     pub structured: &'a [Structured<'a>],
 }
 
-/// `OriginalTransactionReference47`, without `PaymentTypeInformation` and
-/// `MandateRelatedInformation`.
+/// `PaymentTypeInformation27`.
+#[derive(Clone, Copy)]
+pub struct PaymentType<'a> {
+    /// `Priority2Code`: `HIGH` or `NORM`.
+    pub instruction_priority: Option<&'a [u8]>,
+    /// `ClearingChannel2Code`: `RTGS`, `RTNS`, `MPNS` or `BOOK`.
+    pub clearing_channel: Option<&'a [u8]>,
+    pub service_levels: &'a [CodeOrProprietary<'a>],
+    pub local_instrument: Option<CodeOrProprietary<'a>>,
+    /// `SequenceType3Code`: `FRST`, `RCUR`, `FNAL`, `OOFF` or `RPRE`.
+    pub sequence_type: Option<&'a [u8]>,
+    pub category_purpose: Option<CodeOrProprietary<'a>>,
+}
+
+/// `AmendmentInformationDetails15`.
+#[derive(Clone, Copy)]
+pub struct Amendment<'a> {
+    pub mandate_identification: Option<&'a [u8]>,
+    pub creditor_scheme: Option<Party<'a>>,
+    pub creditor_agent: Option<Agent<'a>>,
+    pub creditor_agent_account: Option<CashAccount<'a>>,
+    pub debtor: Option<Party<'a>>,
+    pub debtor_account: Option<CashAccount<'a>>,
+    pub debtor_agent: Option<Agent<'a>>,
+    pub debtor_agent_account: Option<CashAccount<'a>>,
+    pub final_collection_date: Option<&'a [u8]>,
+    pub frequency: Option<Frequency<'a>>,
+    pub reason: Option<CodeOrProprietary<'a>>,
+    /// Two digits.
+    pub tracking_days: Option<&'a [u8]>,
+}
+
+/// `MandateRelatedInformation16`, the direct debit mandate.
+#[derive(Clone, Copy)]
+pub struct DebitMandate<'a> {
+    pub identification: Option<&'a [u8]>,
+    pub date_of_signature: Option<&'a [u8]>,
+    /// `TrueFalseIndicator`: `true`, `false`, `1` or `0`.
+    pub amendment_indicator: Option<&'a [u8]>,
+    pub amendment: Option<Amendment<'a>>,
+    /// `Max1025Text`.
+    pub electronic_signature: Option<&'a [u8]>,
+    pub first_collection_date: Option<&'a [u8]>,
+    pub final_collection_date: Option<&'a [u8]>,
+    pub frequency: Option<Frequency<'a>>,
+    pub reason: Option<CodeOrProprietary<'a>>,
+    pub tracking_days: Option<&'a [u8]>,
+}
+
+/// `MandateRelatedData5Choice`.
+#[derive(Clone, Copy)]
+pub enum MandateData<'a> {
+    DirectDebit(DebitMandate<'a>),
+    CreditTransfer(Mandate<'a>),
+}
+
+/// `OriginalTransactionReference47`.
 #[derive(Clone, Copy)]
 pub struct Original<'a> {
     pub interbank_amount: Option<Money<'a>>,
@@ -147,6 +203,8 @@ pub struct Original<'a> {
     pub creditor_account: Option<CashAccount<'a>>,
     pub ultimate_creditor: Option<PartyOrAgent<'a>>,
     pub purpose: Option<CodeOrProprietary<'a>>,
+    pub payment_type: Option<PaymentType<'a>>,
+    pub mandate: Option<MandateData<'a>>,
 }
 
 /// An `Original` with nothing in it.
@@ -162,7 +220,7 @@ pub fn no_original<'a>() -> Original<'a>
             × (result.debtor_agent_account ≡ None) × (result.creditor_agent ≡ None)
             × (result.creditor_agent_account ≡ None) × (result.creditor ≡ None)
             × (result.creditor_account ≡ None) × (result.ultimate_creditor ≡ None)
-            × (result.purpose ≡ None)
+            × (result.purpose ≡ None) × (result.payment_type ≡ None) × (result.mandate ≡ None)
     }
 {
     Original {
@@ -186,6 +244,8 @@ pub fn no_original<'a>() -> Original<'a>
         creditor_account: None,
         ultimate_creditor: None,
         purpose: None,
+        payment_type: None,
+        mandate: None,
     }
 }
 
@@ -932,6 +992,178 @@ fn is_party_or_agent(value: Option<PartyOrAgent<'_>>) -> bool
     }
 }
 
+/// A choice between a code of at most `code` characters and free text of at most 35, any number
+/// of times.
+#[total]
+fn are_coded(items: &[CodeOrProprietary<'_>], code: usize) -> bool
+    ensures { result ≡ specs.all_coded code true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_coded(Some(item), code) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_optional_priority(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.priority value }
+{
+    match value {
+        None => true,
+        Some(it) => is_word(it, b'H', b'I', b'G', b'H') || is_word(it, b'N', b'O', b'R', b'M'),
+    }
+}
+
+#[total]
+fn is_optional_channel(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.channel value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_word(it, b'R', b'T', b'G', b'S')
+                || is_word(it, b'R', b'T', b'N', b'S')
+                || is_word(it, b'M', b'P', b'N', b'S')
+                || is_word(it, b'B', b'O', b'O', b'K')
+        }
+    }
+}
+
+#[total]
+fn is_optional_sequence(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.sequence value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_word(it, b'F', b'R', b'S', b'T')
+                || is_word(it, b'R', b'C', b'U', b'R')
+                || is_word(it, b'F', b'N', b'A', b'L')
+                || is_word(it, b'O', b'O', b'F', b'F')
+                || is_word(it, b'R', b'P', b'R', b'E')
+        }
+    }
+}
+
+#[total]
+fn is_optional_payment_type(value: Option<PaymentType<'_>>) -> bool
+    ensures { result ≡ specs.optional_payment_type value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_optional_priority(it.instruction_priority)
+                && is_optional_channel(it.clearing_channel)
+                && are_coded(it.service_levels, 4)
+                && is_coded(it.local_instrument, 35)
+                && is_optional_sequence(it.sequence_type)
+                && is_coded(it.category_purpose, 4)
+        }
+    }
+}
+
+#[total]
+fn is_optional_days(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.days value }
+{
+    match value {
+        None => true,
+        Some(it) => it.len() == 2 && is_digit(it[0]) && is_digit(it[1]),
+    }
+}
+
+#[total]
+fn is_digit(c: u8) -> bool
+    ensures { result ≡ specs.digit c }
+{
+    c >= b'0' && c <= b'9'
+}
+
+#[total]
+fn is_optional_amendment(value: Option<Amendment<'_>>) -> bool
+    ensures { result ≡ specs.optional_amendment value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_optional_text35(it.mandate_identification)
+                && is_optional_party(it.creditor_scheme)
+                && agent::is_optional(it.creditor_agent)
+                && is_optional_account(it.creditor_agent_account)
+                && is_optional_party(it.debtor)
+                && is_optional_account(it.debtor_account)
+                && agent::is_optional(it.debtor_agent)
+                && is_optional_account(it.debtor_agent_account)
+                && is_optional_date(it.final_collection_date)
+                && mandate::is_frequency(it.frequency)
+                && mandate::is_mandate_reason(it.reason)
+                && is_optional_days(it.tracking_days)
+        }
+    }
+}
+
+/// `AmendmentIndicatorTrueRule` and `AmendmentIndicatorFalseRule`, and that the indicator, when
+/// given, is an XML Schema boolean.
+#[total]
+fn amendment_rules(indicator: Option<&[u8]>, amended: bool) -> bool
+    ensures { result ≡ specs.amendment_rules indicator amended }
+{
+    match indicator {
+        None => true,
+        Some(it) => {
+            if is_word(it, b't', b'r', b'u', b'e') || (it.len() == 1 && it[0] == b'1') {
+                amended
+            } else if (it.len() == 1 && it[0] == b'0')
+                || (it.len() == 5 && it[0] == b'f' && it[1] == b'a' && it[2] == b'l' && it[3] == b's' && it[4] == b'e')
+            {
+                !amended
+            } else {
+                false
+            }
+        }
+    }
+}
+
+#[total]
+fn is_optional_signature(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.signature value }
+{
+    match value {
+        None => true,
+        Some(it) => text::is_bounded(it, 1025),
+    }
+}
+
+#[total]
+fn is_debit_mandate(value: DebitMandate<'_>) -> bool
+    ensures { result ≡ specs.debit_mandate value }
+{
+    is_optional_text35(value.identification)
+        && is_optional_date(value.date_of_signature)
+        && amendment_rules(value.amendment_indicator, value.amendment.is_some())
+        && is_optional_amendment(value.amendment)
+        && is_optional_signature(value.electronic_signature)
+        && is_optional_date(value.first_collection_date)
+        && is_optional_date(value.final_collection_date)
+        && mandate::is_frequency(value.frequency)
+        && mandate::is_mandate_reason(value.reason)
+        && is_optional_days(value.tracking_days)
+}
+
+#[total]
+fn is_optional_mandate(value: Option<MandateData<'_>>) -> bool
+    ensures { result ≡ specs.optional_mandate value }
+{
+    match value {
+        None => true,
+        Some(MandateData::DirectDebit(it)) => is_debit_mandate(it),
+        Some(MandateData::CreditTransfer(it)) => mandate::is_mandate(Some(it)),
+    }
+}
+
 #[total]
 fn is_original(value: Original<'_>) -> bool
     ensures { result ≡ specs.original value }
@@ -956,6 +1188,8 @@ fn is_original(value: Original<'_>) -> bool
         && is_optional_account(value.creditor_account)
         && is_party_or_agent(value.ultimate_creditor)
         && is_coded(value.purpose, 4)
+        && is_optional_payment_type(value.payment_type)
+        && is_optional_mandate(value.mandate)
 }
 
 #[total]
@@ -1834,5 +2068,129 @@ fn long_unstructured_remittance_is_invalid() {
     let text: &[u8] = b"123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901";
     let remittance = Remittance { unstructured: &[text], structured: &[] };
     let original = Original { remittance: Some(remittance), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn amended_mandate_with_details_is_valid() {
+    let debit = DebitMandate {
+        identification: Some(b"MANDATE-1"), date_of_signature: Some(b"2023-01-15"),
+        amendment_indicator: Some(b"true"),
+        amendment: Some(Amendment {
+            mandate_identification: Some(b"MANDATE-0"),
+            creditor_scheme: None, creditor_agent: None, creditor_agent_account: None, debtor: None,
+            debtor_account: None, debtor_agent: None, debtor_agent_account: None,
+            final_collection_date: None, frequency: None, reason: None, tracking_days: None,
+        }),
+        electronic_signature: None, first_collection_date: None, final_collection_date: None,
+        frequency: Some(Frequency::Every(b"MNTH")), reason: None, tracking_days: Some(b"05"),
+    };
+    let original = Original { mandate: Some(MandateData::DirectDebit(debit)), ..no_original() };
+    assert!(is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn amended_mandate_needs_details() {
+    let debit = DebitMandate {
+        identification: Some(b"MANDATE-1"), date_of_signature: Some(b"2023-01-15"),
+        amendment_indicator: Some(b"true"),
+        amendment: None,
+        electronic_signature: None, first_collection_date: None, final_collection_date: None,
+        frequency: Some(Frequency::Every(b"MNTH")), reason: None, tracking_days: Some(b"05"),
+    };
+    let original = Original { mandate: Some(MandateData::DirectDebit(debit)), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn unamended_mandate_takes_no_details() {
+    let debit = DebitMandate {
+        identification: Some(b"MANDATE-1"), date_of_signature: Some(b"2023-01-15"),
+        amendment_indicator: Some(b"false"),
+        amendment: Some(Amendment {
+            mandate_identification: Some(b"MANDATE-0"),
+            creditor_scheme: None, creditor_agent: None, creditor_agent_account: None, debtor: None,
+            debtor_account: None, debtor_agent: None, debtor_agent_account: None,
+            final_collection_date: None, frequency: None, reason: None, tracking_days: None,
+        }),
+        electronic_signature: None, first_collection_date: None, final_collection_date: None,
+        frequency: Some(Frequency::Every(b"MNTH")), reason: None, tracking_days: Some(b"05"),
+    };
+    let original = Original { mandate: Some(MandateData::DirectDebit(debit)), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn unamended_mandate_is_valid() {
+    let debit = DebitMandate {
+        identification: Some(b"MANDATE-1"), date_of_signature: Some(b"2023-01-15"),
+        amendment_indicator: Some(b"0"),
+        amendment: None,
+        electronic_signature: None, first_collection_date: None, final_collection_date: None,
+        frequency: Some(Frequency::Every(b"MNTH")), reason: None, tracking_days: Some(b"05"),
+    };
+    let original = Original { mandate: Some(MandateData::DirectDebit(debit)), ..no_original() };
+    assert!(is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn amendment_indicator_is_a_boolean() {
+    let debit = DebitMandate {
+        identification: Some(b"MANDATE-1"), date_of_signature: Some(b"2023-01-15"),
+        amendment_indicator: Some(b"yes"),
+        amendment: None,
+        electronic_signature: None, first_collection_date: None, final_collection_date: None,
+        frequency: Some(Frequency::Every(b"MNTH")), reason: None, tracking_days: Some(b"05"),
+    };
+    let original = Original { mandate: Some(MandateData::DirectDebit(debit)), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn recurring_sequence_is_valid() {
+    let payment_type = PaymentType {
+        instruction_priority: None, clearing_channel: None, service_levels: &[], local_instrument: None,
+        sequence_type: Some(b"RCUR"), category_purpose: None,
+    };
+    let original = Original { payment_type: Some(payment_type), ..no_original() };
+    assert!(is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn unknown_sequence_is_invalid() {
+    let payment_type = PaymentType {
+        instruction_priority: None, clearing_channel: None, service_levels: &[], local_instrument: None,
+        sequence_type: Some(b"LAST"), category_purpose: None,
+    };
+    let original = Original { payment_type: Some(payment_type), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn unknown_clearing_channel_is_invalid() {
+    let payment_type = PaymentType {
+        instruction_priority: None, clearing_channel: Some(b"SWFT"), service_levels: &[], local_instrument: None,
+        sequence_type: None, category_purpose: None,
+    };
+    let original = Original { payment_type: Some(payment_type), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn unknown_priority_is_invalid() {
+    let payment_type = PaymentType {
+        instruction_priority: Some(b"URGT"), clearing_channel: None, service_levels: &[], local_instrument: None,
+        sequence_type: None, category_purpose: None,
+    };
+    let original = Original { payment_type: Some(payment_type), ..no_original() };
     assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
 }

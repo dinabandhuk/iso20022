@@ -1,8 +1,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pain002.crate.given use are_structured-given, are_charges-given, are_records-given, are_reasons-given, are_without_information-given, are_counts-given, are_transactions-given, are_payments-given
-from Rattle.pain002.specs use structured, charges, records, reasons, reasons_bare, counts, transactions, payments
+from Rattle.pain002.crate.given use are_coded-given, are_structured-given, are_charges-given, are_records-given, are_reasons-given, are_without_information-given, are_counts-given, are_transactions-given, are_payments-given
+from Rattle.pain002.specs use all_coded, structured, charges, records, reasons, reasons_bare, counts, transactions, payments
 from RattleGenerated.Prelude use true, ◌≡◌
 
 abbrev pub are_reasons {𝓁} : are_reasons-given {𝓁, _}
@@ -43,4 +43,9 @@ are_records = record {
 abbrev pub are_structured {𝓁} : are_structured-given {𝓁, _}
 are_structured = record {
   loop-item = λ now. structured now.ok now.item-iterator ≡ structured true now.items.now;
+}
+
+abbrev pub are_coded {𝓁} : are_coded-given {𝓁, _}
+are_coded = record {
+  loop-item = λ now. all_coded now.code now.ok now.item-iterator ≡ all_coded now.code true now.items.now;
 }

@@ -11,6 +11,7 @@ rattle_library(
         "//common/datetime",
         "//common/decimal",
         "//common/identifiers",
+        "//common/mandate",
         "//common/party",
         "//common/remittance",
         "//common/text",

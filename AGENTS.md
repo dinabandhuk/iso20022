@@ -112,13 +112,17 @@ cross-field rules and `SeqNb`'s sign.
 
 ### `messages/pain/pain.002`: `CustomerPaymentStatusReportV15`
 
-A first slice: the group header, the original group's status, and each original
-payment instruction's and transaction's status with reasons and counts. Rules
-checked: the four `GroupStatus` rules, the same four between payment
-information and transaction status, `StatusReasonRule` (`NARR` needs additional
-information) and `StatusReasonInformationRule`, read as "additional information
-only with a group status of `RJCT` or `PDNG`, when a group status is given",
-which needs confirming. The other fields of the message aren't modelled.
+Every field but `SupplementaryData`, as structs (no XML reader yet): the group
+header, the original group's status, and each original payment instruction's
+and transaction's status with reasons, counts, charges, tracker data and the
+original transaction reference. Rules checked: the four `GroupStatus` rules,
+the same four between payment information and transaction status,
+`StatusReasonRule` (`NARR` needs additional information),
+`StatusReasonInformationRule` (with a group status other than `RJCT` or `PDNG`,
+no additional information), the nine `SettlementInstruction15` rules and the
+two amendment indicator rules. `NumberOfTransactionPerStatusGuideline` is
+advice and isn't checked. External codes are checked for length only.
+Mandate types shared with `pain.001` are in `common/mandate`.
 
 ## Toolchain
 
