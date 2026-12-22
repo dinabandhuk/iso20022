@@ -7,7 +7,7 @@ from Rattle.xml.crate.given use run-given, attributes_from-given, has_currency-g
 use Rattle.xml.crate.given as given
 from RattleGenerated.Prelude use ⊤, Some, true, false, List, ℕ, [], ◌∷◌,  take, ◌+◌, ◌<◌, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌≢◌, ◌++◌
 from native.List use length, replicate, get_elem?
-from Rattle.xml.specs use at, spaces, Content, is_value, name_byte, slice, Numeral, radix, xml_byte, names, allowed, attribute_name, has_ccy, Siblings, kept, all_typed, typed_by, satisfied_upto
+from Rattle.xml.specs use at, spaces, name as is_tag_name, Attributes, adds_element, Content, is_value, name_byte, slice, Numeral, radix, xml_byte, names, allowed, attribute_name, has_ccy, Siblings, kept, all_typed, typed_by, satisfied_upto
 
 abbrev pub is_at {𝓁} : is_at-given {𝓁, _}
 is_at = record {
@@ -70,8 +70,13 @@ has_attribute = record {
 
 abbrev pub start_tag {𝓁} : start_tag-given {𝓁, _}
 start_tag = record {
-  loop-pos = λ now. ⊤;
-  loop-pos-measure = λ now. now.n - now.pos;
+  loop-pos = λ now.
+      (now.node ≡ length now.args.document.old.nodes)
+      × ((name_end : ℕ) × is_tag_name now.input.now (now.start + 1) name_end
+          × Attributes now.input.now now.node name_end
+              (adds_element now.input.now (now.start + 1) name_end now.args.document.old)
+              now.pos now.document.old);
+  loop-pos-measure = λ now. length now.input - now.pos;
 }
 
 abbrev pub is_blank {𝓁} : is_blank-given {𝓁, _}

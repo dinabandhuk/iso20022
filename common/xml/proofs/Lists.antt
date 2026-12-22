@@ -267,3 +267,11 @@ slice-back front back =
 
 pub take-back : (front back : List ℕ) → take (length front) (front ++ back) ≡ front
 take-back front back = take-front front back (length front) omega ∙ take-whole front
+
+pub length-append : (front back : List ℕ) → length (front ++ back) ≡ length front + length back
+length-append [] back =
+    let same : length back ≡ 0 + length back = omega
+    in same
+length-append (head ∷ front) back =
+    let step : suc (length front + length back) ≡ suc (length front) + length back = omega
+    in ap suc (length-append front back) ∙ step

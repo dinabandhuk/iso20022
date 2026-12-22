@@ -453,7 +453,13 @@ fn has_attribute(document: &Document, node: usize, start: usize, end: usize) -> 
 
 /// One `name="value"` of the element `node`, from the name.
 #[total]
-fn attribute(input: &[u8], start: usize, node: usize, document: &mut Document) -> Option<usize> {
+fn attribute(input: &[u8], start: usize, node: usize, document: &mut Document) -> Option<usize>
+    ensures read {
+        (end : ℕ) → result ≡ Some end
+            → (name_end : ℕ) × (value : List ℕ) × specs.attribute input.now start name_end value end
+                × specs.adds_attribute input.now start name_end value node document.old document.new
+    }
+{
     let name_start = document.text.len();
     let mut pos = name(input, start, &mut document.text)?;
     let name_end = document.text.len();
@@ -485,7 +491,12 @@ fn attribute(input: &[u8], start: usize, node: usize, document: &mut Document) -
 /// The start tag at `start`, which adds a node. Gives the position after it and whether it was
 /// `<name/>`.
 #[total]
-fn start_tag(input: &[u8], start: usize, document: &mut Document) -> Option<(usize, bool)> {
+fn start_tag(input: &[u8], start: usize, document: &mut Document) -> Option<(usize, bool)>
+    ensures read {
+        (end : ℕ) → (empty : Bool) → result ≡ Some (end, empty)
+            → specs.start_tag input.now start empty end document.old document.new
+    }
+{
     let node = document.nodes.len();
     let name_start = document.text.len();
     let mut pos = name(input, start.checked_add(1)?, &mut document.text)?;

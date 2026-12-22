@@ -9,7 +9,7 @@ from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
 from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
-from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
+from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
 from std.Bool use cond, Bool, false
 from native.List use take, get_elem?
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
@@ -17,11 +17,11 @@ from Prim.Native.Nat use ◌%◌, ◌/◌, ◌*◌, ◌+◌
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
-from Rattle.xml.crate.proofs.Lists use take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
+from Rattle.xml.crate.proofs.Lists use length-append, take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
 pub ruleset default_tactic = (auto)
@@ -766,3 +766,152 @@ end_tag-returns-clause-kept known end got =
                 known.in_ok-checked_add.field-0 known.in_ok-pos.field-0)) mark
         ∙ take-back old.text (slice known.args.input.now known.in_ok-checked_add.field-0
                 known.in_ok-pos.field-0)
+
+pub attribute-returns-clause-read : attribute-returns-clause-read-goal {𝓁}
+attribute-returns-clause-read known end got =
+    let input = known.args.input.now
+    in let start = known.args.start
+    in let old = known.args.document.old
+    in let name_end = known.in_ok-pos.field-0
+    in let named = known.name-pos.ensures.copied name_end known.in_ok-pos.is
+    in let text1 : known.borrow-name.new ≡ old.text ++ slice input start name_end = named.1
+    in let at_equals = known.skip_space-pos.result
+    in let is-equals : get_elem? input at_equals ≡ Some 61 =
+            grind (known.element-input.is, known.if-input-ne61.is)
+    in let at_quote = known.skip_space-pos-2.result
+    in let quote = known.element-input-2.value
+    in let is-quote : get_elem? input at_quote ≡ Some quote = grind (known.element-input-2.is)
+    in let either : (quote ≡ 34) ⊎ (quote ≡ 39) =
+            grind (known.not-then-quote-ne34.branch)
+    in let after-equals : known.in_ok-checked_add.field-0 ≡ at_equals + 1 =
+            grind (known.checked_add.ensures.value, known.in_ok-checked_add.is)
+    in let after-quote : known.in_ok-checked_add-2.field-0 ≡ at_quote + 1 =
+            grind (known.checked_add-2.ensures.value, known.in_ok-checked_add-2.is)
+    in let found = known.in_ok-end.field-0
+    in let read = known.characters-end.ensures.read found.0 found.1 known.in_ok-end.is
+    in let value = read.0
+    in let to_value = found.0
+    in let inside : to_value < length input =
+            grind (known.if-end-len.is, known.len.ensures.value)
+    in let closing = get-within input to_value inside
+    in let closed : get_elem? input to_value ≡ Some quote =
+            closing.1 ∙ ap Some (read.3 closing.0 closing.1)
+    in let past : end ≡ to_value + 1 = grind (known.checked_add-3.ensures.value, got)
+    in let content : Content input (is_value quote) quote (at_quote + 1) to_value value found.1 =
+            subst (λ f. Content input (is_value quote) quote f to_value value found.1) after-quote read.1
+    in let text2 : known.borrow-characters.new ≡ old.text ++ (slice input start name_end ++ value) =
+            extended old.text (slice input start name_end) known.borrow-name.new
+                known.borrow-characters.new value text1 read.2
+    in let mark : known.len-name_start.result ≡ length old.text =
+            grind (known.len-name_start.ensures.value)
+    in let middle : length known.borrow-name.new
+                ≡ length old.text + length (slice input start name_end) =
+            ap length text1 ∙ length-append old.text (slice input start name_end)
+    in let name-stop : known.len-name_end.result
+                ≡ length old.text + length (slice input start name_end) =
+            grind (known.len-name_end.ensures.value, middle)
+    in let value-start : known.len-value_start.result
+                ≡ length old.text + length (slice input start name_end) =
+            grind (known.len-value_start.ensures.value, middle)
+    in let value-stop : known.len-value_end.result ≡ length known.args.document.new.text =
+            grind (known.len-value_end.ensures.value, ap (λ d. d.text) known.end-document)
+    in let item-is =
+            ap (λ x. record
+                    { node = known.args.node
+                    ; name_start = x
+                    ; name_end = known.len-name_end.result
+                    ; value_start = known.len-value_start.result
+                    ; value_end = known.len-value_end.result
+                    }) mark
+            ∙ ap (λ x. record
+                    { node = known.args.node
+                    ; name_start = length old.text
+                    ; name_end = x
+                    ; value_start = known.len-value_start.result
+                    ; value_end = known.len-value_end.result
+                    }) name-stop
+            ∙ ap (λ x. record
+                    { node = known.args.node
+                    ; name_start = length old.text
+                    ; name_end = length old.text + length (slice input start name_end)
+                    ; value_start = x
+                    ; value_end = known.len-value_end.result
+                    }) value-start
+            ∙ ap (λ x. record
+                    { node = known.args.node
+                    ; name_start = length old.text
+                    ; name_end = length old.text + length (slice input start name_end)
+                    ; value_start = length old.text + length (slice input start name_end)
+                    ; value_end = x
+                    }) value-stop
+    in ( name_end, value
+       , ( at_equals, at_quote, quote, to_value, found.1
+         , named.0, known.skip_space-pos.ensures.spaces, is-equals
+         , subst (λ f. spaces input f at_quote) after-equals known.skip_space-pos-2.ensures.spaces
+         , is-quote, either, content, closed, past )
+       , ( ap (λ d. d.nodes) known.end-document
+         , ap (λ d. d.text) known.end-document ∙ text2
+         , ap (λ d. d.attributes) known.end-document ∙ known.push.ensures.value
+             ∙ ap (λ item. old.attributes ++ [ item ]) item-is ) )
+
+pub start_tag-loop-pos-init : start_tag-loop-pos-init-goal {𝓁}
+start_tag-loop-pos-init known =
+    let input = known.args.input.now
+    in let start = known.args.start
+    in let old = known.args.document.old
+    in let name_end = known.in_ok-pos.field-0
+    in let from : known.in_ok-checked_add.field-0 ≡ start + 1 =
+            grind (known.checked_add.ensures.value, known.in_ok-checked_add.is)
+    in let named = known.name-pos.ensures.copied name_end known.in_ok-pos.is
+    in let is-name : is_tag_name input (start + 1) name_end =
+            subst (λ f. is_tag_name input f name_end) from named.0
+    in let text : known.borrow-name.new ≡ old.text ++ slice input (start + 1) name_end =
+            named.1 ∙ ap (λ f. old.text ++ slice input f name_end) from
+    in let size : length known.borrow-name.new
+                ≡ length old.text + length (slice input (start + 1) name_end) =
+            ap length text ∙ length-append old.text (slice input (start + 1) name_end)
+    in let mark : known.len-name_start.result ≡ length old.text =
+            grind (known.len-name_start.ensures.value)
+    in let stop : known.len-name_end.result
+                ≡ length old.text + length (slice input (start + 1) name_end) =
+            grind (known.len-name_end.ensures.value, size)
+    in let count : known.len-node.result ≡ length old.nodes = grind (known.len-node.ensures.value)
+    in let next : known.in_ok-checked_add-2.field-0 ≡ length old.nodes + 1 =
+            grind (known.checked_add-2.ensures.value, known.in_ok-checked_add-2.is, count)
+    in let added : known.borrow-push.new ≡ (adds_element input (start + 1) name_end old).nodes =
+            known.push.ensures.value
+                ∙ ap (λ x. old.nodes ++ [ record
+                        { name_start = x ; name_end = known.len-name_end.result ; text_start = 0
+                        ; text_end = 0 ; end = known.in_ok-checked_add-2.field-0
+                        ; has_children = false } ]) mark
+                ∙ ap (λ x. old.nodes ++ [ record
+                        { name_start = length old.text ; name_end = x ; text_start = 0
+                        ; text_end = 0 ; end = known.in_ok-checked_add-2.field-0
+                        ; has_children = false } ]) stop
+                ∙ ap (λ x. old.nodes ++ [ record
+                        { name_start = length old.text
+                        ; name_end = length old.text + length (slice input (start + 1) name_end)
+                        ; text_start = 0 ; text_end = 0 ; end = x ; has_children = false } ]) next
+    in let same : record { nodes = known.borrow-push.new ; attributes = old.attributes
+                         ; text = known.borrow-name.new }
+                ≡ adds_element input (start + 1) name_end old =
+            ap (λ x. record { nodes = x ; attributes = old.attributes ; text = known.borrow-name.new })
+                    added
+                ∙ ap (λ x. record
+                        { nodes = (adds_element input (start + 1) name_end old).nodes
+                        ; attributes = old.attributes ; text = x }) text
+    in (count, (name_end, is-name, no_attribute refl same))
+
+pub start_tag-loop-pos-preserved : start_tag-loop-pos-preserved-goal {𝓁}
+start_tag-loop-pos-preserved known =
+    let input = known.args.input.now
+    in let pos = known.loop-pos.pos
+    in let after = known.skip_space-after.result
+    in let next = known.in_ok-next.field-0
+    in let inv = known.loop-pos.invariant.1
+    in let spaced = known.skip_space-after.ensures.spaces
+    in let read = known.attribute-next.ensures.read next known.in_ok-next.is
+    in let moved : pos < after = grind (spaced.0, known.if-after-pos.is)
+    in ( known.loop-pos.invariant.0
+       , ( inv.0, inv.1
+         , one_attribute pos known.loop-pos.document after read.0 read.1 inv.2 moved spaced read.2 read.3 ) )

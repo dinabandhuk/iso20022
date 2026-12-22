@@ -360,3 +360,67 @@ abbrev pub name_inside : Document → ℕ → Type 0
 name_inside document node =
     (it : Node) → get_elem? document.nodes node ≡ Some it
         → (it.name_start ≤ it.name_end) × (it.name_end ≤ length document.text)
+
+-- `Attribute ::= Name Eq AttValue` from `from` up to `to`: its name ends at `name_end`, and its
+-- value stands for `value`.
+abbrev pub attribute : List ℕ → ℕ → ℕ → List ℕ → ℕ → Type 0
+attribute input from name_end value to =
+    (at_equals : ℕ) × (at_quote : ℕ) × (quote : ℕ) × (to_value : ℕ) × (blank : Bool)
+        × name input from name_end × spaces input name_end at_equals
+        × (get_elem? input at_equals ≡ Some 61) × spaces input (at_equals + 1) at_quote
+        × (get_elem? input at_quote ≡ Some quote) × ((quote ≡ 34) ⊎ (quote ≡ 39))
+        × Content input (is_value quote) quote (at_quote + 1) to_value value blank
+        × (get_elem? input to_value ≡ Some quote) × (to ≡ to_value + 1)
+
+-- The attribute as the document holds it: its name and then its value go on the end of the text.
+abbrev pub adds_attribute : List ℕ → ℕ → ℕ → List ℕ → ℕ → Document → Document → Type 0
+adds_attribute input from name_end value node before after =
+    (after.nodes ≡ before.nodes)
+        × (after.text ≡ before.text ++ (slice input from name_end ++ value))
+        × (after.attributes ≡ before.attributes
+            ++ [ record
+                   { node = node
+                   ; name_start = length before.text
+                   ; name_end = length before.text + length (slice input from name_end)
+                   ; value_start = length before.text + length (slice input from name_end)
+                   ; value_end = length after.text
+                   } ])
+
+-- `(S Attribute)*` from `from` up to `to`, adding each to the document.
+pub data Attributes (input : List ℕ) (node from : ℕ) (before : Document) : ℕ → Document → Type 0 where
+  no_attribute : {to : ℕ} {after : Document} → to ≡ from → after ≡ before
+      → Attributes input node from before to after
+  one_attribute : {to : ℕ} {after : Document} (middle : ℕ) (between_ : Document) (at_name : ℕ)
+      (name_end : ℕ) (value : List ℕ)
+      → Attributes input node from before middle between_
+      → (middle < at_name) → spaces input middle at_name
+      → attribute input at_name name_end value to
+      → adds_attribute input at_name name_end value node between_ after
+      → Attributes input node from before to after
+
+-- The document once the element named `input[from..name_end]` has been opened.
+abbrev pub adds_element : List ℕ → ℕ → ℕ → Document → Document
+adds_element input from name_end before =
+    record
+      { nodes = before.nodes ++ [ record
+            { name_start = length before.text
+            ; name_end = length before.text + length (slice input from name_end)
+            ; text_start = 0
+            ; text_end = 0
+            ; end = length before.nodes + 1
+            ; has_children = false
+            } ]
+      ; attributes = before.attributes
+      ; text = before.text ++ slice input from name_end
+      }
+
+-- `STag ::= '<' Name (S Attribute)* S? '>'` and `EmptyElemTag ::= '<' Name (S Attribute)* S? '/>'`
+-- after their `<`, with what they add to the document.
+abbrev pub start_tag : List ℕ → ℕ → Bool → ℕ → Document → Document → Type 0
+start_tag input from empty to before after =
+    (name_end : ℕ) × (attributes_end : ℕ) × (close : ℕ) × name input (from + 1) name_end
+        × Attributes input (length before.nodes) name_end (adds_element input (from + 1) name_end before)
+            attributes_end after
+        × spaces input attributes_end close
+        × ((empty ≡ false) × (get_elem? input close ≡ Some 62) × (to ≡ close + 1)
+            ⊎ (empty ≡ true) × at input close [ 47, 62 ] × (to ≡ close + 2))
