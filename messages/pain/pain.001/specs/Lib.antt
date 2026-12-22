@@ -1,6 +1,6 @@
 from Prim.Native.Nat use ℕ
 from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
-from Rattle.pain001.types use Amount, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TaxAuthorisation, TransactionDetails, Every
+from Rattle.pain001.types use Amount, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TaxAuthorisation, TransactionDetails, Every
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, drop, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌∷◌, []
 from native.List use get_or, length
@@ -246,8 +246,24 @@ abbrev pub source_ok : Option InitiationSource → Bool
 source_ok None = true
 source_ok (Some it) = valid_name it.name.now && optional_text35 it.provider && optional_text35 it.version
 
+-- AUTH, FDET, FSUM, ILEV
+abbrev pub authorisation : CodeOrProprietary → Bool
+authorisation (Code code) =
+    let code = code.now in
+    word 65 85 84 72 code || word 70 68 69 84 code || word 70 83 85 77 code || word 73 76 69 86 code
+authorisation (Proprietary free) = Rattle.text.specs.bounded 128 free.now
+
+abbrev pub authorisation_fold : Bool → List CodeOrProprietary → Bool
+authorisation_fold ok [] = ok
+authorisation_fold ok (item ∷ rest) = authorisation_fold (cond (authorisation item) ok false) rest
+
+abbrev pub authorisations : List CodeOrProprietary → Bool
+authorisations items = authorisation_fold true items && leb (length items) 2
+
 abbrev pub header_details_ok : HeaderDetails → Bool
-header_details_ok it = optional_bic it.forwarding_agent_bic && source_ok it.initiation_source
+header_details_ok it =
+    optional_bic it.forwarding_agent_bic && source_ok it.initiation_source
+        && authorisations it.authorisations.now
 
 abbrev pub valid_uetr_option : Option (RefValue (List ℕ)) → Bool
 valid_uetr_option None = true
@@ -262,9 +278,15 @@ valid_choice _ None = true
 valid_choice max_code (Some (Code code)) = Rattle.text.specs.bounded max_code code.now
 valid_choice _ (Some (Proprietary free)) = Rattle.text.specs.valid free.now
 
+abbrev pub service_levels : Bool → List CodeOrProprietary → Bool
+service_levels ok [] = ok
+service_levels ok (item ∷ rest) = service_levels (cond (valid_choice 4 (Some item)) ok false) rest
+
 abbrev pub valid_payment_type : Option PaymentType → Bool
 valid_payment_type None = true
-valid_payment_type (Some it) = valid_choice 35 it.local_instrument && valid_choice 4 it.category_purpose
+valid_payment_type (Some it) =
+    service_levels true it.service_levels.now && valid_choice 35 it.local_instrument
+        && valid_choice 4 it.category_purpose
 
 abbrev pub at_one_level : Option PaymentType → Option PaymentType → Bool
 at_one_level (Some _) (Some _) = false
@@ -313,6 +335,23 @@ mandate_reason None = true
 mandate_reason (Some (Code code)) = Rattle.text.specs.bounded 4 code.now
 mandate_reason (Some (Proprietary free)) = Rattle.text.specs.bounded 70 free.now
 
+abbrev pub optional_code4 : Option (RefValue (List ℕ)) → Bool
+optional_code4 None = true
+optional_code4 (Some code) = Rattle.text.specs.bounded 4 code.now
+
+abbrev pub instructions_ok : Bool → List CreditorAgentInstruction → Bool
+instructions_ok ok [] = ok
+instructions_ok ok (item ∷ rest) =
+    instructions_ok (cond (optional_code4 item.code && optional_name item.information) ok false) rest
+
+abbrev pub chqb : Option (RefValue (List ℕ)) → Bool
+chqb None = false
+chqb (Some code) = word 67 72 81 66 code.now
+
+abbrev pub any_chqb : Bool → List CreditorAgentInstruction → Bool
+any_chqb found [] = found
+any_chqb found (item ∷ rest) = any_chqb (cond (chqb item.code) true found) rest
+
 abbrev pub valid_transaction_details : TransactionDetails → Bool
 valid_transaction_details it =
     optional_text35 it.instruction_identification
@@ -323,6 +362,15 @@ valid_transaction_details it =
         && mandate_type it.mandate_type
         && frequency it.mandate_frequency
         && mandate_reason it.mandate_reason
+        && Rattle.text.specs.all_bounded 2 35 it.cheque_memo_fields.now
+        && Rattle.text.specs.all_bounded 5 70 it.cheque_signatures.now
+        && instructions_ok true it.creditor_agent_instructions.now
+        && Rattle.text.specs.all_bounded (length it.remittance_unstructured.now) 140
+            it.remittance_unstructured.now
+
+abbrev pub chqb_rule : List CreditorAgentInstruction → Option CashAccount → Bool
+chqb_rule _ None = true
+chqb_rule items (Some _) = cond (any_chqb false items) false true
 
 abbrev pub valid_credit_transfer :
     List ℕ → Option PaymentType → Amount → Option CashAccount → Option CashAccount → Option CashAccount →
@@ -338,8 +386,8 @@ abbrev pub valid_credit_transfer :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → TransactionDetails → Bool
+    List ℕ → Bool → List ℕ → Bool → List ℕ → TransactionDetails →
+    Bool
 valid_credit_transfer
     end_to_end_id payment_type_information
     amount creditor_account
@@ -352,8 +400,7 @@ valid_credit_transfer
     creditor_name creditor_country_of_residence_present
     creditor_country_of_residence ultimate_creditor_name_present
     ultimate_creditor_name ultimate_creditor_country_of_residence_present
-    ultimate_creditor_country_of_residence instruction_for_creditor_agent_present
-    instruction_for_creditor_agent exchange_rate_unit_currency_present
+    ultimate_creditor_country_of_residence exchange_rate_unit_currency_present
     exchange_rate_unit_currency exchange_rate_present
     exchange_rate exchange_rate_contract_identification_present
     exchange_rate_contract_identification mandate_identification_present
@@ -383,9 +430,9 @@ valid_credit_transfer
     forms_code regional_clearing_zone_present
     regional_clearing_zone print_location_present
     print_location cheque_maturity_date_present
-    cheque_maturity_date remittance_information_unstructured_present
-    remittance_information_unstructured transaction =
-    Rattle.text.specs.valid end_to_end_id
+    cheque_maturity_date transaction =
+    chqb_rule transaction.creditor_agent_instructions.now creditor_account
+        && Rattle.text.specs.valid end_to_end_id
         && valid_payment_type payment_type_information
         && valid_amount amount
         && valid_transfer_accounts
@@ -406,7 +453,6 @@ valid_credit_transfer
         && valid_initiating_party
             ultimate_creditor_name_present ultimate_creditor_name
             ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
-        && cond instruction_for_creditor_agent_present (valid_name instruction_for_creditor_agent) true
         && cond exchange_rate_unit_currency_present (Rattle.currency.specs.valid exchange_rate_unit_currency) true
         && valid_exchange_rate exchange_rate_present exchange_rate
         && cond exchange_rate_contract_identification_present
@@ -442,7 +488,6 @@ valid_credit_transfer
             regional_clearing_zone_present regional_clearing_zone
             print_location_present print_location
             cheque_maturity_date_present cheque_maturity_date
-        && cond remittance_information_unstructured_present (valid_name remittance_information_unstructured) true
         && valid_transaction_details transaction
 
 abbrev pub valid_requested_execution_date : Bool → List ℕ → Bool
@@ -468,8 +513,8 @@ abbrev pub valid_payment_instruction :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    Bool → Bool → PaymentDetails → TransactionDetails → Bool
+    List ℕ → Bool → Bool → Bool → PaymentDetails → TransactionDetails →
+    Bool
 valid_payment_instruction
     payment_information_identification payment_information_number_of_transactions_present
     payment_information_number_of_transactions payment_information_control_sum_present
@@ -495,8 +540,7 @@ valid_payment_instruction
     creditor_name creditor_country_of_residence_present
     creditor_country_of_residence ultimate_creditor_name_present
     ultimate_creditor_name ultimate_creditor_country_of_residence_present
-    ultimate_creditor_country_of_residence instruction_for_creditor_agent_present
-    instruction_for_creditor_agent exchange_rate_unit_currency_present
+    ultimate_creditor_country_of_residence exchange_rate_unit_currency_present
     exchange_rate_unit_currency exchange_rate_present
     exchange_rate exchange_rate_contract_identification_present
     exchange_rate_contract_identification mandate_identification_present
@@ -526,8 +570,7 @@ valid_payment_instruction
     forms_code regional_clearing_zone_present
     regional_clearing_zone print_location_present
     print_location cheque_maturity_date_present
-    cheque_maturity_date remittance_information_unstructured_present
-    remittance_information_unstructured ultimate_debtor_present
+    cheque_maturity_date ultimate_debtor_present
     credit_transfer_ultimate_debtor_present credit_transfer_instruction_for_debtor_agent_present
     payment transaction =
     Rattle.text.specs.valid payment_information_identification
@@ -561,7 +604,6 @@ valid_payment_instruction
             creditor_country_of_residence_present creditor_country_of_residence
             ultimate_creditor_name_present ultimate_creditor_name
             ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
-            instruction_for_creditor_agent_present instruction_for_creditor_agent
             exchange_rate_unit_currency_present exchange_rate_unit_currency
             exchange_rate_present exchange_rate
             exchange_rate_contract_identification_present exchange_rate_contract_identification
@@ -592,8 +634,7 @@ valid_payment_instruction
             forms_code_present forms_code
             regional_clearing_zone_present regional_clearing_zone
             print_location_present print_location
-            cheque_maturity_date_present cheque_maturity_date
-            remittance_information_unstructured_present remittance_information_unstructured transaction
+            cheque_maturity_date_present cheque_maturity_date transaction
         && charge_bearer payment.charge_bearer
         && charge_bearer_once payment.charge_bearer transaction.charge_bearer
 
@@ -635,9 +676,8 @@ abbrev pub valid_message :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → Bool → Bool → HeaderDetails →
-    PaymentDetails → TransactionDetails → Bool
+    Bool → List ℕ → Bool → List ℕ → Bool → Bool →
+    Bool → HeaderDetails → PaymentDetails → TransactionDetails → Bool
 valid_message
     message_id creation_date_time
     number_of_transactions control_sum_present
@@ -668,7 +708,6 @@ valid_message
     creditor_country_of_residence_present creditor_country_of_residence
     ultimate_creditor_name_present ultimate_creditor_name
     ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
-    instruction_for_creditor_agent_present instruction_for_creditor_agent
     exchange_rate_unit_currency_present exchange_rate_unit_currency
     exchange_rate_present exchange_rate
     exchange_rate_contract_identification_present exchange_rate_contract_identification
@@ -699,7 +738,6 @@ valid_message
     regional_clearing_zone_present regional_clearing_zone
     print_location_present print_location
     cheque_maturity_date_present cheque_maturity_date
-    remittance_information_unstructured_present remittance_information_unstructured
     ultimate_debtor_present credit_transfer_ultimate_debtor_present
     credit_transfer_instruction_for_debtor_agent_present header
     payment transaction =
@@ -729,7 +767,6 @@ valid_message
             creditor_country_of_residence_present creditor_country_of_residence
             ultimate_creditor_name_present ultimate_creditor_name
             ultimate_creditor_country_of_residence_present ultimate_creditor_country_of_residence
-            instruction_for_creditor_agent_present instruction_for_creditor_agent
             exchange_rate_unit_currency_present exchange_rate_unit_currency
             exchange_rate_present exchange_rate
             exchange_rate_contract_identification_present exchange_rate_contract_identification
@@ -761,6 +798,5 @@ valid_message
             regional_clearing_zone_present regional_clearing_zone
             print_location_present print_location
             cheque_maturity_date_present cheque_maturity_date
-            remittance_information_unstructured_present remittance_information_unstructured
             ultimate_debtor_present credit_transfer_ultimate_debtor_present
             credit_transfer_instruction_for_debtor_agent_present payment transaction

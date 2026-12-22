@@ -1,10 +1,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pain001.crate.given use is_valid_number_of_transactions-given, is_valid_sequence_number-given, is_valid_uetr-given
-from Rattle.pain001.specs use fold, uetr_fold
+from Rattle.pain001.crate.given use are_service_levels-given, are_authorisations-given, are_creditor_agent_instructions-given, has_chqb-given, is_valid_number_of_transactions-given, is_valid_sequence_number-given, is_valid_uetr-given
+from Rattle.pain001.specs use service_levels, authorisation_fold, instructions_ok, any_chqb, fold, uetr_fold
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Bool, true, ◌≡◌, ◌≤◌, ◌+◌
+from RattleGenerated.Prelude use Bool, true, false, ◌≡◌, ◌≤◌, ◌+◌
 from native.List use length
 
 abbrev pub is_valid_number_of_transactions {𝓁} : is_valid_number_of_transactions-given {𝓁, _}
@@ -22,4 +22,24 @@ is_valid_uetr = record {
   bytes = λ now.
       now.i + length now.bytes-iterator ≤ length now.s.now
           × uetr_fold (now.i, now.ok) now.bytes-iterator ≡ uetr_fold (0, true) now.s.now;
+}
+
+abbrev pub are_service_levels {𝓁} : are_service_levels-given {𝓁, _}
+are_service_levels = record {
+  loop-item = λ now. service_levels now.ok now.item-iterator ≡ service_levels true now.items.now;
+}
+
+abbrev pub are_authorisations {𝓁} : are_authorisations-given {𝓁, _}
+are_authorisations = record {
+  loop-item = λ now. authorisation_fold now.ok now.item-iterator ≡ authorisation_fold true now.items.now;
+}
+
+abbrev pub are_creditor_agent_instructions {𝓁} : are_creditor_agent_instructions-given {𝓁, _}
+are_creditor_agent_instructions = record {
+  loop-item = λ now. instructions_ok now.ok now.item-iterator ≡ instructions_ok true now.items.now;
+}
+
+abbrev pub has_chqb {𝓁} : has_chqb-given {𝓁, _}
+has_chqb = record {
+  loop-item = λ now. any_chqb now.found now.item-iterator ≡ any_chqb false now.items.now;
 }

@@ -82,6 +82,20 @@ pub fn is_valid(s: &[u8]) -> bool
 // Boundary values taken directly from the eRepository's own stated bounds
 // for Max35Text (minLength=1, maxLength=35), not invented here.
 
+/// A repeated text field: at most `most` entries, each of 1 to `max` characters.
+#[total]
+pub fn are_bounded(items: &[&[u8]], max: usize, most: usize) -> bool
+    ensures { result ≡ specs.all_bounded most max items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_bounded(item, max) {
+            ok = false;
+        }
+    }
+    ok && items.len() <= most
+}
+
 #[test]
 #[total]
 fn one_byte_string_is_valid() {
@@ -198,4 +212,34 @@ fn beyond_the_last_character_is_invalid() {
 #[total]
 fn byte_that_never_occurs_is_invalid() {
     assert!(!is_valid(b"\xF5\x80\x80\x80"));
+}
+
+#[test]
+#[total]
+fn no_entries_are_within_any_bound() {
+    assert!(are_bounded(&[], 35, 2));
+}
+
+#[test]
+#[total]
+fn as_many_entries_as_allowed_are_valid() {
+    assert!(are_bounded(&[b"a", b"b"], 35, 2));
+}
+
+#[test]
+#[total]
+fn one_entry_too_many_is_invalid() {
+    assert!(!are_bounded(&[b"a", b"b", b"c"], 35, 2));
+}
+
+#[test]
+#[total]
+fn an_empty_entry_is_invalid() {
+    assert!(!are_bounded(&[b"a", b""], 35, 2));
+}
+
+#[test]
+#[total]
+fn a_long_entry_is_invalid() {
+    assert!(!are_bounded(&[b"abc", b"a"], 2, 2));
 }

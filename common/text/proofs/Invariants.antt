@@ -1,8 +1,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.text.crate.given use is_bounded-given
-from Rattle.text.specs use fold
+from Rattle.text.crate.given use is_bounded-given, are_bounded-given
+from Rattle.text.specs use fold, each_fold
 from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use true, ◌≡◌, ◌≤◌, ◌+◌
 from native.List use length
@@ -13,4 +13,9 @@ is_bounded = record {
       now.count + length now.b-iterator ≤ length now.s.now
           × fold (now.need, now.low, now.high, now.count, now.ok) now.b-iterator
               ≡ fold (0, 0x80, 0xbf, 0, true) now.s.now;
+}
+
+abbrev pub are_bounded {𝓁} : are_bounded-given {𝓁, _}
+are_bounded = record {
+  loop-item = λ now. each_fold now.max now.ok now.item-iterator ≡ each_fold now.max true now.items.now;
 }

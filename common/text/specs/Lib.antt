@@ -1,6 +1,7 @@
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
 from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌∷◌, []
 from native.List use length
+from RattleOwnership.References use RefValue
 
 -- The bytes still owed to the character being read, the range the next of them must be in, the
 -- characters begun so far, and whether all was well formed.
@@ -41,3 +42,13 @@ bounded max s = finish max (fold (0, 0x80, 0xbf, 0, true) s)
 
 abbrev pub valid : List ℕ → Bool
 valid s = bounded 35 s
+
+abbrev pub each_step : ℕ → Bool → RefValue (List ℕ) → Bool
+each_step max ok item = cond (bounded max item.now) ok false
+
+abbrev pub each_fold : ℕ → Bool → List (RefValue (List ℕ)) → Bool
+each_fold max ok [] = ok
+each_fold max ok (item ∷ rest) = each_fold max (each_step max ok item) rest
+
+abbrev pub all_bounded : ℕ → ℕ → List (RefValue (List ℕ)) → Bool
+all_bounded most max items = each_fold max true items && leb (length items) most

@@ -36,8 +36,8 @@ proved `#[test]` vectors against real-world examples (the first four also
 have a `demo/`, from before demos were dropped as redundant — see
 "Trusting a proof" below). `messages/pain/pain.001/` is the first message
 crate, scoped to a first slice of `CustomerCreditTransferInitiationV13`.
-`GroupHeader114`: seven of eight fields (`Authorisation` repeats, and isn't
-modeled yet) — `MessageIdentification` (via
+`GroupHeader114`: all eight fields (`Authorisation`, at most two, in
+`HeaderDetails`) — `MessageIdentification` (via
 `common/text`), `CreationDateTime` (via `common/datetime`, so inheriting
 its local-time-only scope limit), `NumberOfTransactions`
 (`Max15NumericText`, `[0-9]{1,15}` — a digit-only pattern inlined in
@@ -197,14 +197,22 @@ doesn't change every call: `ForwardingAgent`, `InitiationSource`,
 `InstructionIdentification`, `UETR` and both `TaxParty2` `Authorisation`s.
 `Amount` is the whole `AmountType4Choice`, instructed or equivalent. A code
 list's wire values are in its parent code set, named by its `trace`
-attribute. Still not modeled: `SupplementaryData` (open content) and repeats
-of `InstructionForCreditorAgent` and `Unstructured`.
+attribute. Still not modeled: `SupplementaryData` (open content) and
+`RelatedRemittanceInformation`.
+
+Repeated fields are borrowed slices, each item checked in a proved loop,
+with the dictionary's maximum where it has one: `Authorisation` (2),
+`MemoField` (2), `Signature` (5), and without a maximum `ServiceLevel`,
+`InstructionForCreditorAgent` (with its rule: no `CreditorAccount` when a
+code is `CHQB`) and `Unstructured`. `common/text`'s `are_bounded` is the
+shared check for repeated text. Where the text below says a field is left
+out for being repeated, this paragraph replaces it.
 
 `PaymentTypeInformation` is checked at both levels for `LocalInstrument`
 and `CategoryPurpose` (code of at most 35 and 4 characters, or
 `Max35Text`), with `PaymentTypeInformationRule` (at one level only).
 `InstructionPriority` isn't modeled, since `Priority2Code`'s wire values
-aren't in the dictionary export, nor is `ServiceLevel`, which repeats.
+aren't in the dictionary export, while `ServiceLevel` is.
 
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by
