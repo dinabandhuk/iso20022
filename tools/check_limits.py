@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Compares the pain.001 reader's limits with the dictionary's, value by value.
+"""Compares a message reader's limits with the dictionary's, value by value.
 
 For every element of the sweep's full documents, puts values just inside and just outside the
 facets of its eRepository type in its place and runs the checker. A difference is either a bug or a
 rule between fields, so read each one.
 
     bazel build //messages/pain/pain.001/check && python3 -I tools/check_limits.py
+    bazel build //messages/pain/pain.002/check && MESSAGE=pain.002 python3 -I tools/check_limits.py
 """
 import concurrent.futures
 import importlib.util
@@ -43,8 +44,9 @@ def walk(elements, path):
         else:
             simple[inner] = t
 
-message = next(e for e in tree.iter()
-               if e.get('name') == 'CustomerCreditTransferInitiationV13' and e.get('xmlTag'))
+NAME = {'pain.001': 'CustomerCreditTransferInitiationV13',
+        'pain.002': 'CustomerPaymentStatusReportV15'}[sweep.MESSAGE]
+message = next(e for e in tree.iter() if e.get('name') == NAME and e.get('xmlTag'))
 walk(message.findall('messageBuildingBlock'), 'Document/' + message.get('xmlTag'))
 
 def wire_codes(code_set):
@@ -107,7 +109,7 @@ def cases(t, sample):
 
 def main():
     jobs = {}
-    for method in ('TRF', 'CHK'):
+    for method in sweep.METHODS:
         for variant in range(3):
             root = sweep.build(0, 'Document', variant, method)
             def visit(node, path):
