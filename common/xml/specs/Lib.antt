@@ -338,3 +338,25 @@ pub data Content (input : List ℕ) (value : Bool) (until from : ℕ) : ℕ → 
 -- Whether `until` closes an attribute value rather than opening markup.
 abbrev pub is_value : ℕ → Bool
 is_value until = cond (eqb until 60) false true
+
+-- The name of element `node`, as its range of the text holds it.
+abbrev pub name_of_node : Document → Option Node → List ℕ
+name_of_node _ None = []
+name_of_node document (Some it) = between document.text it.name_start it.name_end
+
+abbrev pub node_name : Document → ℕ → List ℕ
+node_name document node = name_of_node document (get_elem? document.nodes node)
+
+-- `ETag ::= '</' Name S? '>'` after its `</`, with the name of the element it closes (the
+-- constraint "Element Type Match").
+abbrev pub end_tag : List ℕ → ℕ → ℕ → List ℕ → Type 0
+end_tag input from to called =
+    (name_end : ℕ) × (close : ℕ) × name input (from + 2) name_end
+        × (slice input (from + 2) name_end ≡ called) × spaces input name_end close
+        × (get_elem? input close ≡ Some 62) × (to ≡ close + 1)
+
+-- The name of element `node` lies inside the text.
+abbrev pub name_inside : Document → ℕ → Type 0
+name_inside document node =
+    (it : Node) → get_elem? document.nodes node ≡ Some it
+        → (it.name_start ≤ it.name_end) × (it.name_end ≤ length document.text)

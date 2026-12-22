@@ -56,7 +56,9 @@ comment = record {
 
 abbrev pub same {𝓁} : same-given {𝓁, _}
 same = record {
-  loop-i = λ now. ⊤;
+  loop-i = λ now. (now.i ≤ now.len) × (now.len ≡ now.a_end - now.a) × (now.len ≡ now.b_end - now.b)
+      × (now.a ≤ now.a_end) × (now.b ≤ now.b_end) × (now.a_end ≤ length now.text.now) × (now.b_end ≤ length now.text.now)
+      × ((j : ℕ) → j < now.i → get_elem? now.text.now (now.a + j) ≡ get_elem? now.text.now (now.b + j));
   loop-i-measure = λ now. now.len - now.i;
 }
 

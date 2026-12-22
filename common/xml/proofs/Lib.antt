@@ -9,18 +9,19 @@ from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
 from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
-from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
+from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
 from std.Bool use cond, Bool, false
+from native.List use take, get_elem?
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Prim.Native.Nat use ◌%◌, ◌/◌, ◌*◌, ◌+◌
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
-from Rattle.xml.crate.proofs.Lists use extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
+from Rattle.xml.crate.proofs.Lists use take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
 pub ruleset default_tactic = (auto)
@@ -691,3 +692,77 @@ characters-returns-clause-read known end blank got =
                         | inr byte ↦ grind (there, byte.element-input.is, byte.if-input-until.is) ] ]
     in ( out, content, known.end-text ∙ known.loop-pos.invariant.1.2
        , λ c there. stops c (subst (λ e. get_elem? input e ≡ Some c) (sym same.0) there) )
+
+pub same-returns-clause-equal : same-returns-clause-equal-goal {𝓁}
+same-returns-clause-equal known got =
+    let text = known.args.text.now
+    in let a = known.args.a
+    in let b = known.args.b
+    in let count : ℕ = known.args.a_end - known.args.a
+    in let inv = known.loop-i.invariant
+    in let first : a + count ≡ known.args.a_end = grind (inv.3)
+    in let second : b + count ≡ known.args.b_end = grind (inv.1, inv.2, inv.4)
+    in let all : (j : ℕ) → j < count → get_elem? text (a + j) ≡ get_elem? text (b + j) =
+            λ j below. inv.7 j (grind (below, inv.0, inv.1, known.loop-i-test.is))
+    in let equal = slices-equal text a b count (grind (first, inv.5)) (grind (second, inv.6)) all
+    in ap (slice text a) (sym first) ∙ equal ∙ ap (slice text b) second
+
+pub end_tag-returns-clause-closes : end_tag-returns-clause-closes-goal {𝓁}
+end_tag-returns-clause-closes known end got inside =
+    let input = known.args.input.now
+    in let start = known.args.start
+    in let old = known.args.document.old
+    in let name_end = known.in_ok-pos.field-0
+    in let from : known.in_ok-checked_add.field-0 ≡ start + 2 =
+            grind (known.checked_add.ensures.value, known.in_ok-checked_add.is)
+    in let named = known.name-pos.ensures.copied name_end known.in_ok-pos.is
+    in let is-name : name input (start + 2) name_end =
+            subst (λ f. name input f name_end) from named.0
+    in let copied : known.borrow-name.new ≡ old.text ++ slice input (start + 2) name_end =
+            named.1 ∙ ap (λ f. old.text ++ slice input f name_end) from
+    in let it = known.element-value.value
+    in let listed : get_elem? old.nodes known.args.node ≡ Some it = grind (known.element-value.is)
+    in let range = inside it listed
+    in let mark : known.len-mark.result ≡ length old.text = grind (known.len-mark.ensures.value)
+    in let size : known.len-2.result ≡ length known.borrow-name.new =
+            grind (known.len-2.ensures.value)
+    in let seen : known.deref.result.now ≡ known.borrow-name.new = grind (known.deref.ensures.value)
+    in let same-ranges : slice known.borrow-name.new it.name_start it.name_end
+                ≡ slice known.borrow-name.new known.len-mark.result known.len-2.result =
+            subst (λ t. slice t it.name_start it.name_end ≡ slice t known.len-mark.result known.len-2.result)
+                seen (known.same-matches.ensures.equal (grind (known.if-not-matches.is)))
+    in let own : slice known.borrow-name.new it.name_start it.name_end
+                ≡ slice old.text it.name_start it.name_end =
+            ap (λ t. slice t it.name_start it.name_end) copied
+                ∙ slice-front old.text (slice input (start + 2) name_end) it.name_start it.name_end
+                    range.1
+    in let extra : slice known.borrow-name.new known.len-mark.result known.len-2.result
+                ≡ slice input (start + 2) name_end =
+            ap (λ to. slice known.borrow-name.new known.len-mark.result to) size
+                ∙ ap (λ from-mark. slice known.borrow-name.new from-mark
+                        (length known.borrow-name.new)) mark
+                ∙ ap (λ t. slice t (length old.text) (length t)) copied
+                ∙ slice-back old.text (slice input (start + 2) name_end)
+    in let called : slice input (start + 2) name_end ≡ node_name old known.args.node =
+            sym extra ∙ sym same-ranges ∙ own
+                ∙ sym (ap (name_of_node old) listed)
+    in let close = known.skip_space-pos.result
+    in let is-close : get_elem? input close ≡ Some 62 =
+            grind (known.element-input.is, known.if-input-ne62.is)
+    in let past : end ≡ close + 1 = grind (known.checked_add-2.ensures.value, got)
+    in (name_end, close, is-name, called, known.skip_space-pos.ensures.spaces, is-close, past)
+
+pub end_tag-returns-clause-kept : end_tag-returns-clause-kept-goal {𝓁}
+end_tag-returns-clause-kept known end got =
+    let old = known.args.document.old
+    in let from : known.in_ok-checked_add.field-0 ≡ known.args.start + 2 =
+            grind (known.checked_add.ensures.value, known.in_ok-checked_add.is)
+    in let named = known.name-pos.ensures.copied known.in_ok-pos.field-0 known.in_ok-pos.is
+    in let mark : known.len-mark.result ≡ length old.text = grind (known.len-mark.ensures.value)
+    in let cut : known.borrow-truncate.new ≡ take known.len-mark.result known.borrow-name.new =
+            known.truncate.ensures.keeps
+    in ap (λ d. d.text) known.end-document ∙ cut ∙ ap (take known.len-mark.result) named.1
+        ∙ ap (λ count. take count (old.text ++ slice known.args.input.now
+                known.in_ok-checked_add.field-0 known.in_ok-pos.field-0)) mark
+        ∙ take-back old.text (slice known.args.input.now known.in_ok-checked_add.field-0
+                known.in_ok-pos.field-0)

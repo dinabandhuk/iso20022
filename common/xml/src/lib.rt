@@ -412,7 +412,9 @@ fn declaration(input: &[u8], start: usize) -> Option<usize>
 }
 
 #[total]
-fn same(text: &[u8], a: usize, a_end: usize, b: usize, b_end: usize) -> bool {
+fn same(text: &[u8], a: usize, a_end: usize, b: usize, b_end: usize) -> bool
+    ensures equal { result ≡ true → specs.slice text.now a a_end ≡ specs.slice text.now b b_end }
+{
     let n = text.len();
     if a > a_end || a_end > n || b > b_end || b_end > n || a_end - a != b_end - b {
         return false;
@@ -522,7 +524,13 @@ fn start_tag(input: &[u8], start: usize, document: &mut Document) -> Option<(usi
 
 /// The end tag at `start`, which closes the element `node`.
 #[total]
-fn end_tag(input: &[u8], start: usize, node: usize, document: &mut Document) -> Option<usize> {
+fn end_tag(input: &[u8], start: usize, node: usize, document: &mut Document) -> Option<usize>
+    ensures closes {
+        (end : ℕ) → result ≡ Some end → specs.name_inside document.old node
+            → specs.end_tag input.now start end (specs.node_name document.old node)
+    }
+    ensures kept { (end : ℕ) → result ≡ Some end → document.new.text ≡ document.old.text }
+{
     let mark = document.text.len();
     let mut pos = name(input, start.checked_add(2)?, &mut document.text)?;
     if node >= document.nodes.len() {

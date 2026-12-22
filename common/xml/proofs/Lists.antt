@@ -216,3 +216,54 @@ pub extended : (old front mid new tail : List ℕ) → mid ≡ old ++ front → 
     → new ≡ old ++ (front ++ tail)
 extended old front mid new tail before after =
     after ∙ ap (λ list. list ++ tail) before ∙ append-assoc old front tail
+
+-- Two ranges of the same size with the same items are the same.
+pub slices-equal : (list : List ℕ) (a b count : ℕ) → a + count ≤ length list → b + count ≤ length list
+    → ((j : ℕ) → j < count → get_elem? list (a + j) ≡ get_elem? list (b + j))
+    → slice list a (a + count) ≡ slice list b (b + count)
+slices-equal list a b zero _ _ _ =
+    let first : a + 0 ≡ a = omega
+    in let second : b + 0 ≡ b = omega
+    in ap (slice list a) first ∙ slice-empty list a
+        ∙ sym (ap (slice list b) second ∙ slice-empty list b)
+slices-equal list a b (suc count) room-a room-b same =
+    let shorter = slices-equal list a b count omega omega (λ j below. same j omega)
+    in let inside : a + count < length list = omega
+    in let found = get-within list (a + count) inside
+    in let other : get_elem? list (b + count) ≡ Some found.0 = sym (same count omega) ∙ found.1
+    in let step-a : a + suc count ≡ a + count + 1 = omega
+    in let step-b : b + suc count ≡ b + count + 1 = omega
+    in ap (slice list a) step-a
+        ∙ slice-one-more list a (a + count) found.0 omega found.1
+        ∙ ap (λ front. front ++ [ found.0 ]) shorter
+        ∙ sym (slice-one-more list b (b + count) found.0 omega other)
+        ∙ sym (ap (slice list b) step-b)
+
+pub take-front : (front back : List ℕ) (count : ℕ) → count ≤ length front
+    → take count (front ++ back) ≡ take count front
+take-front front back zero _ = refl
+take-front [] back (suc count) below = absurd omega
+take-front (head ∷ front) back (suc count) below =
+    ap (λ rest. head ∷ rest) (take-front front back count omega)
+
+pub take-whole : (list : List ℕ) → take (length list) list ≡ list
+take-whole [] = refl
+take-whole (head ∷ list) = ap (λ rest. head ∷ rest) (take-whole list)
+
+pub drop-front : (front back : List ℕ) → drop (length front) (front ++ back) ≡ back
+drop-front [] back = refl
+drop-front (head ∷ front) back = drop-front front back
+
+-- A range inside the front part ignores what follows it.
+pub slice-front : (front back : List ℕ) (from to : ℕ) → to ≤ length front
+    → slice (front ++ back) from to ≡ slice front from to
+slice-front front back from to below = ap (drop from) (take-front front back to below)
+
+-- The range past the front part is what follows it.
+pub slice-back : (front back : List ℕ)
+    → slice (front ++ back) (length front) (length (front ++ back)) ≡ back
+slice-back front back =
+    ap (drop (length front)) (take-whole (front ++ back)) ∙ drop-front front back
+
+pub take-back : (front back : List ℕ) → take (length front) (front ++ back) ≡ front
+take-back front back = take-front front back (length front) omega ∙ take-whole front
