@@ -32,8 +32,8 @@ proved `#[test]` vectors against real-world examples (the first four also
 have a `demo/`, from before demos were dropped as redundant — see
 "Trusting a proof" below). `messages/pain/pain.001/` is the first message
 crate, scoped to a first slice of `CustomerCreditTransferInitiationV13`.
-`GroupHeader114`: five of eight fields (`Authorisation`, `ForwardingAgent`
-and `InitiationSource` aren't modeled) — `MessageIdentification` (via
+`GroupHeader114`: seven of eight fields (`Authorisation` repeats, and isn't
+modeled yet) — `MessageIdentification` (via
 `common/text`), `CreationDateTime` (via `common/datetime`, so inheriting
 its local-time-only scope limit), `NumberOfTransactions`
 (`Max15NumericText`, `[0-9]{1,15}` — a digit-only pattern inlined in
@@ -193,11 +193,15 @@ not a template for real work; `common/bic`, `common/iban`,
 `common/currency`, `common/amount`, `common/date`, `common/datetime`,
 `common/text` and `messages/pain/pain.001` are.
 
-Also not modeled, found by comparing the dictionary's components field by
-field: `ChargeBearer` (both levels), `InstructionIdentification`, `UETR`,
-`EquivalentAmount` (only `InstructedAmount` of the amount choice),
-`SupplementaryData`, `TaxParty2`'s `Authorisation`, and repeats of
-`InstructionForCreditorAgent` and `Unstructured`. The decimal checks are
+Fields added after the first pass sit in one struct per level
+(`HeaderDetails`, `PaymentDetails`, `TransactionDetails`), so a new one
+doesn't change every call: `ForwardingAgent`, `InitiationSource`,
+`ChargeBearer` at both levels (`ChargeBearerRule`: one level only),
+`InstructionIdentification`, `UETR` and both `TaxParty2` `Authorisation`s.
+`Amount` is the whole `AmountType4Choice`, instructed or equivalent. A code
+list's wire values are in its parent code set, named by its `trace`
+attribute. Still not modeled: `SupplementaryData` (open content) and repeats
+of `InstructionForCreditorAgent` and `Unstructured`. The decimal checks are
 narrower than `xs:decimal`: they refuse `+5`, `.5` and `5.`, and count
 leading zeros as digits.
 

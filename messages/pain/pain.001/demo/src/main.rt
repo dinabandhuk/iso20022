@@ -15,8 +15,7 @@ fn check(
 ) {
     let got = pain001::is_valid_credit_transfer(
         end_to_end_id.as_bytes(), None,
-        amount.as_bytes(),
-        currency.as_bytes(),
+        pain001::Amount::Instructed(amount.as_bytes(), currency.as_bytes()),
         Some(CashAccount {
             id: Some(AccountId::Iban(creditor_iban.as_bytes())),
             kind: None,
@@ -105,7 +104,7 @@ fn check(
         false,
         b"",
         false,
-        b"",
+        b"", pain001::no_transaction_details(),
     );
     let mark = if got == expected { "ok" } else { "MISMATCH" };
     println!(
