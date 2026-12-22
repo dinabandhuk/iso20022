@@ -7,6 +7,7 @@ rattle_library(
         "//common/account",
         "//common/address",
         "//common/agent",
+        "//common/mandate",
         "//common/party",
         "//common/remittance",
         "//common/tax",

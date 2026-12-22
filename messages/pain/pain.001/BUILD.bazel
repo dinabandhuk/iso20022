@@ -8,6 +8,7 @@ rattle_library(
         "//common/address",
         "//common/bic",
         "//common/iban",
+        "//common/mandate",
         "//common/identifiers",
         "//common/party",
         "//common/remittance",

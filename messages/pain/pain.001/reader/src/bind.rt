@@ -5,9 +5,10 @@ use account::{AccountId, CashAccount, CodeOrProprietary, Proxy};
 use address::{AddressType, GenericIdentification, NameAndAddress, PostalAddress};
 use agent::{Agent, Branch, ClearingMember, OtherIdentification};
 use party::{Birth, Contact, GenericId, Identification, OtherContact, Party};
+use mandate::{Frequency, MandateType};
 use pain001::{
     AdviceType, Amount, Cheque, CreditTransfer, CreditorAgentInstruction, DebtorAgentInstruction,
-    ExchangeRate, ExecutionDate, Frequency, GroupHeader, InitiationSource, Mandate, MandateType,
+    ExchangeRate, ExecutionDate, GroupHeader, InitiationSource, Mandate,
     Message, PaymentInstruction, PaymentType, RegulatoryAuthority, RegulatoryDetails,
     RegulatoryReporting, RemittanceLocation, RemittanceLocationData,
 };

@@ -1,0 +1,132 @@
+//! `MandateTypeInformation2`, `Frequency36Choice` and `MandateSetupReason1Choice`, which more than
+//! one message carries, and the choice between an external code and free text that they use.
+
+use account::CodeOrProprietary;
+
+#[total]
+fn is_word(s: &[u8], a: u8, b: u8, c: u8, d: u8) -> bool
+    ensures { result ≡ specs.word a b c d s.now }
+{
+    s.len() == 4 && s[0] == a && s[1] == b && s[2] == c && s[3] == d
+}
+
+#[total]
+fn is_digit(c: u8) -> bool
+    ensures { result ≡ specs.is_digit c }
+{
+    c >= b'0' && c <= b'9'
+}
+
+#[total]
+fn is_valid_decimal_number(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_decimal_number s.now }
+{
+    decimal::is_valid(s, 18, 17)
+}
+
+/// `MandateTypeInformation2`.
+#[derive(Clone, Copy)]
+pub struct MandateType<'a> {
+    pub service_level: Option<CodeOrProprietary<'a>>,
+    pub local_instrument: Option<CodeOrProprietary<'a>>,
+    pub category_purpose: Option<CodeOrProprietary<'a>>,
+    /// Its code is a `MandateClassification1Code`.
+    pub classification: Option<CodeOrProprietary<'a>>,
+}
+
+/// `Frequency36Choice`. The first string of each is a `Frequency6Code`.
+#[derive(Clone, Copy)]
+pub enum Frequency<'a> {
+    Every(&'a [u8]),
+    /// `FrequencyPeriod1`: the type and `CountPerPeriod`.
+    Period(&'a [u8], &'a [u8]),
+    /// `FrequencyAndMoment1`: the type and a two-digit `PointInTime`.
+    PointInTime(&'a [u8], &'a [u8]),
+}
+
+/// An optional choice between an external code of at most `max_code` characters and free text.
+#[total]
+pub fn is_valid_choice(value: Option<CodeOrProprietary<'_>>, max_code: usize) -> bool
+    ensures { result ≡ specs.valid_choice max_code value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(code)) => text::is_bounded(code, max_code),
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_valid(free),
+    }
+}
+
+#[total]
+fn is_classification(value: Option<CodeOrProprietary<'_>>) -> bool
+    ensures { result ≡ specs.classification value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(code)) => is_word(code, b'F', b'I', b'X', b'E')
+            || is_word(code, b'U', b'S', b'G', b'B')
+            || is_word(code, b'V', b'A', b'R', b'I'),
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_valid(free),
+    }
+}
+
+#[total]
+pub fn is_mandate_type(value: Option<MandateType<'_>>) -> bool
+    ensures { result ≡ specs.mandate_type value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_valid_choice(it.service_level, 4)
+                && is_valid_choice(it.local_instrument, 35)
+                && is_valid_choice(it.category_purpose, 4)
+                && is_classification(it.classification)
+        }
+    }
+}
+
+#[total]
+fn is_frequency_code(code: &[u8]) -> bool
+    ensures { result ≡ specs.frequency_code code.now }
+{
+    is_word(code, b'Y', b'E', b'A', b'R')
+        || is_word(code, b'M', b'N', b'T', b'H')
+        || is_word(code, b'Q', b'U', b'R', b'T')
+        || is_word(code, b'M', b'I', b'A', b'N')
+        || is_word(code, b'W', b'E', b'E', b'K')
+        || is_word(code, b'D', b'A', b'I', b'L')
+        || is_word(code, b'A', b'D', b'H', b'O')
+        || is_word(code, b'I', b'N', b'D', b'A')
+        || is_word(code, b'F', b'R', b'T', b'N')
+}
+
+/// `Exact2NumericText`: `[0-9]{2}`.
+#[total]
+pub fn is_two_digits(s: &[u8]) -> bool
+    ensures { result ≡ specs.two_digits s.now }
+{
+    s.len() == 2 && is_digit(s[0]) && is_digit(s[1])
+}
+
+#[total]
+pub fn is_frequency(value: Option<Frequency<'_>>) -> bool
+    ensures { result ≡ specs.frequency value }
+{
+    match value {
+        None => true,
+        Some(Frequency::Every(code)) => is_frequency_code(code),
+        Some(Frequency::Period(code, count)) => is_frequency_code(code) && is_valid_decimal_number(count),
+        Some(Frequency::PointInTime(code, moment)) => is_frequency_code(code) && is_two_digits(moment),
+    }
+}
+
+/// `MandateSetupReason1Choice`: an external code, or up to 70 characters of free text.
+#[total]
+pub fn is_mandate_reason(value: Option<CodeOrProprietary<'_>>) -> bool
+    ensures { result ≡ specs.mandate_reason value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(code)) => text::is_bounded(code, 4),
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_bounded(free, 70),
+    }
+}

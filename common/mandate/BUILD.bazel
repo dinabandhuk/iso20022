@@ -1,0 +1,12 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "mandate",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//common/account",
+        "//common/decimal",
+        "//common/text",
+        "@rattle//library/std",
+    ],
+)

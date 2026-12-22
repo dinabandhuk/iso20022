@@ -1,0 +1,65 @@
+from Prim.Native.Nat use ℕ
+from Rattle.account.types use Code, CodeOrProprietary, Proprietary
+from Rattle.mandate.types use Every, Frequency, MandateType, Period, PointInTime
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, ◌&&◌, ◌||◌
+from native.List use get_or, length
+
+abbrev pub is_digit : ℕ → Bool
+is_digit c = leb 48 c && leb c 57
+
+abbrev pub valid_decimal_number : List ℕ → Bool
+valid_decimal_number s = Rattle.decimal.specs.valid 18 17 s
+
+-- A four-letter code.
+abbrev pub word : ℕ → ℕ → ℕ → ℕ → List ℕ → Bool
+word a b c d s =
+    eqb (length s) 4 && eqb (get_or s 0 0) a && eqb (get_or s 1 0) b && eqb (get_or s 2 0) c
+        && eqb (get_or s 3 0) d
+
+abbrev pub valid_choice : ℕ → Option CodeOrProprietary → Bool
+valid_choice _ None = true
+valid_choice max_code (Some (Code code)) = Rattle.text.specs.bounded max_code code.now
+valid_choice _ (Some (Proprietary free)) = Rattle.text.specs.valid free.now
+
+-- FIXE, USGB, VARI
+abbrev pub classification : Option CodeOrProprietary → Bool
+classification None = true
+classification (Some (Code code)) =
+    let code = code.now in
+    word 70 73 88 69 code
+        || word 85 83 71 66 code
+        || word 86 65 82 73 code
+classification (Some (Proprietary free)) = Rattle.text.specs.valid free.now
+
+abbrev pub mandate_type : Option MandateType → Bool
+mandate_type None = true
+mandate_type (Some it) =
+    valid_choice 4 it.service_level && valid_choice 35 it.local_instrument
+        && valid_choice 4 it.category_purpose && classification it.classification
+
+-- YEAR, MNTH, QURT, MIAN, WEEK, DAIL, ADHO, INDA, FRTN
+abbrev pub frequency_code : List ℕ → Bool
+frequency_code code =
+    word 89 69 65 82 code
+        || word 77 78 84 72 code
+        || word 81 85 82 84 code
+        || word 77 73 65 78 code
+        || word 87 69 69 75 code
+        || word 68 65 73 76 code
+        || word 65 68 72 79 code
+        || word 73 78 68 65 code
+        || word 70 82 84 78 code
+
+abbrev pub two_digits : List ℕ → Bool
+two_digits s = eqb (length s) 2 && is_digit (get_or s 0 0) && is_digit (get_or s 1 0)
+
+abbrev pub frequency : Option Frequency → Bool
+frequency None = true
+frequency (Some (Every code)) = frequency_code code.now
+frequency (Some (Period code count)) = frequency_code code.now && valid_decimal_number count.now
+frequency (Some (PointInTime code moment)) = frequency_code code.now && two_digits moment.now
+
+abbrev pub mandate_reason : Option CodeOrProprietary → Bool
+mandate_reason None = true
+mandate_reason (Some (Code code)) = Rattle.text.specs.bounded 4 code.now
+mandate_reason (Some (Proprietary free)) = Rattle.text.specs.bounded 70 free.now
