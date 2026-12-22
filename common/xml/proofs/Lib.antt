@@ -1,6 +1,64 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 
-from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, ℕ
+from RattleGenerated.Prelude use List, take, drop, inl, inr, ◌⊎◌, ◌+◌, ◌≤◌, ◌≡◌, ◌∷◌
+from native.List use length, replicate, take-length
+from std.Path use ap, sym, subst, ◌∙◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_lists
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.xml.specs use names, chosen, follows
+from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal
+from Rattle.xml.crate.proofs.Lists use names-length, names-drop, run-extend
 
+pub mod Lists
 pub ruleset default_tactic = (auto)
+
+pub run-run-preserved : run-run-preserved-goal {𝓁}
+run-run-preserved known =
+    let same : known.element-tags.value.now ≡ known.args.tag.now =
+            grind (with_lists, known.eq.ensures.value, known.if-eq.is)
+    in let longer =
+            run-extend known.run.n known.args.tags.now known.args.tag.now known.element-tags.value
+                known.element-tags.is same known.run.invariant.1
+    in ( grind (names-length known.args.tags.now, known.len.ensures.value, known.if-n-len.is, known.n.is)
+       , subst (λ m. take m (names known.args.tags.now) ≡ replicate m known.args.tag.now)
+            (sym (grind_qf only (known.n.is))) longer
+       , elim known.after-if-max-eq0.branch
+            [ inl way ↦ inl way.if-max-eq0.is
+            | inr way ↦ inr (grind (way.if-n-max.is, known.n.is)) ] )
+
+pub choice-returns-then-n-min : choice-returns-then-n-min-goal {𝓁}
+choice-returns-then-n-min known _ =
+    let tags = names known.args.tags.now
+    in let field = known.element-fields.value
+    in let count = known.run-n.result
+    in let all : count ≡ length tags =
+            grind (names-length known.args.tags.now, known.if-n-len.is, known.len-then-n-gt0.ensures.value)
+    in let same : tags ≡ replicate (length tags) field.tag.now =
+            grind (known.run-n.ensures.all_tag, all, take-length tags)
+    in subst (λ l. chosen l tags) (sym (drop_next known.args.fields.now 0 known.element-fields.is))
+        (inl
+            ( same
+            , ( grind (all, known.if-n-min.is)
+              , subst (λ m. (field.max ≡ 0) ⊎ (m ≤ field.max)) all known.run-n.ensures.bounded ) ))
+
+pub sequence-returns : sequence-returns-goal {𝓁}
+sequence-returns known accepted =
+    let tags = known.args.tags.now
+    in let field = known.element-fields.value
+    in let count = known.run-n.result
+    in let after : known.index.result.now ≡ drop count tags = grind (known.index.ensures.value)
+    in let tail : known.index-2.result.now ≡ drop 1 known.args.fields.now =
+            grind (known.index-2.ensures.value)
+    in let rest : follows (drop 1 known.args.fields.now) (drop count (names tags)) =
+            subst (λ t. follows (drop 1 known.args.fields.now) t)
+                (ap names after ∙ names-drop count tags)
+                (subst (λ f. follows f (names known.index.result.now)) tail
+                    (known.sequence.ensures.value accepted))
+    in subst (λ l. follows l (names tags))
+        (sym (drop_next known.args.fields.now 0 known.element-fields.is))
+        ( count
+        , known.run-n.ensures.all_tag
+        , ( grind (known.if-n-min.is), known.run-n.ensures.bounded )
+        , rest )

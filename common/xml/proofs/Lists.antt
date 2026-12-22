@@ -1,0 +1,33 @@
+-- Facts about the tag lists that the content-model matcher is proved with.
+
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleGenerated.Prelude use List, [], Option, Some, None, take, drop, refl, ◌∷◌, ◌≡◌
+from native.List use length, replicate, get_elem?
+from std.Path use ap, ◌∙◌
+from Rattle.core.crate.declarations use slice-RefSlice-Value
+from Rattle.xml.specs use names
+
+pub names-length : (tags : List (slice-RefSlice-Value ℕ)) → length (names tags) ≡ length tags
+names-length [] = refl
+names-length (_ ∷ rest) = ap suc (names-length rest)
+
+pub names-drop : (n : ℕ) (tags : List (slice-RefSlice-Value ℕ)) → names (drop n tags) ≡ drop n (names tags)
+names-drop zero _ = refl
+names-drop (suc _) [] = refl
+names-drop (suc n) (_ ∷ rest) = names-drop n rest
+
+-- A run of `w` at the front grows by one when the next tag is `w` too.
+pub run-extend : (n : ℕ) (tags : List (slice-RefSlice-Value ℕ)) (w : List ℕ) (tag : slice-RefSlice-Value ℕ)
+    → get_elem? tags n ≡ Some tag → tag.now ≡ w → take n (names tags) ≡ replicate n w
+    → take (suc n) (names tags) ≡ replicate (suc n) w
+unfolding replicate names
+run-extend zero [] _ _ found _ _ = grind
+run-extend (suc _) [] _ _ found _ _ = grind
+run-extend zero (head ∷ _) w tag found same _ =
+    let is_head : head.now ≡ w = grind
+    in ap (λ x. x ∷ []) is_head
+run-extend (suc n) (head ∷ rest) w tag found same run =
+    let is_head : head.now ≡ w = grind
+    in let tail : take n (names rest) ≡ replicate n w = grind
+    in ap (λ x. x ∷ take (suc n) (names rest)) is_head
+        ∙ ap (λ xs. w ∷ xs) (run-extend n rest w tag found same tail)

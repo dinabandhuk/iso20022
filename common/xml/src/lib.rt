@@ -7,8 +7,13 @@
 //! other than white space). Namespace prefixes are part of a name; nothing resolves them.
 //!
 //! [`parse`] is proved not to panic and to terminate. What it returns isn't specified yet.
+//! [`conforms`] matches each element's children with a function proved to accept only the tags of
+//! its content model (`specs/Lib.antt`); that the children it is given are the element's own isn't
+//! proved.
 
 /// An element. Ranges are into [`Document::text`].
+ghost { from native.List use replicate };
+
 #[derive(Clone, Copy)]
 pub struct Node {
     pub name_start: usize,
@@ -534,6 +539,65 @@ fn attributes_fit(document: &Document, node: usize, currency: bool) -> bool {
     found == currency
 }
 
+/// How many tags at the front are `tag`, stopping at `max` unless it is 0.
+#[total]
+fn run(tags: &[&[u8]], tag: &[u8], max: usize) -> usize
+    ensures within_length { result ≤ length (specs.names tags.now) }
+    ensures all_tag { take result (specs.names tags.now) ≡ replicate result tag.now }
+    ensures bounded { (max ≡ 0) ⊎ (result ≤ max) }
+{
+    let mut n: usize = 0;
+    'run: while n < tags.len() && (max == 0 || n < max) && tags[n] == tag {
+        n += 1;
+    }
+    n
+}
+
+/// Whether the tags are those of a sequence of the fields.
+#[total]
+fn sequence(tags: &[&[u8]], fields: &[Field<'_>]) -> bool
+    ensures { result ≡ true → specs.follows fields.now (specs.names tags.now) }
+{
+    if fields.len() == 0 {
+        return tags.len() == 0;
+    }
+    let field = fields[0];
+    let n = run(tags, field.tag, field.max);
+    if n < field.min || n > tags.len() {
+        return false;
+    }
+    sequence(&tags[n..], &fields[1..])
+}
+
+/// Whether the tags are those of one of the fields.
+#[total]
+fn choice(tags: &[&[u8]], fields: &[Field<'_>]) -> bool
+    ensures { result ≡ true → specs.chosen fields.now (specs.names tags.now) }
+{
+    if fields.len() == 0 {
+        return false;
+    }
+    let field = fields[0];
+    let n = run(tags, field.tag, field.max);
+    if n > 0 && n == tags.len() && n >= field.min {
+        return true;
+    }
+    choice(tags, &fields[1..])
+}
+
+/// The name of element `node`.
+#[total]
+fn tag_of(document: &Document, node: usize) -> &[u8] {
+    if node >= document.nodes.len() {
+        return b"";
+    }
+    let it = document.nodes[node];
+    if it.name_start > it.name_end || it.name_end > document.text.len() {
+        return b"";
+    }
+    &document.text[it.name_start..it.name_end]
+}
+
 /// Checks the children of `node`, of type `of`, and records each child's type.
 #[total]
 fn children_fit(
@@ -549,37 +613,42 @@ fn children_fit(
     let end = document.nodes[node].end;
     let Some(mut child) = node.checked_add(1) else { return false };
     let Some(last) = of.first.checked_add(of.count) else { return false };
-    let mut i = of.first;
-    let mut chosen = false;
-    while i < last && i < fields.len() {
-        let field = fields[i];
-        let mut seen: usize = 0;
-        while child < end && child < document.nodes.len() && child < types.len()
-            && (field.max == 0 || seen < field.max)
-            && has_tag(document, child, field.tag)
-        {
-            types[child] = field.of;
-            let next = document.nodes[child].end;
-            if next <= child || seen >= child {
-                return false;
-            }
-            child = next;
-            seen += 1;
-        }
-        if of.choice {
-            if seen > 0 {
-                if chosen {
-                    return false;
-                }
-                chosen = true;
-            }
-        } else if seen < field.min {
+    if of.first > last || last > fields.len() {
+        return false;
+    }
+    let own = &fields[of.first..last];
+    let mut children: Vec<usize> = Vec::new();
+    let mut tags: Vec<&[u8]> = Vec::new();
+    while child < end && child < document.nodes.len() {
+        children.push(child);
+        tags.push(tag_of(document, child));
+        let next = document.nodes[child].end;
+        if next <= child {
             return false;
         }
-        i += 1;
+        child = next;
     }
-    // Every child was taken by a field.
-    child == end && (!of.choice || chosen)
+    if child != end {
+        return false;
+    }
+    let fits = if of.choice { choice(&tags, own) } else { sequence(&tags, own) };
+    if !fits {
+        return false;
+    }
+    for &at in &children {
+        let name = tag_of(document, at);
+        let mut found = false;
+        for field in own {
+            if !found && field.tag == name && at < types.len() {
+                types[at] = field.of;
+                found = true;
+            }
+        }
+        if !found {
+            return false;
+        }
+    }
+    true
 }
 
 /// Whether the document is a `root` element of type `types_table[0]`, with every element's children

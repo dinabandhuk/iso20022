@@ -1,0 +1,31 @@
+-- What a content model means, stated without reference to how it is matched: the children's tags
+-- are each field's tag in turn, repeated a number of times within the field's bounds.
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use List, [], take, drop, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from native.List use length, replicate
+from Rattle.xml.types use Field
+from Rattle.core.crate.declarations use slice-RefSlice-Value
+from RattleOwnership.References use RefValue
+
+-- The tags as plain lists of bytes, from the borrowed slices that the code holds.
+abbrev pub names : List (slice-RefSlice-Value ℕ) → List (List ℕ)
+names [] = []
+names (tag ∷ rest) = tag.now ∷ names rest
+
+-- `count` is allowed by the field's `minOccurs` and `maxOccurs`; a maximum of 0 is "unbounded".
+abbrev pub within : Field → ℕ → Type 0
+within field count = (field.min ≤ count) × ((field.max ≡ 0) ⊎ (count ≤ field.max))
+
+-- A sequence: every field in order.
+abbrev pub follows : List Field → List (List ℕ) → Type 0
+follows [] tags = tags ≡ []
+follows (field ∷ rest) tags =
+    (count : ℕ) × (take count tags ≡ replicate count field.tag.now) × within field count
+        × follows rest (drop count tags)
+
+-- A choice: all the children belong to one of the fields.
+abbrev pub chosen : List Field → List (List ℕ) → Type 0
+chosen [] tags = ⊥
+chosen (field ∷ rest) tags =
+    ((tags ≡ replicate (length tags) field.tag.now) × within field (length tags)) ⊎ chosen rest tags
