@@ -18,7 +18,7 @@ connected, fall back to `grep`/`Read` as usual rather than stalling on it.
 - **Finding a symbol's definition(s)** across `common/` and `messages/`
   crates: `rattlegraph_explore` with the exact name (e.g. `is_valid`,
   `valid_payment_instruction`) returns every definition, its file:line,
-  its raw signature, and - scope-aware, not a blind name match - its real
+  its source, and - scope-aware, not a blind name match - its real
   callers and callees. This matters here specifically because many crates
   share identical function names (`is_valid`, `check`, `valid`); a plain
   `grep -rn "fn is_valid"` can't tell you which crate's `is_valid` a given
@@ -30,9 +30,9 @@ connected, fall back to `grep`/`Read` as usual rather than stalling on it.
 
 ## When *not* to reach for it
 
-- Reading a function's actual *body* (the proof/implementation logic) -
-  `rattlegraph` only surfaces signatures and the call graph, not bodies.
-  Read the file directly for that.
+- Reading a body longer than 60 lines, or of more than 3 same-named
+  symbols: `rattlegraph_explore` prints source only up to those limits.
+  Read the file directly for the rest.
 - Anything in `reference/` (the eRepository dictionary, Ecore metamodel,
   "For Dummies" text) - that's prose/XML, not Rattle/AnTT source; grep it
   as the project's own README already says to.

@@ -9,7 +9,7 @@ set -u
 BIN="/home/spectra/repos/rattlegraph/bazel-bin/rattlegraph"
 
 if [ -x "$BIN" ]; then
-    echo "rattlegraph MCP server is built and registered (use rattlegraph_search/rattlegraph_explore for Rattle/AnTT symbol lookups instead of grep where possible)."
+    echo "rattlegraph MCP server is built. To find a Rattle/AnTT definition, its source or its callers, call rattlegraph_explore (exact name) or rattlegraph_search (substring) first; use grep for prose, reference/ and in-body text."
 else
     echo "rattlegraph binary not found at $BIN - run 'scripts/install.sh' in /home/spectra/repos/rattlegraph to build and register it before relying on the rattlegraph MCP tools."
 fi
