@@ -9,7 +9,7 @@ from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
 from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
-from Rattle.xml.specs use add_text, texted, leaf_texts, fields_same, adopted, wrote, shaping, tree_shaped, ends_one, ends_same, node_names, named_inside, utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, names_of, tailed, absent, fresh, keeps, begin, none_open, names_kept, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
+from Rattle.xml.specs use values_of, Entry, entry, entries, listing, attributes_inside, add_text, texted, leaf_texts, fields_same, adopted, wrote, shaping, tree_shaped, ends_one, ends_same, node_names, named_inside, utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, names_of, tailed, absent, fresh, keeps, begin, none_open, names_kept, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
 from std.Bool use cond, Bool, false
 from native.List use take, get_elem?, set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
@@ -17,14 +17,14 @@ from Prim.Native.Nat use ◌%◌, ◌/◌, ◌*◌, ◌+◌
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, parse-loop-pos-init-goal, parse-loop-pos-preserved-goal, parse-returns-clause-accepted-goal, parse-returns-clause-named-goal, adopt-returns-clause-stays-goal, adopt-returns-clause-takes-goal, end_tag-returns-clause-untouched-goal, adopt-returns-clause-ends-goal, content-returns-then-has_children-clause-ends-goal, content-returns-clause-ends-goal, adopt-returns-clause-same_size-goal, has_attribute-loop-i-init-goal, same-returns-then-text-text-clause-different-goal, content-returns-then-has_children-clause-read-goal, content-returns-clause-read-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, end_tag-returns-clause-ended-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, parse-loop-pos-init-goal, parse-loop-pos-preserved-goal, parse-returns-clause-accepted-goal, parse-returns-clause-named-goal, adopt-returns-clause-stays-goal, adopt-returns-clause-takes-goal, content-returns-then-has_children-clause-unlisted-goal, content-returns-clause-unlisted-goal, end_tag-returns-clause-untouched-goal, adopt-returns-clause-ends-goal, content-returns-then-has_children-clause-ends-goal, content-returns-clause-ends-goal, adopt-returns-clause-same_size-goal, has_attribute-loop-i-init-goal, same-returns-then-text-text-clause-different-goal, content-returns-then-has_children-clause-read-goal, content-returns-clause-read-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, end_tag-returns-clause-ended-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
 from Rattle.text.specs use bounded
 from Rattle.xml.specs use Markup, reading
 from Rattle.xml.types use Node, Document, Attribute
-from Rattle.xml.crate.proofs.Reading use shaped, leaves, below-parent, one-set, same-set, adopt-set, adopt-none, fields-set, nameless, root-started, carried, attribute-bound, still-fresh, append-none, attributes-assoc, none-of-them, names-grown, names-snoc-of, tailed-snoc, read-comment, popped, read-close, top-inside, read-open, snoc-empty, empty-list, take-none, read-text, read-space
+from Rattle.xml.crate.proofs.Reading use values-grown, values-snoc-of, inside-after, shaped, leaves, below-parent, one-set, same-set, adopt-set, adopt-none, fields-set, nameless, root-started, carried, attribute-bound, still-fresh, append-none, attributes-assoc, none-of-them, names-grown, names-snoc-of, tailed-snoc, read-comment, popped, read-close, top-inside, read-open, snoc-empty, empty-list, take-none, read-text, read-space
 from Rattle.xml.crate.proofs.Lists use slice-get, append-assoc, keeps-same-text, length-set, names-set, names-same, length-append, take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
@@ -833,7 +833,7 @@ end_tag-returns-clause-untouched known end got =
                 ∙ ap (λ l. set l known.args.node now) known.deref_mut.ensures.before
     in ( subst (fields_same old.nodes) (sym updated)
             (fields-set old.nodes known.args.node now it listed refl refl refl)
-       , text )
+       , text, ap (λ d. d.attributes) known.end-document )
 
 pub attribute-returns-clause-read : attribute-returns-clause-read-goal {𝓁}
 attribute-returns-clause-read known end got =
@@ -987,12 +987,14 @@ start_tag-loop-pos-init known =
                         { nodes = (adds_element input (start + 1) name_end old).nodes
                         ; attributes = old.attributes ; text = x }) text
     in let none : [] ≡ names_of known.borrow-name.new [] = refl
+    in let no-values : [] ≡ values_of known.borrow-name.new [] = refl
     in (count, (name_end, is-name, [], sym (append-none old.attributes), λ k a got. absurd (grind (got))
                , subst (λ names. Attributes input known.len-node.result name_end
-                                    (adds_element input (start + 1) name_end old) names name_end
+                                    (adds_element input (start + 1) name_end old) names [] name_end
                                     record {nodes = known.borrow-push.new
                                         ; attributes = old.attributes ; text = known.borrow-name.new})
-                    none (no_attribute refl refl same)))
+                    none (no_attribute refl refl refl same)
+               , λ k a got. absurd (grind (got))))
 
 pub start_tag-loop-pos-preserved : start_tag-loop-pos-preserved-goal {𝓁}
 start_tag-loop-pos-preserved known =
@@ -1039,6 +1041,25 @@ start_tag-loop-pos-preserved known =
     in let unused : absent called (names_of document.text tail) =
             none-of-them owner document known.args.document.old.attributes tail called inv.3 inv.4
                 read.4
+    in let value-end : a.value_end ≤ length (document.text ++ (called ++ read.1)) =
+            grind (ap length text)
+    in let valued : slice (document.text ++ (called ++ read.1)) a.value_start a.value_end ≡ read.1 =
+            ap (λ t. slice t (length document.text + length called) (length added.text))
+                (sym (append-assoc document.text called read.1))
+                ∙ ap (λ i. slice ((document.text ++ called) ++ read.1) i (length added.text))
+                    (sym (length-append document.text called))
+                ∙ ap (λ e. slice ((document.text ++ called) ++ read.1)
+                            (length (document.text ++ called)) e)
+                    (ap length (text ∙ sym (append-assoc document.text called read.1)))
+                ∙ slice-back (document.text ++ called) read.1
+    in let values : values_of added.text (tail ++ [ a ])
+                ≡ values_of document.text tail ++ [ read.1 ] =
+            ap (λ t. values_of t (tail ++ [ a ])) text
+                ∙ values-snoc-of (document.text ++ (called ++ read.1)) tail a
+                ∙ ap (λ l. l ++ [ slice (document.text ++ (called ++ read.1)) a.value_start
+                                    a.value_end ])
+                    (values-grown document.text (called ++ read.1) tail inv.6)
+                ∙ ap (λ v. values_of document.text tail ++ [ v ]) valued
     in ( node
        , ( inv.0, inv.1, tail ++ [ a ]
          , attributes ∙ ap (λ l. l ++ [ a ]) inv.3
@@ -1046,8 +1067,10 @@ start_tag-loop-pos-preserved known =
          , subst (λ t. tailed owner t (tail ++ [ a ])) (sym text)
              (tailed-snoc owner document.text (called ++ read.1) tail a inv.4 refl
                  (grind (refl)) long)
-         , one_attribute (names_of document.text tail) pos document after read.0 read.1 inv.5
-             unused names moved spaced read.2 read.3 ) )
+         , one_attribute (names_of document.text tail) (values_of document.text tail) pos document
+             after read.0 read.1 inv.5 unused names values moved spaced read.2 read.3
+         , subst (λ t. attributes_inside t (tail ++ [ a ])) (sym text)
+             (inside-after document.text (called ++ read.1) tail a inv.6 long value-end) ) )
 
 pub adopt-returns-clause-stays : adopt-returns-clause-stays-goal {𝓁}
 adopt-returns-clause-stays known got =
@@ -1196,7 +1219,15 @@ adopt-returns-clause-takes known got =
                         (adopt-none old.nodes known.args.node known.element-value.value
                             (grind (known.element-value.is)) (grind (same.if-not-has_children.is))) ]
     in ( subst (adopted old.nodes known.args.node) (sym (ap (λ d. d.nodes) known.end-document)) held
-       , text )
+       , text, ap (λ d. d.attributes) known.end-document )
+
+pub content-returns-then-has_children-clause-unlisted :
+    content-returns-then-has_children-clause-unlisted-goal {𝓁}
+content-returns-then-has_children-clause-unlisted known end got =
+    ap (λ d. d.attributes) known.end-document
+
+pub content-returns-clause-unlisted : content-returns-clause-unlisted-goal {𝓁}
+content-returns-clause-unlisted known end got = ap (λ d. d.attributes) known.end-document
 
 pub parse-loop-pos-init : parse-loop-pos-init-goal {𝓁}
 parse-loop-pos-init known =
@@ -1210,12 +1241,13 @@ parse-loop-pos-init known =
             , λ k it got. absurd (grind (got, known.new.ensures.value)) )
     in ( [], [], ( [], false
              , begin refl refl refl (ap (node_names known.new-3.result) known.new.ensures.value) refl
-                    known.new-open.ensures.value refl
+                    known.new-open.ensures.value refl (ap (listing known.new-3.result) known.new-2.ensures.value)
              , none_open known.new-open.ensures.value refl
              , λ no. absurd (grind (no))
              , λ _. ap length known.new.ensures.value
              , λ k it got. absurd (grind (got, known.new.ensures.value))
-             , shape, none ) )
+             , shape, none
+             , λ k a got. absurd (grind (got, known.new-2.ensures.value)) ) )
 
 pub parse-loop-pos-preserved : parse-loop-pos-preserved-goal {𝓁}
 parse-loop-pos-preserved known =
@@ -1262,7 +1294,8 @@ parse-loop-pos-preserved known =
                             (closing.end_tag-next.ensures.same_size to closing.in_ok-next-2.is)
                             (closing.end_tag-next.ensures.ended to closing.in_ok-next-2.is)
                             (closing.end_tag-next.ensures.untouched to closing.in_ok-next-2.is).0
-                            (closing.end_tag-next.ensures.untouched to closing.in_ok-next-2.is).1)
+                            (closing.end_tag-next.ensures.untouched to closing.in_ok-next-2.is).1
+                            (closing.end_tag-next.ensures.untouched to closing.in_ok-next-2.is).2)
                         (other.next-is ∙ closing.next-is) (other.open-is ∙ closing.open-is)
                         (other.document-nodes-is ∙ closing.document-nodes-is)
                         (other.document-attributes-is ∙ closing.document-attributes-is)
@@ -1280,6 +1313,7 @@ parse-loop-pos-preserved known =
                                     × (opening.match-pop.open ≡ open_)
                                     × ends_same before.nodes between.nodes
                                     × (between.text ≡ before.text)
+                                    × (between.attributes ≡ before.attributes)
                                     × ((k : ℕ) → (it : Node) → get_elem? between.nodes k ≡ Some it
                                           → (was_ : Node) × (get_elem? before.nodes k ≡ Some was_)
                                               × (((it.has_children ≡ true)
@@ -1320,6 +1354,8 @@ parse-loop-pos-preserved known =
                                                 (parent.adopt.ensures.ends held)
                                            , ap (λ d. d.text) whole
                                                 ∙ (parent.adopt.ensures.takes held).1
+                                           , ap (λ d. d.attributes) whole
+                                                ∙ (parent.adopt.ensures.takes held).2
                                            , below-parent before between depths rest_ node open_ listed
                                                 was.7
                                                 (subst (adopted before.nodes node)
@@ -1342,6 +1378,7 @@ parse-loop-pos-preserved known =
                                            , subst (ends_same before.nodes) (sym top.document-nodes-is)
                                                 (λ k it got. (it, got, refl))
                                            , top.document-text-is
+                                           , top.document-attributes-is
                                            , λ k it got.
                                                 ( it
                                                 , ap (λ l. get_elem? l k) (sym top.document-nodes-is) ∙ got
@@ -1352,7 +1389,7 @@ parse-loop-pos-preserved known =
                         in let first : get_elem? input pos ≡ Some 60 =
                                 grind (opening.element-input.is, opening.if-input-eq60.is)
                         in let tagged = read-open input start pos to empty before between after depths open_ texts was
-                                adopted.2 first adopted.0 adopted.1 adopted.4 adopted.5 adopted.6
+                                adopted.2 first adopted.0 adopted.1 adopted.4 adopted.5 adopted.6 adopted.7
                                 (opening.start_tag-after.ensures.read to empty opening.in_ok-after.is)
                         in let levels : List ℕ = depths ++ [ length open_ ]
                         in let grown : List (List ℕ) = texts ++ [ [] ]
@@ -1405,7 +1442,9 @@ parse-loop-pos-preserved known =
                                                 within.in_ok-next-3.is)
                                             (within.content-next.ensures.ends to
                                                 within.in_ok-next-3.is)
-                                            got.5)
+                                            got.5
+                                            (within.content-next.ensures.unlisted to
+                                                within.in_ok-next-3.is))
                                         (other.next-is ∙ rest.next-is ∙ text.next-is ∙ within.next-is)
                                         (other.open-is ∙ rest.open-is ∙ text.open-is ∙ within.open-is
                                             ∙ within.push-in-Some.ensures.value)
@@ -1475,15 +1514,20 @@ parse-returns-clause-named known document got =
         , known.declaration-start.ensures.well_formed start known.in_ok-start.is
         , known.loop-pos.pos, ran-out
         , let complete : Markup input start known.loop-pos.pos [] true
-                    (node_names after.text after.nodes) depths [] texts =
+                    (node_names after.text after.nodes) depths [] texts
+                    (listing after.text after.attributes) =
                 subst (λ r. Markup input start known.loop-pos.pos [] r
-                        (node_names after.text after.nodes) depths [] texts) has-root
+                        (node_names after.text after.nodes) depths [] texts
+                        (listing after.text after.attributes)) has-root
                     (subst (λ n. Markup input start known.loop-pos.pos n rooted
-                        (node_names after.text after.nodes) depths [] texts) closed
+                        (node_names after.text after.nodes) depths [] texts
+                        (listing after.text after.attributes)) closed
                         (subst (λ o. Markup input start known.loop-pos.pos inside rooted
-                            (node_names after.text after.nodes) depths o texts) no-open finished))
+                            (node_names after.text after.nodes) depths o texts
+                            (listing after.text after.attributes)) no-open finished))
           in subst (λ (doc : Document). Markup input start known.loop-pos.pos [] true
-                (node_names doc.text doc.nodes) depths [] texts) same complete )
+                (node_names doc.text doc.nodes) depths [] texts
+                (listing doc.text doc.attributes)) same complete )
        , subst (λ (doc : Document). tree_shaped depths doc.nodes) same
             (shaped depths after.nodes closed-shape)
        , subst (leaf_texts texts) same
@@ -1496,7 +1540,8 @@ parse-returns-clause-named known document got =
 pub parse-returns-clause-accepted : parse-returns-clause-accepted-goal {𝓁}
 parse-returns-clause-accepted known document got =
     let whole = parse-returns-clause-named known document got
-    in (node_names document.text document.nodes, whole.0, whole.1, whole.2)
+    in ( node_names document.text document.nodes, whole.0, whole.1
+       , listing document.text document.attributes, whole.2 )
 
 pub adopt-returns-clause-same_size : adopt-returns-clause-same_size-goal {𝓁}
 adopt-returns-clause-same_size known got =

@@ -567,6 +567,7 @@ fn end_tag(input: &[u8], start: usize, node: usize, document: &mut Document) -> 
         (end : ℕ) → result ≡ Some end
             → specs.fields_same document.old.nodes document.new.nodes
                 × (document.new.text ≡ document.old.text)
+                × (document.new.attributes ≡ document.old.attributes)
     }
 {
     let mark = document.text.len();
@@ -614,6 +615,7 @@ fn adopt(node: usize, document: &mut Document) -> bool
     ensures takes {
         result ≡ true → specs.adopted document.old.nodes node document.new.nodes
             × (document.new.text ≡ document.old.text)
+            × (document.new.attributes ≡ document.old.attributes)
     }
 {
     if node >= document.nodes.len() {
@@ -647,6 +649,9 @@ fn content(input: &[u8], start: usize, node: usize, document: &mut Document) -> 
     }
     ensures ends {
         (end : ℕ) → result ≡ Some end → specs.ends_same document.old.nodes document.new.nodes
+    }
+    ensures unlisted {
+        (end : ℕ) → result ≡ Some end → document.new.attributes ≡ document.old.attributes
     }
 {
     if node >= document.nodes.len() {
@@ -1057,6 +1062,7 @@ pub fn parse(input: &[u8]) -> Option<Document>
             → (depths : List ℕ) × (texts : List (List ℕ))
                 × specs.well_formed_tree input.now
                     (specs.node_names document.text document.nodes) depths texts
+                    (specs.listing document.text document.attributes)
                 × specs.tree_shaped depths document.nodes
                 × specs.leaf_texts texts document
     }
