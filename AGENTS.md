@@ -40,6 +40,11 @@ A code set restricted from a parent takes only its own codes, so list them
 from the restricted set's entries. The wire values are in the parent set,
 named by the set's `trace` attribute.
 
+- `xml`: a reader for the part of XML 1.0 that the messages use (no `DOCTYPE`,
+  `CDATA`, processing instructions or mixed content; ASCII names). Proved not to
+  panic and to terminate; what it returns isn't specified yet, so its tests run
+  (`bazel test //common/xml:xml_test`) instead of being proved.
+
 ### `messages/pain/pain.001`: `CustomerCreditTransferInitiationV13`
 
 One struct per dictionary component: `Message` holds a `GroupHeader` and at

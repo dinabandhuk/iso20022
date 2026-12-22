@@ -1,0 +1,900 @@
+//! A reader for the part of XML 1.0 that ISO 20022 messages use.
+//!
+//! Accepted: UTF-8, with or without a byte order mark; an XML declaration at the start; comments;
+//! elements with attributes; text with the five predefined entities and character references.
+//! Refused: a `DOCTYPE` (so no entity can be declared), processing instructions, `CDATA`
+//! sections, names outside ASCII, and mixed content (an element with both children and text
+//! other than white space). Namespace prefixes are part of a name; nothing resolves them.
+//!
+//! [`parse`] is proved not to panic and to terminate. What it returns isn't specified yet.
+
+/// An element. Ranges are into [`Document::text`].
+#[derive(Clone, Copy)]
+pub struct Node {
+    pub name_start: usize,
+    pub name_end: usize,
+    /// Empty for an element with children.
+    pub text_start: usize,
+    pub text_end: usize,
+    /// The index just past its last descendant: the next sibling, if it has one.
+    pub end: usize,
+    pub has_children: bool,
+}
+
+/// An attribute of the element `node`.
+#[derive(Clone, Copy)]
+pub struct Attribute {
+    pub node: usize,
+    pub name_start: usize,
+    pub name_end: usize,
+    pub value_start: usize,
+    pub value_end: usize,
+}
+
+/// Elements in document order, the root first.
+#[derive(Drop)]
+pub struct Document {
+    pub nodes: Vec<Node>,
+    pub attributes: Vec<Attribute>,
+    /// Names, and text and attribute values with references replaced.
+    pub text: Vec<u8>,
+}
+
+#[total]
+fn is_space(c: u8) -> bool {
+    c == b' ' || c == b'\t' || c == b'\n' || c == b'\r'
+}
+
+#[total]
+fn is_name_start(c: u8) -> bool {
+    (c >= b'a' && c <= b'z') || (c >= b'A' && c <= b'Z') || c == b'_' || c == b':'
+}
+
+#[total]
+fn is_name_byte(c: u8) -> bool {
+    is_name_start(c) || (c >= b'0' && c <= b'9') || c == b'-' || c == b'.'
+}
+
+/// Whether `word` is at `pos`.
+#[total]
+fn is_at(input: &[u8], pos: usize, word: &[u8]) -> bool {
+    let n = input.len();
+    let m = word.len();
+    if pos > n || n - pos < m {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < m {
+        if i >= word.len() || pos >= n || i >= n - pos || input[pos + i] != word[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+fn skip_space(input: &[u8], start: usize) -> usize {
+    let n = input.len();
+    let mut pos = start;
+    while pos < n && pos < input.len() && is_space(input[pos]) {
+        pos += 1;
+    }
+    pos
+}
+
+/// Copies the name at `start` to `text` and gives the position after it.
+#[total]
+fn name(input: &[u8], start: usize, text: &mut Vec<u8>) -> Option<usize> {
+    let n = input.len();
+    if start >= n || !is_name_start(input[start]) {
+        return None;
+    }
+    let mut pos = start;
+    while pos < n && pos < input.len() && is_name_byte(input[pos]) {
+        text.push(input[pos]);
+        pos += 1;
+    }
+    Some(pos)
+}
+
+/// A character XML allows: not most controls, a surrogate, `U+FFFE` or `U+FFFF`.
+#[total]
+fn is_char(code: u32) -> bool {
+    code == 9
+        || code == 10
+        || code == 13
+        || (code >= 0x20 && code <= 0xD7FF)
+        || (code >= 0xE000 && code <= 0xFFFD)
+        || (code >= 0x10000 && code <= 0x10FFFF)
+}
+
+#[total]
+fn push_char(code: u32, text: &mut Vec<u8>) {
+    if code < 0x80 {
+        text.push(code as u8);
+    } else if code < 0x800 {
+        text.push((0xC0 | ((code >> 6) & 0x1F)) as u8);
+        text.push((0x80 | (code & 0x3F)) as u8);
+    } else if code < 0x10000 {
+        text.push((0xE0 | ((code >> 12) & 0x0F)) as u8);
+        text.push((0x80 | ((code >> 6) & 0x3F)) as u8);
+        text.push((0x80 | (code & 0x3F)) as u8);
+    } else {
+        text.push((0xF0 | ((code >> 18) & 0x07)) as u8);
+        text.push((0x80 | ((code >> 12) & 0x3F)) as u8);
+        text.push((0x80 | ((code >> 6) & 0x3F)) as u8);
+        text.push((0x80 | (code & 0x3F)) as u8);
+    }
+}
+
+#[total]
+fn digit(c: u8, base: u32) -> Option<u32> {
+    if c >= b'0' && c <= b'9' {
+        Some((c - b'0') as u32)
+    } else if base == 16 && c >= b'a' && c <= b'f' {
+        Some((c - b'a') as u32 + 10)
+    } else if base == 16 && c >= b'A' && c <= b'F' {
+        Some((c - b'A') as u32 + 10)
+    } else {
+        None
+    }
+}
+
+/// The digits and `;` of a character reference, from `start`.
+#[total]
+fn numeric_reference(input: &[u8], start: usize, base: u32, text: &mut Vec<u8>) -> Option<usize> {
+    let n = input.len();
+    let mut pos = start;
+    let mut code: u32 = 0;
+    let mut any = false;
+    while pos < n && pos < input.len() && input[pos] != b';' {
+        let value = digit(input[pos], base)?;
+        if code > 0x10FFFF || value >= 16 {
+            return None;
+        }
+        code = if base == 16 { code * 16 + value } else { code * 10 + value };
+        any = true;
+        pos += 1;
+    }
+    if !any || pos >= n || !is_char(code) {
+        return None;
+    }
+    push_char(code, text);
+    Some(pos + 1)
+}
+
+/// The reference whose `&` is at `start`.
+#[total]
+fn reference(input: &[u8], start: usize, text: &mut Vec<u8>) -> Option<usize> {
+    if is_at(input, start, b"&#x") {
+        numeric_reference(input, start.checked_add(3)?, 16, text)
+    } else if is_at(input, start, b"&#") {
+        numeric_reference(input, start.checked_add(2)?, 10, text)
+    } else if is_at(input, start, b"&lt;") {
+        text.push(b'<');
+        start.checked_add(4)
+    } else if is_at(input, start, b"&gt;") {
+        text.push(b'>');
+        start.checked_add(4)
+    } else if is_at(input, start, b"&amp;") {
+        text.push(b'&');
+        start.checked_add(5)
+    } else if is_at(input, start, b"&apos;") {
+        text.push(b'\'');
+        start.checked_add(6)
+    } else if is_at(input, start, b"&quot;") {
+        text.push(b'"');
+        start.checked_add(6)
+    } else {
+        None
+    }
+}
+
+/// Characters up to `until`, which is `<` for content and the quote for an attribute value, with
+/// line ends normalized (and, in a value, all white space). Gives the position of `until`, and
+/// whether everything read was white space.
+#[total]
+fn characters(input: &[u8], start: usize, until: u8, text: &mut Vec<u8>) -> Option<(usize, bool)> {
+    let n = input.len();
+    let value = until != b'<';
+    let mut pos = start;
+    let mut blank = true;
+    while pos < n && pos < input.len() && input[pos] != until {
+        let c = input[pos];
+        let next;
+        if c == b'&' {
+            next = reference(input, pos, text)?;
+            blank = false;
+        } else if c == b'<' || (c < 0x20 && !is_space(c)) || is_at(input, pos, b"]]>") {
+            return None;
+        } else if is_at(input, pos, b"\xEF\xBF\xBE") || is_at(input, pos, b"\xEF\xBF\xBF") {
+            return None;
+        } else if c == b'\r' {
+            if !is_at(input, pos, b"\r\n") {
+                text.push(if value { b' ' } else { b'\n' });
+            }
+            next = pos + 1;
+        } else {
+            text.push(if value && is_space(c) { b' ' } else { c });
+            if !is_space(c) {
+                blank = false;
+            }
+            next = pos + 1;
+        }
+        if next <= pos {
+            return None;
+        }
+        pos = next;
+    }
+    Some((pos, blank))
+}
+
+/// The comment at `start`, which may not contain `--`.
+#[total]
+fn comment(input: &[u8], start: usize) -> Option<usize> {
+    let n = input.len();
+    let mut pos = start.checked_add(4)?;
+    while pos < n {
+        if is_at(input, pos, b"--") {
+            return if is_at(input, pos, b"-->") { pos.checked_add(3) } else { None };
+        }
+        pos += 1;
+    }
+    None
+}
+
+/// The XML declaration, if the input has one at `start`. Another encoding than UTF-8 is refused.
+#[total]
+fn declaration(input: &[u8], start: usize) -> Option<usize> {
+    if !is_at(input, start, b"<?xml ") {
+        return Some(start);
+    }
+    let n = input.len();
+    let mut pos = start.checked_add(6)?;
+    while pos < n {
+        if is_at(input, pos, b"encoding=")
+            && !(is_at(input, pos, b"encoding=\"UTF-8\"")
+                || is_at(input, pos, b"encoding='UTF-8'")
+                || is_at(input, pos, b"encoding=\"utf-8\"")
+                || is_at(input, pos, b"encoding='utf-8'"))
+        {
+            return None;
+        }
+        if is_at(input, pos, b"?>") {
+            return pos.checked_add(2);
+        }
+        pos += 1;
+    }
+    None
+}
+
+#[total]
+fn same(text: &[u8], a: usize, a_end: usize, b: usize, b_end: usize) -> bool {
+    let n = text.len();
+    if a > a_end || a_end > n || b > b_end || b_end > n || a_end - a != b_end - b {
+        return false;
+    }
+    let len = a_end - a;
+    let mut i: usize = 0;
+    while i < len {
+        if i >= n - a || i >= n - b || text[a + i] != text[b + i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether the element `node` already has an attribute with this name. An element's attributes are
+/// the last ones read.
+#[total]
+fn has_attribute(document: &Document, node: usize, start: usize, end: usize) -> bool {
+    let mut i = document.attributes.len();
+    while i > 0 {
+        i -= 1;
+        if i >= document.attributes.len() {
+            return true;
+        }
+        let other = document.attributes[i];
+        if other.node != node {
+            return false;
+        }
+        if same(&document.text, other.name_start, other.name_end, start, end) {
+            return true;
+        }
+    }
+    false
+}
+
+/// One `name="value"` of the element `node`, from the name.
+#[total]
+fn attribute(input: &[u8], start: usize, node: usize, document: &mut Document) -> Option<usize> {
+    let name_start = document.text.len();
+    let mut pos = name(input, start, &mut document.text)?;
+    let name_end = document.text.len();
+    pos = skip_space(input, pos);
+    if pos >= input.len() || input[pos] != b'=' {
+        return None;
+    }
+    pos = skip_space(input, pos.checked_add(1)?);
+    if pos >= input.len() {
+        return None;
+    }
+    let quote = input[pos];
+    if quote != b'"' && quote != b'\'' {
+        return None;
+    }
+    if has_attribute(document, node, name_start, name_end) {
+        return None;
+    }
+    let value_start = document.text.len();
+    let (end, _) = characters(input, pos.checked_add(1)?, quote, &mut document.text)?;
+    let value_end = document.text.len();
+    if end >= input.len() {
+        return None;
+    }
+    document.attributes.push(Attribute { node, name_start, name_end, value_start, value_end });
+    end.checked_add(1)
+}
+
+/// The start tag at `start`, which adds a node. Gives the position after it and whether it was
+/// `<name/>`.
+#[total]
+fn start_tag(input: &[u8], start: usize, document: &mut Document) -> Option<(usize, bool)> {
+    let node = document.nodes.len();
+    let name_start = document.text.len();
+    let mut pos = name(input, start.checked_add(1)?, &mut document.text)?;
+    let name_end = document.text.len();
+    document.nodes.push(Node {
+        name_start,
+        name_end,
+        text_start: 0,
+        text_end: 0,
+        end: node.checked_add(1)?,
+        has_children: false,
+    });
+    let n = input.len();
+    while pos < n {
+        let after = skip_space(input, pos);
+        if after >= input.len() {
+            return None;
+        }
+        if input[after] == b'>' {
+            return Some((after.checked_add(1)?, false));
+        }
+        if is_at(input, after, b"/>") {
+            return Some((after.checked_add(2)?, true));
+        }
+        if after == pos {
+            return None;
+        }
+        let next = attribute(input, after, node, document)?;
+        if next <= pos {
+            return None;
+        }
+        pos = next;
+    }
+    None
+}
+
+/// The end tag at `start`, which closes the element `node`.
+#[total]
+fn end_tag(input: &[u8], start: usize, node: usize, document: &mut Document) -> Option<usize> {
+    let mark = document.text.len();
+    let mut pos = name(input, start.checked_add(2)?, &mut document.text)?;
+    if node >= document.nodes.len() {
+        return None;
+    }
+    let mut element = document.nodes[node];
+    let matches = same(
+        &document.text,
+        element.name_start,
+        element.name_end,
+        mark,
+        document.text.len(),
+    );
+    document.text.truncate(mark);
+    pos = skip_space(input, pos);
+    if !matches || pos >= input.len() || input[pos] != b'>' {
+        return None;
+    }
+    element.end = document.nodes.len();
+    document.nodes[node] = element;
+    pos.checked_add(1)
+}
+
+/// Whether `text[start..end]` is all white space.
+#[total]
+fn is_blank(text: &[u8], start: usize, end: usize) -> bool {
+    let mut i = start;
+    while i < end && i < text.len() {
+        if !is_space(text[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Records that `node` has a child: refused if it has text, and white space before it is dropped.
+#[total]
+fn adopt(node: usize, document: &mut Document) -> bool {
+    if node >= document.nodes.len() {
+        return false;
+    }
+    let mut element = document.nodes[node];
+    if !element.has_children {
+        if !is_blank(&document.text, element.text_start, element.text_end) {
+            return false;
+        }
+        element.has_children = true;
+        element.text_start = 0;
+        element.text_end = 0;
+        document.nodes[node] = element;
+    }
+    true
+}
+
+/// The text at `start` inside the element `node`.
+#[total]
+fn content(input: &[u8], start: usize, node: usize, document: &mut Document) -> Option<usize> {
+    if node >= document.nodes.len() {
+        return None;
+    }
+    let mut element = document.nodes[node];
+    let mark = document.text.len();
+    let (end, blank) = characters(input, start, b'<', &mut document.text)?;
+    if element.has_children {
+        document.text.truncate(mark);
+        return if blank { Some(end) } else { None };
+    }
+    if element.text_start == element.text_end {
+        element.text_start = mark;
+    } else if element.text_end != mark {
+        return None;
+    }
+    element.text_end = document.text.len();
+    document.nodes[node] = element;
+    Some(end)
+}
+
+/// Reads one document. `None` if it isn't well formed, or uses what the module doesn't accept.
+#[total]
+pub fn parse(input: &[u8]) -> Option<Document> {
+    let n = input.len();
+    if !text::is_bounded(input, n) {
+        return None;
+    }
+    let mut document = Document { nodes: Vec::new(), attributes: Vec::new(), text: Vec::new() };
+    let mut pos: usize = if is_at(input, 0, b"\xEF\xBB\xBF") { 3 } else { 0 };
+    pos = declaration(input, pos)?;
+    // The elements still open, innermost last.
+    let mut open: Vec<usize> = Vec::new();
+    while pos < n {
+        let next;
+        if is_at(input, pos, b"<!--") {
+            next = comment(input, pos)?;
+        } else if is_at(input, pos, b"<!") || is_at(input, pos, b"<?") {
+            return None;
+        } else if is_at(input, pos, b"</") {
+            let node = open.pop()?;
+            next = end_tag(input, pos, node, &mut document)?;
+        } else if pos < input.len() && input[pos] == b'<' {
+            let node = document.nodes.len();
+            match open.pop() {
+                Some(parent) => {
+                    if !adopt(parent, &mut document) {
+                        return None;
+                    }
+                    open.push(parent);
+                }
+                None => {
+                    // Only one element at the top.
+                    if node != 0 {
+                        return None;
+                    }
+                }
+            }
+            let (after, empty) = start_tag(input, pos, &mut document)?;
+            if !empty {
+                open.push(node);
+            }
+            next = after;
+        } else {
+            match open.pop() {
+                Some(node) => {
+                    next = content(input, pos, node, &mut document)?;
+                    open.push(node);
+                }
+                None => {
+                    next = skip_space(input, pos);
+                }
+            }
+        }
+        if next <= pos {
+            return None;
+        }
+        pos = next;
+    }
+    if open.len() != 0 || document.nodes.len() == 0 {
+        return None;
+    }
+    Some(document)
+}
+
+// Each case is a rule of XML 1.0, or of the module's subset of it. These run; `parse` has no
+// functional contract yet for them to be proved against.
+
+#[cfg(test)]
+fn range_is(text: &[u8], start: usize, end: usize, value: &[u8]) -> bool {
+    start <= end && end <= text.len() && &text[start..end] == value
+}
+
+#[cfg(test)]
+fn accepts(input: &[u8]) -> bool {
+    parse(input).is_some()
+}
+
+/// Whether element `node` has the name and the text.
+#[cfg(test)]
+fn element_is(input: &[u8], node: usize, tag: &[u8], value: &[u8]) -> bool {
+    let Some(document) = parse(input) else { return false };
+    if node >= document.nodes.len() {
+        return false;
+    }
+    let it = document.nodes[node];
+    range_is(&document.text, it.name_start, it.name_end, tag)
+        && range_is(&document.text, it.text_start, it.text_end, value)
+}
+
+#[cfg(test)]
+fn attribute_is(input: &[u8], index: usize, tag: &[u8], value: &[u8]) -> bool {
+    let Some(document) = parse(input) else { return false };
+    if index >= document.attributes.len() {
+        return false;
+    }
+    let it = document.attributes[index];
+    range_is(&document.text, it.name_start, it.name_end, tag)
+        && range_is(&document.text, it.value_start, it.value_end, value)
+}
+
+#[test]
+fn empty_element_is_accepted() {
+    assert!(accepts(b"<a/>"));
+}
+
+#[test]
+fn empty_element_with_space_is_accepted() {
+    assert!(accepts(b"<a />"));
+}
+
+#[test]
+fn start_and_end_is_accepted() {
+    assert!(accepts(b"<a></a>"));
+}
+
+#[test]
+fn space_before_end_of_tag_is_accepted() {
+    assert!(accepts(b"<a ></a >"));
+}
+
+#[test]
+fn declaration_is_accepted() {
+    assert!(accepts(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><a/>"));
+}
+
+#[test]
+fn byte_order_mark_is_accepted() {
+    assert!(accepts(b"\xEF\xBB\xBF<a/>"));
+}
+
+#[test]
+fn comments_around_the_root_is_accepted() {
+    assert!(accepts(b"<!-- x --><a/><!-- y -->\n"));
+}
+
+#[test]
+fn space_after_the_root_is_accepted() {
+    assert!(accepts(b"<a/> \r\n\t"));
+}
+
+#[test]
+fn nesting_is_accepted() {
+    assert!(accepts(b"<a><b><c/></b><b/></a>"));
+}
+
+#[test]
+fn indented_children_is_accepted() {
+    assert!(accepts(b"<a>\n  <b>1</b>\n</a>"));
+}
+
+#[test]
+fn tab_in_text_is_accepted() {
+    assert!(accepts(b"<a>\t</a>"));
+}
+
+#[test]
+fn empty_input_is_refused() {
+    assert!(!accepts(b""));
+}
+
+#[test]
+fn only_space_is_refused() {
+    assert!(!accepts(b"  "));
+}
+
+#[test]
+fn unclosed_element_is_refused() {
+    assert!(!accepts(b"<a>"));
+}
+
+#[test]
+fn unopened_element_is_refused() {
+    assert!(!accepts(b"</a>"));
+}
+
+#[test]
+fn mismatched_tags_is_refused() {
+    assert!(!accepts(b"<a></b>"));
+}
+
+#[test]
+fn wrong_case_end_tag_is_refused() {
+    assert!(!accepts(b"<a></A>"));
+}
+
+#[test]
+fn overlapping_elements_is_refused() {
+    assert!(!accepts(b"<a><b></a></b>"));
+}
+
+#[test]
+fn two_roots_is_refused() {
+    assert!(!accepts(b"<a/><b/>"));
+}
+
+#[test]
+fn text_after_the_root_is_refused() {
+    assert!(!accepts(b"<a/>x"));
+}
+
+#[test]
+fn text_before_the_root_is_refused() {
+    assert!(!accepts(b"x<a/>"));
+}
+
+#[test]
+fn doctype_is_refused() {
+    assert!(!accepts(b"<!DOCTYPE a [<!ENTITY e \"x\">]><a/>"));
+}
+
+#[test]
+fn cdata_is_refused() {
+    assert!(!accepts(b"<a><![CDATA[x]]></a>"));
+}
+
+#[test]
+fn processing_instruction_is_refused() {
+    assert!(!accepts(b"<a><?pi?></a>"));
+}
+
+#[test]
+fn another_encoding_is_refused() {
+    assert!(!accepts(b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a/>"));
+}
+
+#[test]
+fn late_declaration_is_refused() {
+    assert!(!accepts(b"<a/><?xml version=\"1.0\"?>"));
+}
+
+#[test]
+fn unterminated_comment_is_refused() {
+    assert!(!accepts(b"<a/><!-- x"));
+}
+
+#[test]
+fn double_hyphen_in_comment_is_refused() {
+    assert!(!accepts(b"<!-- a -- b --><a/>"));
+}
+
+#[test]
+fn mixed_content_text_first_is_refused() {
+    assert!(!accepts(b"<a>x<b/></a>"));
+}
+
+#[test]
+fn mixed_content_text_last_is_refused() {
+    assert!(!accepts(b"<a><b/>x</a>"));
+}
+
+#[test]
+fn digit_first_name_is_refused() {
+    assert!(!accepts(b"<1a/>"));
+}
+
+#[test]
+fn no_name_is_refused() {
+    assert!(!accepts(b"< a/>"));
+}
+
+#[test]
+fn unknown_entity_is_refused() {
+    assert!(!accepts(b"<a>&nbsp;</a>"));
+}
+
+#[test]
+fn bare_ampersand_is_refused() {
+    assert!(!accepts(b"<a>a & b</a>"));
+}
+
+#[test]
+fn bare_less_than_is_refused() {
+    assert!(!accepts(b"<a><</a>"));
+}
+
+#[test]
+fn cdata_end_in_text_is_refused() {
+    assert!(!accepts(b"<a>]]></a>"));
+}
+
+#[test]
+fn control_character_is_refused() {
+    assert!(!accepts(b"<a>\x01</a>"));
+}
+
+#[test]
+fn noncharacter_is_refused() {
+    assert!(!accepts(b"<a>\xEF\xBF\xBF</a>"));
+}
+
+#[test]
+fn invalid_utf8_is_refused() {
+    assert!(!accepts(b"<a>\xFF</a>"));
+}
+
+#[test]
+fn reference_to_nul_is_refused() {
+    assert!(!accepts(b"<a>&#0;</a>"));
+}
+
+#[test]
+fn reference_to_a_surrogate_is_refused() {
+    assert!(!accepts(b"<a>&#xD800;</a>"));
+}
+
+#[test]
+fn reference_past_unicode_is_refused() {
+    assert!(!accepts(b"<a>&#x110000;</a>"));
+}
+
+#[test]
+fn huge_reference_is_refused() {
+    assert!(!accepts(b"<a>&#99999999999999999999;</a>"));
+}
+
+#[test]
+fn empty_reference_is_refused() {
+    assert!(!accepts(b"<a>&#;</a>"));
+}
+
+#[test]
+fn hex_digit_in_decimal_reference_is_refused() {
+    assert!(!accepts(b"<a>&#1A;</a>"));
+}
+
+#[test]
+fn repeated_attribute_is_refused() {
+    assert!(!accepts(b"<a x=\"1\" x=\"2\"/>"));
+}
+
+#[test]
+fn unquoted_attribute_is_refused() {
+    assert!(!accepts(b"<a x=1/>"));
+}
+
+#[test]
+fn attribute_without_value_is_refused() {
+    assert!(!accepts(b"<a x/>"));
+}
+
+#[test]
+fn unterminated_attribute_is_refused() {
+    assert!(!accepts(b"<a x=\"1/>"));
+}
+
+#[test]
+fn less_than_in_attribute_is_refused() {
+    assert!(!accepts(b"<a x=\"<\"/>"));
+}
+
+#[test]
+fn attributes_without_space_is_refused() {
+    assert!(!accepts(b"<a x=\"1\"y=\"2\"/>"));
+}
+
+#[test]
+fn attribute_in_end_tag_is_refused() {
+    assert!(!accepts(b"<a></a x=\"1\">"));
+}
+
+#[test]
+fn text_is_read() {
+    assert!(element_is(b"<a><b>Hello world</b></a>", 1, b"b", b"Hello world"));
+}
+
+#[test]
+fn text_keeps_its_spaces() {
+    assert!(element_is(b"<a> x </a>", 0, b"a", b" x "));
+}
+
+#[test]
+fn blank_leaf_keeps_its_space() {
+    assert!(element_is(b"<a> </a>", 0, b"a", b" "));
+}
+
+#[test]
+fn indentation_is_not_the_parents_text() {
+    assert!(element_is(b"<a>\n  <b/>\n</a>", 0, b"a", b""));
+}
+
+#[test]
+fn text_around_a_comment_is_joined() {
+    assert!(element_is(b"<a>ab<!-- c -->cd</a>", 0, b"a", b"abcd"));
+}
+
+#[test]
+fn predefined_entities_are_replaced() {
+    assert!(element_is(b"<a>&lt;&gt;&amp;&apos;&quot;</a>", 0, b"a", b"<>&'\""));
+}
+
+#[test]
+fn character_references_are_encoded() {
+    assert!(element_is(b"<a>&#65;&#x20AC;&#x1F600;&#233;</a>", 0, b"a", b"A\xE2\x82\xAC\xF0\x9F\x98\x80\xC3\xA9"));
+}
+
+#[test]
+fn line_ends_are_normalized() {
+    assert!(element_is(b"<a>1\r\n2\r3\n</a>", 0, b"a", b"1\n2\n3\n"));
+}
+
+#[test]
+fn second_sibling_is_read() {
+    assert!(element_is(b"<a><b>1</b><c>2</c></a>", 2, b"c", b"2"));
+}
+
+#[test]
+fn attribute_is_read() {
+    assert!(attribute_is(b"<Amt Ccy=\"EUR\">1</Amt>", 0, b"Ccy", b"EUR"));
+}
+
+#[test]
+fn single_quoted_attribute_is_read() {
+    assert!(attribute_is(b"<a x = 'a\"b'/>", 0, b"x", b"a\"b"));
+}
+
+#[test]
+fn attribute_space_is_normalized() {
+    assert!(attribute_is(b"<a x=\"1\t2\n3\"/>", 0, b"x", b"1 2 3"));
+}
+
+#[test]
+fn second_attribute_is_read() {
+    assert!(attribute_is(b"<a x=\"1\" y=\"&amp;\"/>", 1, b"y", b"&"));
+}
+
+#[test]
+fn namespace_declaration_is_an_attribute() {
+    assert!(attribute_is(b"<Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"/>", 0, b"xmlns", b"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13"));
+}
+
+#[test]
+fn descendants_end_where_the_next_sibling_starts() {
+    let Some(document) = parse(b"<a><b><c/><c/></b><d/></a>") else { panic!() };
+    assert!(document.nodes.len() == 5);
+    assert!(document.nodes[0].end == 5);
+    assert!(document.nodes[1].end == 4);
+    assert!(document.nodes[2].end == 3);
+    assert!(document.nodes[4].end == 5);
+}

@@ -1,0 +1,77 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.xml.crate.given use is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, declaration-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
+from RattleGenerated.Prelude use ⊤, ◌-◌
+
+abbrev pub is_at {𝓁} : is_at-given {𝓁, _}
+is_at = record {
+  loop-i = λ now. ⊤;
+  loop-i-measure = λ now. now.m - now.i;
+}
+
+abbrev pub skip_space {𝓁} : skip_space-given {𝓁, _}
+skip_space = record {
+  loop-pos = λ now. ⊤;
+  loop-pos-measure = λ now. now.n - now.pos;
+}
+
+abbrev pub name {𝓁} : name-given {𝓁, _}
+name = record {
+  loop-pos = λ now. ⊤;
+  loop-pos-measure = λ now. now.n - now.pos;
+}
+
+abbrev pub numeric_reference {𝓁} : numeric_reference-given {𝓁, _}
+numeric_reference = record {
+  loop-pos = λ now. ⊤;
+  loop-pos-measure = λ now. now.n - now.pos;
+}
+
+abbrev pub characters {𝓁} : characters-given {𝓁, _}
+characters = record {
+  loop-pos = λ now. ⊤;
+  loop-pos-measure = λ now. now.n - now.pos;
+}
+
+abbrev pub comment {𝓁} : comment-given {𝓁, _}
+comment = record {
+  loop-pos = λ now. ⊤;
+  loop-pos-measure = λ now. now.n - now.pos;
+}
+
+abbrev pub declaration {𝓁} : declaration-given {𝓁, _}
+declaration = record {
+  loop-pos = λ now. ⊤;
+  loop-pos-measure = λ now. now.n - now.pos;
+}
+
+abbrev pub same {𝓁} : same-given {𝓁, _}
+same = record {
+  loop-i = λ now. ⊤;
+  loop-i-measure = λ now. now.len - now.i;
+}
+
+abbrev pub has_attribute {𝓁} : has_attribute-given {𝓁, _}
+has_attribute = record {
+  loop-i = λ now. ⊤;
+  loop-i-measure = λ now. now.i;
+}
+
+abbrev pub start_tag {𝓁} : start_tag-given {𝓁, _}
+start_tag = record {
+  loop-pos = λ now. ⊤;
+  loop-pos-measure = λ now. now.n - now.pos;
+}
+
+abbrev pub is_blank {𝓁} : is_blank-given {𝓁, _}
+is_blank = record {
+  loop-i = λ now. ⊤;
+  loop-i-measure = λ now. now.end - now.i;
+}
+
+abbrev pub parse {𝓁} : parse-given {𝓁, _}
+parse = record {
+  loop-pos = λ now. ⊤;
+  loop-pos-measure = λ now. now.n - now.pos;
+}
