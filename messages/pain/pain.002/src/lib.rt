@@ -3,9 +3,12 @@
 //! `StatusReasonInformationRule` is read as: additional information only with a group status of
 //! `RJCT` or `PDNG`, when a group status is given.
 
-use account::CodeOrProprietary;
+use account::{CashAccount, CodeOrProprietary};
+#[cfg(test)]
+use account::AccountId;
 use agent::Agent;
 use party::Party;
+use remittance::Structured;
 
 /// `StatusReasonInformation14`.
 #[derive(Clone, Copy)]
@@ -81,7 +84,112 @@ pub struct Tracker<'a> {
     pub records: &'a [TrackerRecord<'a>],
 }
 
-/// `PaymentTransaction178`, without `OriginalTransactionReference` and `SupplementaryData`.
+/// `AmountType4Choice`.
+#[derive(Clone, Copy)]
+pub enum TransactionAmount<'a> {
+    Instructed(Money<'a>),
+    /// `EquivalentAmount2`.
+    Equivalent { amount: Money<'a>, currency_of_transfer: &'a [u8] },
+}
+
+/// `SettlementInstruction15`.
+#[derive(Clone, Copy)]
+pub struct Settlement<'a> {
+    /// `SettlementMethod1Code`: `INDA`, `INGA`, `COVE` or `CLRG`.
+    pub method: &'a [u8],
+    pub account: Option<CashAccount<'a>>,
+    /// A code of 1 to 3 characters.
+    pub clearing_system: Option<CodeOrProprietary<'a>>,
+    pub instructing_agent: Option<Agent<'a>>,
+    pub instructing_agent_account: Option<CashAccount<'a>>,
+    pub instructed_agent: Option<Agent<'a>>,
+    pub instructed_agent_account: Option<CashAccount<'a>>,
+    pub third_agent: Option<Agent<'a>>,
+    pub third_agent_account: Option<CashAccount<'a>>,
+}
+
+/// `Party50Choice`.
+#[derive(Clone, Copy)]
+pub enum PartyOrAgent<'a> {
+    Party(Party<'a>),
+    Agent(Agent<'a>),
+}
+
+/// `RemittanceInformation26`.
+#[derive(Clone, Copy)]
+pub struct Remittance<'a> {
+    pub unstructured: &'a [&'a [u8]],
+    pub structured: &'a [Structured<'a>],
+}
+
+/// `OriginalTransactionReference47`, without `PaymentTypeInformation` and
+/// `MandateRelatedInformation`.
+#[derive(Clone, Copy)]
+pub struct Original<'a> {
+    pub interbank_amount: Option<Money<'a>>,
+    pub amount: Option<TransactionAmount<'a>>,
+    pub interbank_date: Option<&'a [u8]>,
+    pub collection_date: Option<&'a [u8]>,
+    pub execution_date: Option<DateOrDateTime<'a>>,
+    pub creditor_scheme: Option<Party<'a>>,
+    pub settlement: Option<Settlement<'a>>,
+    /// `PaymentMethod4Code`: `CHK`, `TRF`, `DD` or `TRA`.
+    pub payment_method: Option<&'a [u8]>,
+    pub remittance: Option<Remittance<'a>>,
+    pub ultimate_debtor: Option<PartyOrAgent<'a>>,
+    pub debtor: Option<PartyOrAgent<'a>>,
+    pub debtor_account: Option<CashAccount<'a>>,
+    pub debtor_agent: Option<Agent<'a>>,
+    pub debtor_agent_account: Option<CashAccount<'a>>,
+    pub creditor_agent: Option<Agent<'a>>,
+    pub creditor_agent_account: Option<CashAccount<'a>>,
+    pub creditor: Option<PartyOrAgent<'a>>,
+    pub creditor_account: Option<CashAccount<'a>>,
+    pub ultimate_creditor: Option<PartyOrAgent<'a>>,
+    pub purpose: Option<CodeOrProprietary<'a>>,
+}
+
+/// An `Original` with nothing in it.
+#[total]
+pub fn no_original<'a>() -> Original<'a>
+    ensures {
+        (result.interbank_amount ≡ None) × (result.amount ≡ None) × (result.interbank_date ≡ None)
+            × (result.collection_date ≡ None) × (result.execution_date ≡ None)
+            × (result.creditor_scheme ≡ None) × (result.settlement ≡ None)
+            × (result.payment_method ≡ None) × (result.remittance ≡ None)
+            × (result.ultimate_debtor ≡ None) × (result.debtor ≡ None)
+            × (result.debtor_account ≡ None) × (result.debtor_agent ≡ None)
+            × (result.debtor_agent_account ≡ None) × (result.creditor_agent ≡ None)
+            × (result.creditor_agent_account ≡ None) × (result.creditor ≡ None)
+            × (result.creditor_account ≡ None) × (result.ultimate_creditor ≡ None)
+            × (result.purpose ≡ None)
+    }
+{
+    Original {
+        interbank_amount: None,
+        amount: None,
+        interbank_date: None,
+        collection_date: None,
+        execution_date: None,
+        creditor_scheme: None,
+        settlement: None,
+        payment_method: None,
+        remittance: None,
+        ultimate_debtor: None,
+        debtor: None,
+        debtor_account: None,
+        debtor_agent: None,
+        debtor_agent_account: None,
+        creditor_agent: None,
+        creditor_agent_account: None,
+        creditor: None,
+        creditor_account: None,
+        ultimate_creditor: None,
+        purpose: None,
+    }
+}
+
+/// `PaymentTransaction178`, without `SupplementaryData`.
 #[derive(Clone, Copy)]
 pub struct TransactionStatus<'a> {
     pub status_identification: Option<&'a [u8]>,
@@ -95,6 +203,7 @@ pub struct TransactionStatus<'a> {
     pub acceptance_date_time: Option<&'a [u8]>,
     pub account_servicer_reference: Option<&'a [u8]>,
     pub clearing_system_reference: Option<&'a [u8]>,
+    pub original: Option<Original<'a>>,
 }
 
 /// `OriginalPaymentInstruction56`.
@@ -185,6 +294,7 @@ pub fn no_transaction<'a>() -> TransactionStatus<'a>
             × (result.acceptance_date_time ≡ None)
             × (result.account_servicer_reference ≡ None)
             × (result.clearing_system_reference ≡ None)
+            × (result.original ≡ None)
     }
 {
     TransactionStatus {
@@ -199,6 +309,7 @@ pub fn no_transaction<'a>() -> TransactionStatus<'a>
         acceptance_date_time: None,
         account_servicer_reference: None,
         clearing_system_reference: None,
+        original: None,
     }
 }
 
@@ -632,6 +743,232 @@ fn is_optional_tracker(value: Option<Tracker<'_>>) -> bool
 }
 
 #[total]
+fn is_optional_amount(value: Option<TransactionAmount<'_>>) -> bool
+    ensures { result ≡ specs.optional_amount value }
+{
+    match value {
+        None => true,
+        Some(TransactionAmount::Instructed(money)) => is_money(money),
+        Some(TransactionAmount::Equivalent { amount, currency_of_transfer }) => {
+            is_money(amount) && currency::is_valid(currency_of_transfer)
+        }
+    }
+}
+
+#[total]
+fn is_optional_date(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_date value }
+{
+    match value {
+        None => true,
+        Some(it) => date::is_valid(it),
+    }
+}
+
+#[total]
+fn is_optional_choice_date(value: Option<DateOrDateTime<'_>>) -> bool
+    ensures { result ≡ specs.optional_choice_date value }
+{
+    match value {
+        None => true,
+        Some(it) => is_date_or_date_time(it),
+    }
+}
+
+#[total]
+fn is_optional_account(value: Option<CashAccount<'_>>) -> bool
+    ensures { result ≡ specs.optional_account value }
+{
+    match value {
+        None => true,
+        Some(it) => account::is_valid(&it),
+    }
+}
+
+/// A code of at most `code` characters, or free text of at most 35.
+#[total]
+fn is_coded(value: Option<CodeOrProprietary<'_>>, code: usize) -> bool
+    ensures { result ≡ specs.coded code value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(it)) => text::is_bounded(it, code),
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_bounded(free, 35),
+    }
+}
+
+/// `INDA` or `INGA`.
+#[total]
+fn is_by_agent(method: &[u8]) -> bool
+    ensures { result ≡ specs.by_agent method.now }
+{
+    is_word(method, b'I', b'N', b'D', b'A') || is_word(method, b'I', b'N', b'G', b'A')
+}
+
+/// The nine rules of `SettlementInstruction15`, over which parts are present.
+#[total]
+fn settlement_rules(
+    method: &[u8],
+    account: bool,
+    clearing: bool,
+    instructing: bool,
+    instructing_account: bool,
+    instructed: bool,
+    instructed_account: bool,
+    third: bool,
+    third_account: bool,
+) -> bool
+    ensures {
+        result ≡ specs.settlement_rules method.now account clearing instructing instructing_account
+            instructed instructed_account third third_account
+    }
+{
+    let agents = instructing || instructed || third;
+    let cover = is_word(method, b'C', b'O', b'V', b'E');
+    (!third || (instructing && instructed))
+        && (!is_by_agent(method) || (!agents && !clearing))
+        && (!cover || (!account && !clearing))
+        && (!cover || instructing || instructed)
+        && (!is_word(method, b'C', b'L', b'R', b'G') || (!account && !agents))
+        && (!instructing_account || instructing)
+        && (!instructed_account || instructed)
+        && (!third_account || third)
+}
+
+#[total]
+fn is_settlement(value: Settlement<'_>) -> bool
+    ensures { result ≡ specs.settlement value }
+{
+    (is_by_agent(value.method)
+        || is_word(value.method, b'C', b'O', b'V', b'E')
+        || is_word(value.method, b'C', b'L', b'R', b'G'))
+        && is_optional_account(value.account)
+        && is_coded(value.clearing_system, 3)
+        && agent::is_optional(value.instructing_agent)
+        && is_optional_account(value.instructing_agent_account)
+        && agent::is_optional(value.instructed_agent)
+        && is_optional_account(value.instructed_agent_account)
+        && agent::is_optional(value.third_agent)
+        && is_optional_account(value.third_agent_account)
+        && settlement_rules(
+            value.method,
+            value.account.is_some(),
+            value.clearing_system.is_some(),
+            value.instructing_agent.is_some(),
+            value.instructing_agent_account.is_some(),
+            value.instructed_agent.is_some(),
+            value.instructed_agent_account.is_some(),
+            value.third_agent.is_some(),
+            value.third_agent_account.is_some(),
+        )
+}
+
+#[total]
+fn is_optional_settlement(value: Option<Settlement<'_>>) -> bool
+    ensures { result ≡ specs.optional_settlement value }
+{
+    match value {
+        None => true,
+        Some(it) => is_settlement(it),
+    }
+}
+
+#[total]
+fn is_code3(s: &[u8], a: u8, b: u8, c: u8) -> bool
+    ensures { result ≡ specs.method_word a b c s.now }
+{
+    s.len() == 3 && s[0] == a && s[1] == b && s[2] == c
+}
+
+#[total]
+fn is_optional_method(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.payment_method value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_code3(it, b'C', b'H', b'K')
+                || is_code3(it, b'T', b'R', b'F')
+                || is_code3(it, b'T', b'R', b'A')
+                || (it.len() == 2 && it[0] == b'D' && it[1] == b'D')
+        }
+    }
+}
+
+#[total]
+fn are_structured(items: &[Structured<'_>]) -> bool
+    ensures { result ≡ specs.structured true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !remittance::is_valid(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_optional_remittance(value: Option<Remittance<'_>>) -> bool
+    ensures { result ≡ specs.optional_remittance value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            text::are_bounded(it.unstructured, 140, it.unstructured.len())
+                && are_structured(it.structured)
+        }
+    }
+}
+
+#[total]
+fn is_party_or_agent(value: Option<PartyOrAgent<'_>>) -> bool
+    ensures { result ≡ specs.party_or_agent value }
+{
+    match value {
+        None => true,
+        Some(PartyOrAgent::Party(it)) => party::is_valid(it),
+        Some(PartyOrAgent::Agent(it)) => agent::is_valid(it),
+    }
+}
+
+#[total]
+fn is_original(value: Original<'_>) -> bool
+    ensures { result ≡ specs.original value }
+{
+    is_optional_money(value.interbank_amount)
+        && is_optional_amount(value.amount)
+        && is_optional_date(value.interbank_date)
+        && is_optional_date(value.collection_date)
+        && is_optional_choice_date(value.execution_date)
+        && is_optional_party(value.creditor_scheme)
+        && is_optional_settlement(value.settlement)
+        && is_optional_method(value.payment_method)
+        && is_optional_remittance(value.remittance)
+        && is_party_or_agent(value.ultimate_debtor)
+        && is_party_or_agent(value.debtor)
+        && is_optional_account(value.debtor_account)
+        && agent::is_optional(value.debtor_agent)
+        && is_optional_account(value.debtor_agent_account)
+        && agent::is_optional(value.creditor_agent)
+        && is_optional_account(value.creditor_agent_account)
+        && is_party_or_agent(value.creditor)
+        && is_optional_account(value.creditor_account)
+        && is_party_or_agent(value.ultimate_creditor)
+        && is_coded(value.purpose, 4)
+}
+
+#[total]
+fn is_optional_original(value: Option<Original<'_>>) -> bool
+    ensures { result ≡ specs.optional_original value }
+{
+    match value {
+        None => true,
+        Some(it) => is_original(it),
+    }
+}
+
+#[total]
 pub fn is_valid_transaction(value: TransactionStatus<'_>) -> bool
     ensures { result ≡ specs.valid_transaction value }
 {
@@ -646,6 +983,7 @@ pub fn is_valid_transaction(value: TransactionStatus<'_>) -> bool
         && is_optional_datetime(value.acceptance_date_time)
         && is_optional_text35(value.account_servicer_reference)
         && is_optional_text35(value.clearing_system_reference)
+        && is_optional_original(value.original)
 }
 
 #[total]
@@ -1265,4 +1603,236 @@ fn charge_is_valid() {
         kind: Some(ChargeType::Code(b"BRKF")),
     };
     assert!(is_valid_transaction(TransactionStatus { charges: &[charge], ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn cover_with_an_instructing_agent_is_valid() {
+    let settlement = Settlement {
+        method: b"COVE",
+        account: None,
+        clearing_system: None,
+        instructing_agent: Some(agent::by_bic(b"DEUTDEFF")),
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn third_agent_needs_the_other_two() {
+    let settlement = Settlement {
+        method: b"COVE",
+        account: None,
+        clearing_system: None,
+        instructing_agent: Some(agent::by_bic(b"DEUTDEFF")),
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: Some(agent::by_bic(b"DEUTDEFF")),
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn settlement_by_agent_takes_no_reimbursement_agent() {
+    let settlement = Settlement {
+        method: b"INDA",
+        account: None,
+        clearing_system: None,
+        instructing_agent: Some(agent::by_bic(b"DEUTDEFF")),
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn settlement_by_agent_takes_no_clearing_system() {
+    let settlement = Settlement {
+        method: b"INGA",
+        account: None,
+        clearing_system: Some(CodeOrProprietary::Code(b"ACH")),
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn cover_takes_no_settlement_account() {
+    let settlement = Settlement {
+        method: b"COVE",
+        account: Some(CashAccount { id: Some(AccountId::Iban(b"DE89370400440532013000")), kind: None, currency: None, name: None, proxy: None }),
+        clearing_system: None,
+        instructing_agent: Some(agent::by_bic(b"DEUTDEFF")),
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn cover_needs_a_reimbursement_agent() {
+    let settlement = Settlement {
+        method: b"COVE",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn clearing_takes_no_settlement_account() {
+    let settlement = Settlement {
+        method: b"CLRG",
+        account: Some(CashAccount { id: Some(AccountId::Iban(b"DE89370400440532013000")), kind: None, currency: None, name: None, proxy: None }),
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn clearing_through_a_system_is_valid() {
+    let settlement = Settlement {
+        method: b"CLRG",
+        account: None,
+        clearing_system: Some(CodeOrProprietary::Code(b"ACH")),
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn instructing_account_needs_its_agent() {
+    let settlement = Settlement {
+        method: b"INDA",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: Some(CashAccount { id: Some(AccountId::Iban(b"DE89370400440532013000")), kind: None, currency: None, name: None, proxy: None }),
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn instructed_account_needs_its_agent() {
+    let settlement = Settlement {
+        method: b"INDA",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: Some(CashAccount { id: Some(AccountId::Iban(b"DE89370400440532013000")), kind: None, currency: None, name: None, proxy: None }),
+        third_agent: None,
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn third_account_needs_its_agent() {
+    let settlement = Settlement {
+        method: b"INDA",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: Some(CashAccount { id: Some(AccountId::Iban(b"DE89370400440532013000")), kind: None, currency: None, name: None, proxy: None }),
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn unknown_settlement_method_is_invalid() {
+    let settlement = Settlement {
+        method: b"CASH",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    };
+    let original = Original { settlement: Some(settlement), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn direct_debit_payment_method_is_valid() {
+    let original = Original { payment_method: Some(b"DD"), ..no_original() };
+    assert!(is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn long_unstructured_remittance_is_invalid() {
+    let text: &[u8] = b"123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901";
+    let remittance = Remittance { unstructured: &[text], structured: &[] };
+    let original = Original { remittance: Some(remittance), ..no_original() };
+    assert!(!is_valid_transaction(TransactionStatus { original: Some(original), ..no_transaction() }));
 }

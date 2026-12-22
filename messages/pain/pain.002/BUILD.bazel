@@ -12,6 +12,7 @@ rattle_library(
         "//common/decimal",
         "//common/identifiers",
         "//common/party",
+        "//common/remittance",
         "//common/text",
         "@rattle//library/std",
     ],
