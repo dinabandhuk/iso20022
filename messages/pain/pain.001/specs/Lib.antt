@@ -282,10 +282,48 @@ abbrev pub service_levels : Bool → List CodeOrProprietary → Bool
 service_levels ok [] = ok
 service_levels ok (item ∷ rest) = service_levels (cond (valid_choice 4 (Some item)) ok false) rest
 
+-- HIGH, NORM
+abbrev pub priority : Option (RefValue (List ℕ)) → Bool
+priority None = true
+priority (Some code) =
+    let code = code.now in
+    word 72 73 71 72 code
+        || word 78 79 82 77 code
+
+-- CCHQ, CCCH, BCHQ, DRFT, ELDR
+abbrev pub cheque_type : Option (RefValue (List ℕ)) → Bool
+cheque_type None = true
+cheque_type (Some code) =
+    let code = code.now in
+    word 67 67 72 81 code
+        || word 67 67 67 72 code
+        || word 66 67 72 81 code
+        || word 68 82 70 84 code
+        || word 69 76 68 82 code
+
+-- MLDB, MLCD, MLFA, CRDB, CRCD, CRFA, PUDB, PUCD, PUFA, RGDB, RGCD, RGFA
+abbrev pub delivery_method : Option CodeOrProprietary → Bool
+delivery_method None = true
+delivery_method (Some (Code code)) =
+    let code = code.now in
+    word 77 76 68 66 code
+        || word 77 76 67 68 code
+        || word 77 76 70 65 code
+        || word 67 82 68 66 code
+        || word 67 82 67 68 code
+        || word 67 82 70 65 code
+        || word 80 85 68 66 code
+        || word 80 85 67 68 code
+        || word 80 85 70 65 code
+        || word 82 71 68 66 code
+        || word 82 71 67 68 code
+        || word 82 71 70 65 code
+delivery_method (Some (Proprietary free)) = Rattle.text.specs.valid free.now
+
 abbrev pub valid_payment_type : Option PaymentType → Bool
 valid_payment_type None = true
 valid_payment_type (Some it) =
-    service_levels true it.service_levels.now && valid_choice 35 it.local_instrument
+    priority it.instruction_priority && service_levels true it.service_levels.now && valid_choice 35 it.local_instrument
         && valid_choice 4 it.category_purpose
 
 abbrev pub at_one_level : Option PaymentType → Option PaymentType → Bool
@@ -454,6 +492,10 @@ valid_transaction_details it =
             it.remittance_unstructured.now
         && locations it.related_remittance.now
         && regulatories it.regulatory_reporting.now
+        && valid_choice 4 it.purpose
+        && cheque_type it.cheque_type
+        && priority it.cheque_instruction_priority
+        && delivery_method it.cheque_delivery_method
 
 abbrev pub chqb_rule : List CreditorAgentInstruction → Option CashAccount → Bool
 chqb_rule _ None = true

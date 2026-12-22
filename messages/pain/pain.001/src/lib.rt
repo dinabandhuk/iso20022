@@ -292,6 +292,14 @@ pub struct TransactionDetails<'a> {
     pub related_remittance: &'a [RemittanceLocation<'a>],
     /// `RegulatoryReporting`, at most 10.
     pub regulatory_reporting: &'a [RegulatoryReporting<'a>],
+    /// `Purpose2Choice`.
+    pub purpose: Option<CodeOrProprietary<'a>>,
+    /// `ChequeInstruction`'s `ChequeType`, a `ChequeType2Code`.
+    pub cheque_type: Option<&'a [u8]>,
+    /// `ChequeInstruction`'s `InstructionPriority`, a `Priority2Code`.
+    pub cheque_instruction_priority: Option<&'a [u8]>,
+    /// `ChequeDeliveryMethod1Choice`. Its code is a `ChequeDelivery1Code`.
+    pub cheque_delivery_method: Option<CodeOrProprietary<'a>>,
 }
 
 #[total]
@@ -325,6 +333,10 @@ pub fn no_transaction_details<'a>() -> TransactionDetails<'a>
             × (result.remittance_unstructured.now ≡ [])
             × (result.related_remittance.now ≡ [])
             × (result.regulatory_reporting.now ≡ [])
+            × (result.purpose ≡ None)
+            × (result.cheque_type ≡ None)
+            × (result.cheque_instruction_priority ≡ None)
+            × (result.cheque_delivery_method ≡ None)
     }
 {
     TransactionDetails {
@@ -342,6 +354,10 @@ pub fn no_transaction_details<'a>() -> TransactionDetails<'a>
         remittance_unstructured: &[],
         related_remittance: &[],
         regulatory_reporting: &[],
+        purpose: None,
+        cheque_type: None,
+        cheque_instruction_priority: None,
+        cheque_delivery_method: None,
     }
 }
 
@@ -769,6 +785,10 @@ pub fn is_valid_transaction_details(value: TransactionDetails<'_>) -> bool
         && text::are_bounded(value.remittance_unstructured, 140, value.remittance_unstructured.len())
         && are_locations(value.related_remittance)
         && are_regulatory_reportings(value.regulatory_reporting)
+        && is_valid_choice(value.purpose, 4)
+        && is_cheque_type(value.cheque_type)
+        && is_priority(value.cheque_instruction_priority)
+        && is_delivery_method(value.cheque_delivery_method)
 }
 
 /// `InstructionForCreditorAgentRule`: with `CHQB`, no `CreditorAccount`.
@@ -797,6 +817,8 @@ fn charge_bearer_once(payment: Option<&[u8]>, transaction: Option<&[u8]>) -> boo
 /// in the dictionary, and `ServiceLevel` repeats, so neither is.
 #[derive(Clone, Copy)]
 pub struct PaymentType<'a> {
+    /// `InstructionPriority`, a `Priority2Code`.
+    pub instruction_priority: Option<&'a [u8]>,
     /// `ServiceLevel8Choice`, any number of them.
     pub service_levels: &'a [CodeOrProprietary<'a>],
     pub local_instrument: Option<CodeOrProprietary<'a>>,
@@ -828,6 +850,61 @@ fn are_service_levels(items: &[CodeOrProprietary<'_>]) -> bool
     ok
 }
 
+/// `Priority2Code`: `HIGH` or `NORM`.
+#[total]
+fn is_priority(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.priority value }
+{
+    match value {
+        None => true,
+        Some(code) => {
+            is_word(code, b'H', b'I', b'G', b'H')
+                || is_word(code, b'N', b'O', b'R', b'M')
+        }
+    }
+}
+
+/// `ChequeType2Code`.
+#[total]
+fn is_cheque_type(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.cheque_type value }
+{
+    match value {
+        None => true,
+        Some(code) => {
+            is_word(code, b'C', b'C', b'H', b'Q')
+                || is_word(code, b'C', b'C', b'C', b'H')
+                || is_word(code, b'B', b'C', b'H', b'Q')
+                || is_word(code, b'D', b'R', b'F', b'T')
+                || is_word(code, b'E', b'L', b'D', b'R')
+        }
+    }
+}
+
+#[total]
+fn is_delivery_method(value: Option<CodeOrProprietary<'_>>) -> bool
+    ensures { result ≡ specs.delivery_method value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(code)) => {
+            is_word(code, b'M', b'L', b'D', b'B')
+                || is_word(code, b'M', b'L', b'C', b'D')
+                || is_word(code, b'M', b'L', b'F', b'A')
+                || is_word(code, b'C', b'R', b'D', b'B')
+                || is_word(code, b'C', b'R', b'C', b'D')
+                || is_word(code, b'C', b'R', b'F', b'A')
+                || is_word(code, b'P', b'U', b'D', b'B')
+                || is_word(code, b'P', b'U', b'C', b'D')
+                || is_word(code, b'P', b'U', b'F', b'A')
+                || is_word(code, b'R', b'G', b'D', b'B')
+                || is_word(code, b'R', b'G', b'C', b'D')
+                || is_word(code, b'R', b'G', b'F', b'A')
+        }
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_valid(free),
+    }
+}
+
 #[total]
 pub fn is_valid_payment_type(value: Option<PaymentType<'_>>) -> bool
     ensures { result ≡ specs.valid_payment_type value }
@@ -835,7 +912,8 @@ pub fn is_valid_payment_type(value: Option<PaymentType<'_>>) -> bool
     match value {
         None => true,
         Some(it) => {
-            are_service_levels(it.service_levels)
+            is_priority(it.instruction_priority)
+                && are_service_levels(it.service_levels)
                 && is_valid_choice(it.local_instrument, 35)
                 && is_valid_choice(it.category_purpose, 4)
         }
@@ -9636,7 +9714,7 @@ fn payment_type_at_payment_level_is_valid() {
         b"GB",
         false,
         b"",
-        Some(PaymentType { service_levels: &[], local_instrument: Some(CodeOrProprietary::Code(b"11111111111111111111111111111111111")), category_purpose: Some(CodeOrProprietary::Code(b"SALA")) }), false,
+        Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: Some(CodeOrProprietary::Code(b"11111111111111111111111111111111111")), category_purpose: Some(CodeOrProprietary::Code(b"SALA")) }), false,
         b"2023-06-15",
         b"MSG-REF-001", None,
         Amount::Instructed(b"6284534.12", b"EUR"),
@@ -9745,7 +9823,7 @@ fn payment_type_at_transaction_level_is_valid() {
         b"",
         None, false,
         b"2023-06-15",
-        b"MSG-REF-001", Some(PaymentType { service_levels: &[], local_instrument: None, category_purpose: Some(CodeOrProprietary::Code(b"SALA")) }),
+        b"MSG-REF-001", Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: None, category_purpose: Some(CodeOrProprietary::Code(b"SALA")) }),
         Amount::Instructed(b"6284534.12", b"EUR"),
         Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
@@ -9850,9 +9928,9 @@ fn payment_type_at_both_levels_is_invalid() {
         b"GB",
         false,
         b"",
-        Some(PaymentType { service_levels: &[], local_instrument: None, category_purpose: None }), false,
+        Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: None, category_purpose: None }), false,
         b"2023-06-15",
-        b"MSG-REF-001", Some(PaymentType { service_levels: &[], local_instrument: None, category_purpose: None }),
+        b"MSG-REF-001", Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: None, category_purpose: None }),
         Amount::Instructed(b"6284534.12", b"EUR"),
         Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
@@ -9957,7 +10035,7 @@ fn five_character_category_purpose_code_is_invalid() {
         b"GB",
         false,
         b"",
-        Some(PaymentType { service_levels: &[], local_instrument: None, category_purpose: Some(CodeOrProprietary::Code(b"SALAR")) }), false,
+        Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: None, category_purpose: Some(CodeOrProprietary::Code(b"SALAR")) }), false,
         b"2023-06-15",
         b"MSG-REF-001", None,
         Amount::Instructed(b"6284534.12", b"EUR"),
@@ -10064,7 +10142,7 @@ fn long_local_instrument_code_is_invalid() {
         b"GB",
         false,
         b"",
-        Some(PaymentType { service_levels: &[], local_instrument: Some(CodeOrProprietary::Code(b"111111111111111111111111111111111111")), category_purpose: None }), false,
+        Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: Some(CodeOrProprietary::Code(b"111111111111111111111111111111111111")), category_purpose: None }), false,
         b"2023-06-15",
         b"MSG-REF-001", None,
         Amount::Instructed(b"6284534.12", b"EUR"),
@@ -10173,7 +10251,7 @@ fn bad_transaction_payment_type_is_invalid() {
         b"",
         None, false,
         b"2023-06-15",
-        b"MSG-REF-001", Some(PaymentType { service_levels: &[], local_instrument: None, category_purpose: Some(CodeOrProprietary::Code(b"SALAR")) }),
+        b"MSG-REF-001", Some(PaymentType { instruction_priority: None, service_levels: &[], local_instrument: None, category_purpose: Some(CodeOrProprietary::Code(b"SALAR")) }),
         Amount::Instructed(b"6284534.12", b"EUR"),
         Some(iban_account(b"DE89370400440532013000")), None, None, None, None,
         b"DEUTDEFF",
@@ -11592,13 +11670,13 @@ fn authorisations_are_checked_in_the_header() {
 #[test]
 #[total]
 fn several_service_levels_are_valid() {
-    assert!(is_valid_payment_type(Some(PaymentType { service_levels: &[CodeOrProprietary::Code(b"SEPA"), CodeOrProprietary::Proprietary(b"11111111111111111111111111111111111"), CodeOrProprietary::Code(b"URGP")], local_instrument: None, category_purpose: None })));
+    assert!(is_valid_payment_type(Some(PaymentType { instruction_priority: None, service_levels: &[CodeOrProprietary::Code(b"SEPA"), CodeOrProprietary::Proprietary(b"11111111111111111111111111111111111"), CodeOrProprietary::Code(b"URGP")], local_instrument: None, category_purpose: None })));
 }
 
 #[test]
 #[total]
 fn long_second_service_level_is_invalid() {
-    assert!(!is_valid_payment_type(Some(PaymentType { service_levels: &[CodeOrProprietary::Code(b"SEPA"), CodeOrProprietary::Code(b"URGPX")], local_instrument: None, category_purpose: None })));
+    assert!(!is_valid_payment_type(Some(PaymentType { instruction_priority: None, service_levels: &[CodeOrProprietary::Code(b"SEPA"), CodeOrProprietary::Code(b"URGPX")], local_instrument: None, category_purpose: None })));
 }
 
 #[test]
@@ -11887,4 +11965,162 @@ fn related_remittance_is_checked_in_the_transaction() {
 #[total]
 fn regulatory_reporting_is_checked_in_the_transaction() {
     assert!(!is_valid_transaction_details(TransactionDetails { regulatory_reporting: &[RegulatoryReporting { indicator: b"DEBX", authority: None, details: &[] }], ..no_transaction_details() }));
+}
+
+// Purpose, and the cheque's and instruction's codes, from the dictionary's code lists.
+
+#[test]
+#[total]
+fn priority_high_is_valid() {
+    assert!(is_priority(Some(b"HIGH")));
+}
+
+#[test]
+#[total]
+fn priority_norm_is_valid() {
+    assert!(is_priority(Some(b"NORM")));
+}
+
+#[test]
+#[total]
+fn unknown_priority_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { cheque_instruction_priority: Some(b"HIGX"), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn cheque_type_cchq_is_valid() {
+    assert!(is_cheque_type(Some(b"CCHQ")));
+}
+
+#[test]
+#[total]
+fn cheque_type_ccch_is_valid() {
+    assert!(is_cheque_type(Some(b"CCCH")));
+}
+
+#[test]
+#[total]
+fn cheque_type_bchq_is_valid() {
+    assert!(is_cheque_type(Some(b"BCHQ")));
+}
+
+#[test]
+#[total]
+fn cheque_type_drft_is_valid() {
+    assert!(is_cheque_type(Some(b"DRFT")));
+}
+
+#[test]
+#[total]
+fn cheque_type_eldr_is_valid() {
+    assert!(is_cheque_type(Some(b"ELDR")));
+}
+
+#[test]
+#[total]
+fn unknown_cheque_type_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { cheque_type: Some(b"CCHX"), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn delivery_mldb_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"MLDB"))));
+}
+
+#[test]
+#[total]
+fn delivery_mlcd_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"MLCD"))));
+}
+
+#[test]
+#[total]
+fn delivery_mlfa_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"MLFA"))));
+}
+
+#[test]
+#[total]
+fn delivery_crdb_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"CRDB"))));
+}
+
+#[test]
+#[total]
+fn delivery_crcd_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"CRCD"))));
+}
+
+#[test]
+#[total]
+fn delivery_crfa_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"CRFA"))));
+}
+
+#[test]
+#[total]
+fn delivery_pudb_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"PUDB"))));
+}
+
+#[test]
+#[total]
+fn delivery_pucd_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"PUCD"))));
+}
+
+#[test]
+#[total]
+fn delivery_pufa_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"PUFA"))));
+}
+
+#[test]
+#[total]
+fn delivery_rgdb_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"RGDB"))));
+}
+
+#[test]
+#[total]
+fn delivery_rgcd_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"RGCD"))));
+}
+
+#[test]
+#[total]
+fn delivery_rgfa_is_valid() {
+    assert!(is_delivery_method(Some(CodeOrProprietary::Code(b"RGFA"))));
+}
+
+#[test]
+#[total]
+fn unknown_delivery_method_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { cheque_delivery_method: Some(CodeOrProprietary::Code(b"MLDX")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn long_proprietary_delivery_method_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { cheque_delivery_method: Some(CodeOrProprietary::Proprietary(b"111111111111111111111111111111111111")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn long_purpose_code_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { purpose: Some(CodeOrProprietary::Code(b"11111")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn long_proprietary_purpose_is_invalid() {
+    assert!(!is_valid_transaction_details(TransactionDetails { purpose: Some(CodeOrProprietary::Proprietary(b"111111111111111111111111111111111111")), ..no_transaction_details() }));
+}
+
+#[test]
+#[total]
+fn payment_type_priority_is_checked() {
+    assert!(!is_valid_payment_type(Some(PaymentType { instruction_priority: Some(b"NORX"), service_levels: &[], local_instrument: None, category_purpose: None })));
 }

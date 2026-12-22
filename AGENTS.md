@@ -174,8 +174,7 @@ above), `Tax`'s own `SequenceNumber`/`Record` sub-fields
 (see above), `ChequeInstruction`'s own `ChequeType`/`InstructionPriority`/
 `ChequeFrom`/`DeliverTo`/`DeliveryMethod`/`MemoField`/`Signature`
 sub-fields (see above), `RemittanceInformation`'s own `Structured`
-sub-field (see above) and
-`Purpose`. No postal addresses anywhere. `tests/smoke` still
+sub-field (see above). No postal addresses anywhere. `tests/smoke` still
 just checks that the Bazel/Rattle wiring resolves (`fn main() {}`) — it's
 not a template for real work; `common/bic`, `common/iban`,
 `common/currency`, `common/amount`, `common/date`, `common/datetime`,
@@ -204,8 +203,8 @@ postal address yet) and `RegulatoryReporting` (10, with
 `PaymentTypeInformation` is checked at both levels for `LocalInstrument`
 and `CategoryPurpose` (code of at most 35 and 4 characters, or
 `Max35Text`), with `PaymentTypeInformationRule` (at one level only).
-`InstructionPriority` isn't modeled, since `Priority2Code`'s wire values
-aren't in the dictionary export, while `ServiceLevel` is.
+`InstructionPriority` (`HIGH`/`NORM`) and `ServiceLevel` are checked too,
+as are `Purpose` and the cheque's type, priority and delivery method.
 
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by
