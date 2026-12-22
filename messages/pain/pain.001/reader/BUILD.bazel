@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "pain001_reader",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//common/xml",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "pain001_reader_test",
+    crate = ":pain001_reader",
+)

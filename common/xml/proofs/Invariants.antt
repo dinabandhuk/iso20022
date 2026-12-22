@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.xml.crate.given use is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, declaration-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
+from Rattle.xml.crate.given use attributes_fit-given, children_fit-given, conforms-given, is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, declaration-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
 from RattleGenerated.Prelude use ⊤, ◌-◌
 
 abbrev pub is_at {𝓁} : is_at-given {𝓁, _}
@@ -74,4 +74,26 @@ abbrev pub parse {𝓁} : parse-given {𝓁, _}
 parse = record {
   loop-pos = λ now. ⊤;
   loop-pos-measure = λ now. now.n - now.pos;
+}
+
+abbrev pub attributes_fit {𝓁} : attributes_fit-given {𝓁, _}
+attributes_fit = record {
+  loop-i = λ now. ⊤;
+  loop-i-measure = λ now. now.n - now.i;
+}
+
+abbrev pub children_fit {𝓁} : children_fit-given {𝓁, _}
+children_fit = record {
+  loop-i = λ now. ⊤;
+  loop-i-measure = λ now. now.last - now.i;
+  loop-child = λ now. ⊤;
+  loop-child-measure = λ now. now.end - now.child;
+}
+
+abbrev pub conforms {𝓁} : conforms-given {𝓁, _}
+conforms = record {
+  loop-i = λ now. ⊤;
+  loop-i-measure = λ now. now.n - now.i;
+  loop-node = λ now. ⊤;
+  loop-node-measure = λ now. now.n - now.node;
 }

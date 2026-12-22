@@ -1,0 +1,158 @@
+//! Reads a `pain.001.001.13` XML document.
+//!
+//! [`document`] refuses anything whose elements, order, counts or attributes differ from the
+//! dictionary's `CustomerCreditTransferInitiationV13`, including `SupplementaryData`. It is proved
+//! not to panic and to terminate. The values aren't checked here.
+
+use xml::Document;
+
+mod schema;
+
+pub const NAMESPACE: &[u8] = b"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13";
+
+/// Whether the root declares the message's namespace as the default one.
+#[total]
+fn has_namespace(document: &Document) -> bool {
+    let n = document.attributes.len();
+    let mut i: usize = 0;
+    while i < n && i < document.attributes.len() {
+        let a = document.attributes[i];
+        if a.node == 0
+            && a.name_start <= a.name_end
+            && a.name_end <= document.text.len()
+            && a.value_start <= a.value_end
+            && a.value_end <= document.text.len()
+            && &document.text[a.name_start..a.name_end] == b"xmlns"
+        {
+            return &document.text[a.value_start..a.value_end] == NAMESPACE;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// The tree of a well-formed `pain.001` document.
+#[total]
+pub fn document(input: &[u8]) -> Option<Document> {
+    let document = xml::parse(input)?;
+    if has_namespace(&document) && xml::conforms(&document, b"Document", schema::TYPES, schema::FIELDS) {
+        Some(document)
+    } else {
+        None
+    }
+}
+
+#[test]
+fn smallest_message_is_read() {
+    assert!(document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn two_payments_and_transactions_are_read() {
+    assert!(document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn two_authorisations_are_read() {
+    assert!(document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><Authstn><Cd>AUTH</Cd></Authstn><Authstn><Prtry>x</Prtry></Authstn><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn three_authorisations_are_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><Authstn><Cd>AUTH</Cd></Authstn><Authstn><Cd>AUTH</Cd></Authstn><Authstn><Cd>AUTH</Cd></Authstn><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn missing_message_id_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn repeated_message_id_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn wrong_order_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><CreDtTm>2023-06-15T09:30:00</CreDtTm><MsgId>MSG-1</MsgId><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn unknown_element_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty><Extra/></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn unknown_first_element_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><Extra/><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn supplementary_data_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf><SplmtryData><Envlp>x</Envlp></SplmtryData></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn message_without_payments_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn payment_without_transactions_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn two_choices_are_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt><DtTm>2023-06-15T09:30:00</DtTm></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn empty_choice_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn text_where_elements_belong_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty>ACME</InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn elements_where_text_belongs_are_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId><Nm/></MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn amount_without_currency_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt>6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn attribute_on_another_element_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId Ccy=\"EUR\">MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn another_attribute_on_an_amount_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\" x=\"1\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn schema_location_on_the_root_is_read() {
+    assert!(document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"a b\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn another_version_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.09\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn missing_namespace_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document ><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>").is_some());
+}
+
+#[test]
+fn another_root_is_refused() {
+    assert!(!document(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Doc xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.13\"><CstmrCdtTrfInitn><GrpHdr><MsgId>MSG-1</MsgId><CreDtTm>2023-06-15T09:30:00</CreDtTm><NbOfTxs>1</NbOfTxs><InitgPty><Nm>ACME</Nm></InitgPty></GrpHdr><PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><ReqdExctnDt><Dt>2023-06-15</Dt></ReqdExctnDt><Dbtr><Nm>John</Nm></Dbtr><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt><CdtTrfTxInf><PmtId><EndToEndId>E2E-1</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><Cdtr><Nm>Acme</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Doc>").is_some());
+}

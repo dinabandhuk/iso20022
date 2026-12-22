@@ -459,6 +459,151 @@ fn content(input: &[u8], start: usize, node: usize, document: &mut Document) -> 
     Some(end)
 }
 
+/// What a type of element contains. The fields of a type are `count` entries of the field table,
+/// from `first`; a leaf has none.
+#[derive(Clone, Copy)]
+pub struct Type {
+    pub first: usize,
+    pub count: usize,
+    /// Exactly one of the fields, instead of all of them in order.
+    pub choice: bool,
+    /// A leaf that has to have a `Ccy` attribute.
+    pub currency: bool,
+}
+
+/// A child element: its tag, how often it occurs, and its type. `max` of 0 is unbounded.
+#[derive(Clone, Copy)]
+pub struct Field<'a> {
+    pub tag: &'a [u8],
+    pub min: usize,
+    pub max: usize,
+    pub of: usize,
+}
+
+/// Whether element `node` is called `tag`.
+#[total]
+pub fn has_tag(document: &Document, node: usize, tag: &[u8]) -> bool {
+    if node >= document.nodes.len() {
+        return false;
+    }
+    let it = document.nodes[node];
+    it.name_start <= it.name_end
+        && it.name_end <= document.text.len()
+        && &document.text[it.name_start..it.name_end] == tag
+}
+
+/// Whether `node` has exactly the attributes its type allows: `Ccy` for an amount, none for another
+/// element. The root may also declare namespaces and name a schema.
+#[total]
+fn attributes_fit(document: &Document, node: usize, currency: bool) -> bool {
+    let mut found = false;
+    let mut i: usize = 0;
+    let n = document.attributes.len();
+    while i < n && i < document.attributes.len() {
+        let a = document.attributes[i];
+        if a.node == node {
+            if a.name_start > a.name_end || a.name_end > document.text.len() {
+                return false;
+            }
+            let name = &document.text[a.name_start..a.name_end];
+            if currency && name == b"Ccy" {
+                found = true;
+            } else if node != 0 || !(is_at(name, 0, b"xmlns") || is_at(name, 0, b"xsi:")) {
+                return false;
+            }
+        }
+        i += 1;
+    }
+    found == currency
+}
+
+/// Checks the children of `node`, of type `of`, and records each child's type.
+#[total]
+fn children_fit(
+    document: &Document,
+    node: usize,
+    of: Type,
+    fields: &[Field<'_>],
+    types: &mut Vec<usize>,
+) -> bool {
+    if node >= document.nodes.len() {
+        return false;
+    }
+    let end = document.nodes[node].end;
+    let Some(mut child) = node.checked_add(1) else { return false };
+    let Some(last) = of.first.checked_add(of.count) else { return false };
+    let mut i = of.first;
+    let mut chosen = false;
+    while i < last && i < fields.len() {
+        let field = fields[i];
+        let mut seen: usize = 0;
+        while child < end && child < document.nodes.len() && child < types.len()
+            && (field.max == 0 || seen < field.max)
+            && has_tag(document, child, field.tag)
+        {
+            types[child] = field.of;
+            let next = document.nodes[child].end;
+            if next <= child || seen >= child {
+                return false;
+            }
+            child = next;
+            seen += 1;
+        }
+        if of.choice {
+            if seen > 0 {
+                if chosen {
+                    return false;
+                }
+                chosen = true;
+            }
+        } else if seen < field.min {
+            return false;
+        }
+        i += 1;
+    }
+    // Every child was taken by a field.
+    child == end && (!of.choice || chosen)
+}
+
+/// Whether the document is a `root` element of type `types_table[0]`, with every element's children
+/// and attributes as the tables say. Elements not in them are refused.
+#[total]
+pub fn conforms(document: &Document, root: &[u8], table: &[Type], fields: &[Field<'_>]) -> bool {
+    let n = document.nodes.len();
+    if !has_tag(document, 0, root) {
+        return false;
+    }
+    // The type of each element, filled in by its parent before it is reached.
+    let mut types: Vec<usize> = Vec::new();
+    let mut i: usize = 0;
+    while i < n {
+        types.push(0);
+        i += 1;
+    }
+    let mut node: usize = 0;
+    while node < n {
+        if node >= types.len() || node >= document.nodes.len() || types[node] >= table.len() {
+            return false;
+        }
+        let of = table[types[node]];
+        let it = document.nodes[node];
+        if of.count == 0 {
+            if it.has_children {
+                return false;
+            }
+        } else if !is_blank(&document.text, it.text_start, it.text_end) {
+            return false;
+        } else if !children_fit(document, node, of, fields, &mut types) {
+            return false;
+        }
+        if !attributes_fit(document, node, of.currency) {
+            return false;
+        }
+        node += 1;
+    }
+    true
+}
+
 /// Reads one document. `None` if it isn't well formed, or uses what the module doesn't accept.
 #[total]
 pub fn parse(input: &[u8]) -> Option<Document> {
@@ -897,4 +1042,9 @@ fn descendants_end_where_the_next_sibling_starts() {
     assert!(document.nodes[1].end == 4);
     assert!(document.nodes[2].end == 3);
     assert!(document.nodes[4].end == 5);
+}
+
+#[test]
+fn double_hyphen_in_a_comment_inside_an_element_is_refused() {
+    assert!(!accepts(b"<a><!-- a -- b --></a>"));
 }
