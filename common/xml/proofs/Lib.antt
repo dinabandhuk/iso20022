@@ -13,6 +13,8 @@ from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, child
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
     children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal,
+    has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
+    are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
 from Rattle.xml.crate.proofs.Lists use typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
@@ -251,3 +253,30 @@ conforms-loop-node-preserved known =
                             (way.children_fit.ensures.fits (grind (way.if-not-children_fit.is))))
             in step known.if-count-eq0.types held same
                 ( (λ zero. absurd (way.if-count-eq0.is zero)), (λ _. fits) ) ]
+
+pub has_currency-returns-then-eq-clause-found : has_currency-returns-then-eq-clause-found-goal {𝓁}
+has_currency-returns-then-eq-clause-found known _ =
+    let document = known.args.document.now
+    in let it = known.element-value-2.value
+    in let got : get_elem? document.attributes known.loop-i.i ≡ Some it =
+            grind (known.element-value-2.is, known.deref-then-node-node.ensures.value)
+    in let first : it ≡ known.element-value.value =
+            grind (known.element-value.is, known.element-value-2.is, known.deref.ensures.value,
+                known.deref-then-node-node.ensures.value)
+    in ( known.loop-i.i, it, got
+       , grind (first, known.if-node-node.is)
+       , grind (with_lists, known.name_of_attribute.ensures.named, known.eq.ensures.value, known.if-eq.is) )
+
+pub are_attributes_allowed-returns-clause-sound : are_attributes_allowed-returns-clause-sound-goal {𝓁}
+are_attributes_allowed-returns-clause-sound known _ i it got =
+    let inside : i < known.loop-i.i =
+            grind (at_bound known.args.document.now.attributes i got, known.loop-i-test.is,
+                known.len.ensures.value)
+    in known.loop-i.invariant i inside it got
+
+pub are_currencies_given-returns-clause-sound : are_currencies_given-returns-clause-sound-goal {𝓁}
+are_currencies_given-returns-clause-sound known _ node index of typed listed takes =
+    let inside : node < known.loop-node.node =
+            grind (at_bound known.args.types.now node typed, known.loop-node-test.is,
+                known.len.ensures.value)
+    in known.loop-node.invariant node inside index of typed listed takes

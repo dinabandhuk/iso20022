@@ -10,7 +10,8 @@
 //! When [`conforms`] accepts, it is proved that every element has been given a type from the table,
 //! the root type 0, and that each element's direct children are what its type allows
 //! and that each child has the type given by a field of its parent's type with the child's name
-//! (`satisfied_upto` in `specs/Lib.antt`). Not proved: the attribute rules.
+//! (`satisfied_upto` in `specs/Lib.antt`). Every attribute is proved to be `Ccy` on a type that
+//! takes it or a namespace declaration on the root, and every such type to have its `Ccy`.
 
 /// An element. Ranges are into [`Document::text`].
 ghost { from native.List use replicate, get_elem?, length };
@@ -517,29 +518,78 @@ pub fn attributes_from(document: &Document, node: usize) -> usize {
     low
 }
 
-/// Whether `node` has exactly the attributes its type allows: `Ccy` for an amount, none for another
-/// element. The root may also declare namespaces and name a schema.
+/// An attribute's name.
 #[total]
-fn attributes_fit(document: &Document, node: usize, currency: bool) -> bool {
-    let mut found = false;
+fn name_of_attribute(document: &Document, it: Attribute) -> &[u8]
+    ensures named { result.now ≡ specs.attribute_name document.now it }
+{
+    if it.name_start > it.name_end || it.name_end > document.text.len() {
+        return b"";
+    }
+    &document.text[it.name_start..it.name_end]
+}
+
+/// Whether element `node` has a `Ccy` attribute.
+#[total]
+fn has_currency(document: &Document, node: usize) -> bool
+    ensures found { result ≡ true → specs.has_ccy document.now node }
+{
     let mut i = attributes_from(document, node);
-    let n = document.attributes.len();
-    while i < n && i < document.attributes.len() && document.attributes[i].node == node {
-        let a = document.attributes[i];
-        {
-            if a.name_start > a.name_end || a.name_end > document.text.len() {
-                return false;
-            }
-            let name = &document.text[a.name_start..a.name_end];
-            if currency && name == b"Ccy" {
-                found = true;
-            } else if node != 0 || !(is_at(name, 0, b"xmlns") || is_at(name, 0, b"xsi:")) {
-                return false;
-            }
+    while i < document.attributes.len() && document.attributes[i].node == node {
+        if name_of_attribute(document, document.attributes[i]) == b"Ccy" {
+            return true;
         }
         i += 1;
     }
-    found == currency
+    false
+}
+
+/// Whether the name is one that element `node` may carry.
+#[total]
+fn is_allowed(name: &[u8], node: usize, currency: bool) -> bool
+    ensures { result ≡ true → specs.allowed currency node name.now }
+{
+    let ccy = currency && name == b"Ccy";
+    let declaration = node == 0
+        && ((name.len() >= 5 && &name[0..5] == b"xmlns") || (name.len() >= 4 && &name[0..4] == b"xsi:"));
+    ccy || declaration
+}
+
+/// Whether every attribute is one its element's type allows.
+#[total]
+fn are_attributes_allowed(document: &Document, types: &[usize], table: &[Type]) -> bool
+    ensures sound { result ≡ true → specs.attributes_allowed document.now table.now types.now }
+{
+    let mut i: usize = 0;
+    while i < document.attributes.len() {
+        let it = document.attributes[i];
+        if it.node >= types.len() || types[it.node] >= table.len() {
+            return false;
+        }
+        if !is_allowed(name_of_attribute(document, it), it.node, table[types[it.node]].currency) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether every element of a type that takes a currency has one.
+#[total]
+fn are_currencies_given(document: &Document, types: &[usize], table: &[Type]) -> bool
+    ensures sound { result ≡ true → specs.currencies_given document.now table.now types.now }
+{
+    let mut node: usize = 0;
+    while node < types.len() {
+        if types[node] >= table.len() {
+            return false;
+        }
+        if table[types[node]].currency && !has_currency(document, node) {
+            return false;
+        }
+        node += 1;
+    }
+    true
 }
 
 /// How many tags at the front are `tag`, stopping at `max` unless it is 0.
@@ -684,6 +734,8 @@ pub fn conforms(
             → (length types ≡ length document.now.nodes)
                 × (get_elem? types 0 ≡ Some 0)
                 × specs.satisfied_upto document.now table.now fields.now types (length document.now.nodes)
+                × specs.attributes_allowed document.now table.now types
+                × specs.currencies_given document.now table.now types
     }
 {
     let n = document.nodes.len();
@@ -718,10 +770,10 @@ pub fn conforms(
         } else if !children_fit(document, node, of, fields, &mut types, table.len()) {
             return None;
         }
-        if !attributes_fit(document, node, of.currency) {
-            return None;
-        }
         node += 1;
+    }
+    if !are_attributes_allowed(document, &types, table) || !are_currencies_given(document, &types, table) {
+        return None;
     }
     Some(types)
 }

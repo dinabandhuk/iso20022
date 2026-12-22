@@ -2,10 +2,10 @@
 -- are each field's tag in turn, repeated a number of times within the field's bounds.
 
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use List, [], Option, None, Some, take, drop, cond, leb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌<◌, ◌≤◌, ⊤, Bool, false, true, ◌≢◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use List, [], Option, None, Some, take, drop, cond, leb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌<◌, ◌≤◌, ⊤, Bool, false, true, ◌≢◌, ◌⊎◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from native.List use length, replicate, get_elem?
 from Rattle.core.specs.Sequences.Slice use between
-from Rattle.xml.types use Field, Document, Node, «Type» as ContentType
+from Rattle.xml.types use Field, Document, Node, Attribute, «Type» as ContentType
 from Rattle.core.crate.declarations use slice-RefSlice-Value
 from RattleOwnership.References use RefValue
 
@@ -118,3 +118,40 @@ abbrev pub satisfied_upto : Document → List ContentType → List Field → Lis
 satisfied_upto document table fields types count =
     (node : ℕ) → node < count → (index : ℕ) → get_elem? types node ≡ Some index
         → satisfies document table fields types node index
+
+-- An attribute's name; empty when its range is not inside the text.
+abbrev pub attribute_name : Document → Attribute → List ℕ
+attribute_name document it =
+    cond (leb it.name_start it.name_end && leb it.name_end (length document.text))
+        (between document.text it.name_start it.name_end)
+        []
+
+-- `Ccy` on a type that takes it, or a namespace declaration (`xmlns…`, `xsi:…`) on the root.
+abbrev pub is_ccy : Bool → List ℕ → Type 0
+is_ccy currency name = (currency ≡ true) × (name ≡ [ 67, 99, 121 ])
+
+abbrev pub is_declaration : ℕ → List ℕ → Type 0
+is_declaration node name =
+    (node ≡ 0) × ((between name 0 5 ≡ [ 120, 109, 108, 110, 115 ]) ⊎ (between name 0 4 ≡ [ 120, 115, 105, 58 ]))
+
+abbrev pub allowed : Bool → ℕ → List ℕ → Type 0
+allowed currency node name = is_ccy currency name ⊎ is_declaration node name
+
+-- Every attribute is one its element's type allows.
+abbrev pub attributes_allowed : Document → List ContentType → List ℕ → Type 0
+attributes_allowed document table types =
+    (i : ℕ) → (it : Attribute) → get_elem? document.attributes i ≡ Some it
+        → (index : ℕ) × (of : ContentType) × (get_elem? types it.node ≡ Some index)
+            × (get_elem? table index ≡ Some of)
+            × allowed of.currency it.node (attribute_name document it)
+
+abbrev pub has_ccy : Document → ℕ → Type 0
+has_ccy document node =
+    (i : ℕ) × (it : Attribute) × (get_elem? document.attributes i ≡ Some it) × (it.node ≡ node)
+        × attribute_name document it ≡ [ 67, 99, 121 ]
+
+-- Every element of a type that takes a currency has a `Ccy` attribute.
+abbrev pub currencies_given : Document → List ContentType → List ℕ → Type 0
+currencies_given document table types =
+    (node : ℕ) → (index : ℕ) → (of : ContentType) → get_elem? types node ≡ Some index
+        → get_elem? table index ≡ Some of → of.currency ≡ true → has_ccy document node

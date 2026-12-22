@@ -94,9 +94,10 @@ element order is taken to be the dictionary's (there is no XSD to check it
 against), and the namespace must be the default one, unprefixed.
 
 Proved: no panic, termination, and that every element of an accepted document
-satisfies the content model of its type, the type its parent's field gives it.
-Not proved: that the parser accepts exactly well-formed XML, the attribute rules,
-that the table matches the dictionary, or that each element reaches the field it
+satisfies the content model of its type, the type its parent's field gives it,
+and that the only attributes are the required `Ccy`s and the root's namespace
+declarations. Not proved: that the parser accepts exactly well-formed XML, that
+the table matches the dictionary, or that each element reaches the field it
 names. The last is tested by
 `tools/sweep_reader.py`, which builds documents with every element and empties
 one value at a time; run it after changing the binder or the table.
