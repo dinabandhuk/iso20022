@@ -3,7 +3,8 @@ from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
 from Rattle.address.types use NameAndAddress, PostalAddress
 from Rattle.agent.types use Agent
 from Rattle.party.types use Party
-from Rattle.pain001.types use Amount, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TaxAuthorisation, TransactionDetails, Every
+from Rattle.tax.types use Tax
+from Rattle.pain001.types use Amount, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TransactionDetails, Every
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, drop, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌∷◌, []
 from native.List use get_or, length
@@ -27,11 +28,6 @@ abbrev pub valid_number_of_transactions : List ℕ → Bool
 valid_number_of_transactions s =
     let n = length s in
     leb 1 n && leb n 15 && fold true s
-
-abbrev pub valid_sequence_number : List ℕ → Bool
-valid_sequence_number s =
-    let n = length s in
-    leb 1 n && leb n 18 && fold true s
 
 abbrev pub valid_decimal_number : List ℕ → Bool
 valid_decimal_number s = Rattle.decimal.specs.valid 18 17 s
@@ -86,59 +82,6 @@ valid_mandate_related_information
         && cond electronic_signature_present (valid_electronic_signature electronic_signature) true
         && cond first_payment_date_present (Rattle.date.specs.valid first_payment_date) true
         && cond final_payment_date_present (Rattle.date.specs.valid final_payment_date) true
-
-abbrev pub valid_tax_party : Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
-valid_tax_party
-    tax_identification_present tax_identification
-    registration_identification_present registration_identification
-    tax_type_present tax_type =
-    cond tax_identification_present (Rattle.text.specs.valid tax_identification) true
-        && cond registration_identification_present
-            (Rattle.text.specs.valid registration_identification) true
-        && cond tax_type_present (Rattle.text.specs.valid tax_type) true
-
-abbrev pub valid_tax :
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
-valid_tax
-    creditor_tax_identification_present creditor_tax_identification
-    creditor_registration_identification_present creditor_registration_identification
-    creditor_tax_type_present creditor_tax_type
-    debtor_tax_identification_present debtor_tax_identification
-    debtor_registration_identification_present debtor_registration_identification
-    debtor_tax_type_present debtor_tax_type
-    ultimate_debtor_tax_identification_present ultimate_debtor_tax_identification
-    ultimate_debtor_registration_identification_present ultimate_debtor_registration_identification
-    ultimate_debtor_tax_type_present ultimate_debtor_tax_type
-    administration_zone_present administration_zone
-    reference_number_present reference_number
-    method_present method
-    total_taxable_base_amount_present total_taxable_base_amount
-    total_tax_amount_present total_tax_amount
-    date_present date
-    sequence_number_present sequence_number =
-    valid_tax_party
-        creditor_tax_identification_present creditor_tax_identification
-        creditor_registration_identification_present creditor_registration_identification
-        creditor_tax_type_present creditor_tax_type
-        && valid_tax_party
-            debtor_tax_identification_present debtor_tax_identification
-            debtor_registration_identification_present debtor_registration_identification
-            debtor_tax_type_present debtor_tax_type
-        && valid_tax_party
-            ultimate_debtor_tax_identification_present ultimate_debtor_tax_identification
-            ultimate_debtor_registration_identification_present ultimate_debtor_registration_identification
-            ultimate_debtor_tax_type_present ultimate_debtor_tax_type
-        && cond administration_zone_present (Rattle.text.specs.valid administration_zone) true
-        && cond reference_number_present (valid_name reference_number) true
-        && cond method_present (Rattle.text.specs.valid method) true
-        && cond total_taxable_base_amount_present (Rattle.amount.specs.valid total_taxable_base_amount) true
-        && cond total_tax_amount_present (Rattle.amount.specs.valid total_tax_amount) true
-        && cond date_present (Rattle.date.specs.valid date) true
-        && cond sequence_number_present (valid_sequence_number sequence_number) true
 
 abbrev pub valid_cheque_instruction :
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool → List ℕ → Bool
@@ -239,10 +182,6 @@ uetr_done n (_, ok) = ok && eqb n 36
 
 abbrev pub valid_uetr : List ℕ → Bool
 valid_uetr s = uetr_done (length s) (uetr_fold (0, true) s)
-
-abbrev pub tax_authorisation : Option TaxAuthorisation → Bool
-tax_authorisation None = true
-tax_authorisation (Some it) = optional_text35 it.title && optional_name it.name
 
 abbrev pub source_ok : Option InitiationSource → Bool
 source_ok None = true
@@ -480,8 +419,6 @@ valid_transaction_details it =
     optional_text35 it.instruction_identification
         && valid_uetr_option it.uetr
         && charge_bearer it.charge_bearer
-        && tax_authorisation it.debtor_tax_authorisation
-        && tax_authorisation it.ultimate_debtor_tax_authorisation
         && mandate_type it.mandate_type
         && frequency it.mandate_frequency
         && mandate_reason it.mandate_reason
@@ -508,20 +445,19 @@ maturity_rule false _ = true
 maturity_rule true None = false
 maturity_rule true (Some code) = word 68 82 70 84 code.now || word 69 76 68 82 code.now
 
+abbrev pub optional_tax : Option Tax → Bool
+optional_tax None = true
+optional_tax (Some it) = Rattle.tax.specs.valid it
+
 abbrev pub valid_credit_transfer :
     List ℕ → Option PaymentType → Amount → Option CashAccount → Option CashAccount → Option CashAccount →
     Option CashAccount → Option CashAccount → Option Agent → Option Agent → Option Agent → Option Agent →
     Party → Party → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
     Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
-    Bool → List ℕ → TransactionDetails → Bool
+    Bool → List ℕ → Option Tax → Bool → List ℕ → Bool →
+    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
+    List ℕ → TransactionDetails → Bool
 valid_credit_transfer
     end_to_end_id payment_type_information
     amount creditor_account
@@ -539,28 +475,12 @@ valid_credit_transfer
     mandate_electronic_signature_present mandate_electronic_signature
     mandate_first_payment_date_present mandate_first_payment_date
     mandate_final_payment_date_present mandate_final_payment_date
-    tax_creditor_tax_identification_present tax_creditor_tax_identification
-    tax_creditor_registration_identification_present tax_creditor_registration_identification
-    tax_creditor_tax_type_present tax_creditor_tax_type
-    tax_debtor_tax_identification_present tax_debtor_tax_identification
-    tax_debtor_registration_identification_present tax_debtor_registration_identification
-    tax_debtor_tax_type_present tax_debtor_tax_type
-    tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
-    tax_ultimate_debtor_registration_identification_present tax_ultimate_debtor_registration_identification
-    tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
-    tax_administration_zone_present tax_administration_zone
-    tax_reference_number_present tax_reference_number
-    tax_method_present tax_method
-    tax_total_taxable_base_amount_present tax_total_taxable_base_amount
-    tax_total_tax_amount_present tax_total_tax_amount
-    tax_date_present tax_date
-    tax_sequence_number_present tax_sequence_number
-    cheque_number_present cheque_number
-    forms_code_present forms_code
-    regional_clearing_zone_present regional_clearing_zone
-    print_location_present print_location
-    cheque_maturity_date_present cheque_maturity_date
-    transaction =
+    tax cheque_number_present
+    cheque_number forms_code_present
+    forms_code regional_clearing_zone_present
+    regional_clearing_zone print_location_present
+    print_location cheque_maturity_date_present
+    cheque_maturity_date transaction =
     chqb_rule transaction.creditor_agent_instructions.now creditor_account
         && Rattle.text.specs.valid end_to_end_id
         && valid_payment_type payment_type_information
@@ -590,24 +510,7 @@ valid_credit_transfer
             mandate_electronic_signature_present mandate_electronic_signature
             mandate_first_payment_date_present mandate_first_payment_date
             mandate_final_payment_date_present mandate_final_payment_date
-        && valid_tax
-            tax_creditor_tax_identification_present tax_creditor_tax_identification
-            tax_creditor_registration_identification_present tax_creditor_registration_identification
-            tax_creditor_tax_type_present tax_creditor_tax_type
-            tax_debtor_tax_identification_present tax_debtor_tax_identification
-            tax_debtor_registration_identification_present tax_debtor_registration_identification
-            tax_debtor_tax_type_present tax_debtor_tax_type
-            tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
-            tax_ultimate_debtor_registration_identification_present
-            tax_ultimate_debtor_registration_identification
-            tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
-            tax_administration_zone_present tax_administration_zone
-            tax_reference_number_present tax_reference_number
-            tax_method_present tax_method
-            tax_total_taxable_base_amount_present tax_total_taxable_base_amount
-            tax_total_tax_amount_present tax_total_tax_amount
-            tax_date_present tax_date
-            tax_sequence_number_present tax_sequence_number
+        && optional_tax tax
         && valid_cheque_instruction
             cheque_number_present cheque_number
             forms_code_present forms_code
@@ -682,15 +585,10 @@ abbrev pub valid_payment_instruction :
     Option Agent → Party → Party → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → Bool → Bool →
-    PaymentDetails → TransactionDetails → Bool
+    List ℕ → Bool → List ℕ → Option Tax → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → Bool → Bool → PaymentDetails →
+    TransactionDetails → Bool
 valid_payment_instruction
     payment_information_identification payment_information_number_of_transactions_present
     payment_information_number_of_transactions payment_information_control_sum_present
@@ -717,30 +615,15 @@ valid_payment_instruction
     mandate_date_of_verification mandate_electronic_signature_present
     mandate_electronic_signature mandate_first_payment_date_present
     mandate_first_payment_date mandate_final_payment_date_present
-    mandate_final_payment_date tax_creditor_tax_identification_present
-    tax_creditor_tax_identification tax_creditor_registration_identification_present
-    tax_creditor_registration_identification tax_creditor_tax_type_present
-    tax_creditor_tax_type tax_debtor_tax_identification_present
-    tax_debtor_tax_identification tax_debtor_registration_identification_present
-    tax_debtor_registration_identification tax_debtor_tax_type_present
-    tax_debtor_tax_type tax_ultimate_debtor_tax_identification_present
-    tax_ultimate_debtor_tax_identification tax_ultimate_debtor_registration_identification_present
-    tax_ultimate_debtor_registration_identification tax_ultimate_debtor_tax_type_present
-    tax_ultimate_debtor_tax_type tax_administration_zone_present
-    tax_administration_zone tax_reference_number_present
-    tax_reference_number tax_method_present
-    tax_method tax_total_taxable_base_amount_present
-    tax_total_taxable_base_amount tax_total_tax_amount_present
-    tax_total_tax_amount tax_date_present
-    tax_date tax_sequence_number_present
-    tax_sequence_number cheque_number_present
-    cheque_number forms_code_present
-    forms_code regional_clearing_zone_present
-    regional_clearing_zone print_location_present
-    print_location cheque_maturity_date_present
-    cheque_maturity_date ultimate_debtor_present
-    credit_transfer_ultimate_debtor_present credit_transfer_instruction_for_debtor_agent_present
-    payment transaction =
+    mandate_final_payment_date tax
+    cheque_number_present cheque_number
+    forms_code_present forms_code
+    regional_clearing_zone_present regional_clearing_zone
+    print_location_present print_location
+    cheque_maturity_date_present cheque_maturity_date
+    ultimate_debtor_present credit_transfer_ultimate_debtor_present
+    credit_transfer_instruction_for_debtor_agent_present payment
+    transaction =
     Rattle.text.specs.valid payment_information_identification
         && cond payment_information_number_of_transactions_present
             (valid_number_of_transactions payment_information_number_of_transactions) true
@@ -775,23 +658,7 @@ valid_payment_instruction
             mandate_electronic_signature_present mandate_electronic_signature
             mandate_first_payment_date_present mandate_first_payment_date
             mandate_final_payment_date_present mandate_final_payment_date
-            tax_creditor_tax_identification_present tax_creditor_tax_identification
-            tax_creditor_registration_identification_present tax_creditor_registration_identification
-            tax_creditor_tax_type_present tax_creditor_tax_type
-            tax_debtor_tax_identification_present tax_debtor_tax_identification
-            tax_debtor_registration_identification_present tax_debtor_registration_identification
-            tax_debtor_tax_type_present tax_debtor_tax_type
-            tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
-            tax_ultimate_debtor_registration_identification_present
-            tax_ultimate_debtor_registration_identification
-            tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
-            tax_administration_zone_present tax_administration_zone
-            tax_reference_number_present tax_reference_number
-            tax_method_present tax_method
-            tax_total_taxable_base_amount_present tax_total_taxable_base_amount
-            tax_total_tax_amount_present tax_total_tax_amount
-            tax_date_present tax_date
-            tax_sequence_number_present tax_sequence_number
+            tax
             cheque_number_present cheque_number
             forms_code_present forms_code
             regional_clearing_zone_present regional_clearing_zone
@@ -829,15 +696,10 @@ abbrev pub valid_message :
     Option Agent → Party → Party → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
-    List ℕ → Bool → List ℕ → Bool → Bool → Bool →
-    HeaderDetails → PaymentDetails → TransactionDetails → Bool
+    List ℕ → Bool → List ℕ → Option Tax → Bool → List ℕ →
+    Bool → List ℕ → Bool → List ℕ → Bool → List ℕ →
+    Bool → List ℕ → Bool → Bool → Bool → HeaderDetails →
+    PaymentDetails → TransactionDetails → Bool
 valid_message
     message_id creation_date_time
     number_of_transactions control_sum_present
@@ -867,31 +729,15 @@ valid_message
     mandate_date_of_verification mandate_electronic_signature_present
     mandate_electronic_signature mandate_first_payment_date_present
     mandate_first_payment_date mandate_final_payment_date_present
-    mandate_final_payment_date tax_creditor_tax_identification_present
-    tax_creditor_tax_identification tax_creditor_registration_identification_present
-    tax_creditor_registration_identification tax_creditor_tax_type_present
-    tax_creditor_tax_type tax_debtor_tax_identification_present
-    tax_debtor_tax_identification tax_debtor_registration_identification_present
-    tax_debtor_registration_identification tax_debtor_tax_type_present
-    tax_debtor_tax_type tax_ultimate_debtor_tax_identification_present
-    tax_ultimate_debtor_tax_identification tax_ultimate_debtor_registration_identification_present
-    tax_ultimate_debtor_registration_identification tax_ultimate_debtor_tax_type_present
-    tax_ultimate_debtor_tax_type tax_administration_zone_present
-    tax_administration_zone tax_reference_number_present
-    tax_reference_number tax_method_present
-    tax_method tax_total_taxable_base_amount_present
-    tax_total_taxable_base_amount tax_total_tax_amount_present
-    tax_total_tax_amount tax_date_present
-    tax_date tax_sequence_number_present
-    tax_sequence_number cheque_number_present
-    cheque_number forms_code_present
-    forms_code regional_clearing_zone_present
-    regional_clearing_zone print_location_present
-    print_location cheque_maturity_date_present
-    cheque_maturity_date ultimate_debtor_present
-    credit_transfer_ultimate_debtor_present credit_transfer_instruction_for_debtor_agent_present
-    header payment
-    transaction =
+    mandate_final_payment_date tax
+    cheque_number_present cheque_number
+    forms_code_present forms_code
+    regional_clearing_zone_present regional_clearing_zone
+    print_location_present print_location
+    cheque_maturity_date_present cheque_maturity_date
+    ultimate_debtor_present credit_transfer_ultimate_debtor_present
+    credit_transfer_instruction_for_debtor_agent_present header
+    payment transaction =
     valid_group_header
         message_id creation_date_time number_of_transactions control_sum_present control_sum
         initiating_party header
@@ -922,23 +768,7 @@ valid_message
             mandate_electronic_signature_present mandate_electronic_signature
             mandate_first_payment_date_present mandate_first_payment_date
             mandate_final_payment_date_present mandate_final_payment_date
-            tax_creditor_tax_identification_present tax_creditor_tax_identification
-            tax_creditor_registration_identification_present tax_creditor_registration_identification
-            tax_creditor_tax_type_present tax_creditor_tax_type
-            tax_debtor_tax_identification_present tax_debtor_tax_identification
-            tax_debtor_registration_identification_present tax_debtor_registration_identification
-            tax_debtor_tax_type_present tax_debtor_tax_type
-            tax_ultimate_debtor_tax_identification_present tax_ultimate_debtor_tax_identification
-            tax_ultimate_debtor_registration_identification_present
-            tax_ultimate_debtor_registration_identification
-            tax_ultimate_debtor_tax_type_present tax_ultimate_debtor_tax_type
-            tax_administration_zone_present tax_administration_zone
-            tax_reference_number_present tax_reference_number
-            tax_method_present tax_method
-            tax_total_taxable_base_amount_present tax_total_taxable_base_amount
-            tax_total_tax_amount_present tax_total_tax_amount
-            tax_date_present tax_date
-            tax_sequence_number_present tax_sequence_number
+            tax
             cheque_number_present cheque_number
             forms_code_present forms_code
             regional_clearing_zone_present regional_clearing_zone

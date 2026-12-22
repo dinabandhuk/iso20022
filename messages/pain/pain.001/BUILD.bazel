@@ -9,6 +9,7 @@ rattle_library(
         "//common/bic",
         "//common/iban",
         "//common/party",
+        "//common/tax",
         "//common/currency",
         "//common/amount",
         "//common/date",

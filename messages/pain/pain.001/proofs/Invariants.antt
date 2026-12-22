@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pain001.crate.given use are_location_data-given, are_locations-given, are_regulatory_details-given, are_regulatory_reportings-given, are_service_levels-given, are_authorisations-given, are_creditor_agent_instructions-given, has_chqb-given, is_valid_number_of_transactions-given, is_valid_sequence_number-given, is_valid_uetr-given
+from Rattle.pain001.crate.given use are_location_data-given, are_locations-given, are_regulatory_details-given, are_regulatory_reportings-given, are_service_levels-given, are_authorisations-given, are_creditor_agent_instructions-given, has_chqb-given, is_valid_number_of_transactions-given, is_valid_uetr-given
 from Rattle.pain001.specs use location_data_fold, location_fold, regulatory_details_fold, regulatory_fold, service_levels, authorisation_fold, instructions_ok, any_chqb, fold, uetr_fold
 from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use Bool, true, false, ◌≡◌, ◌≤◌, ◌+◌
@@ -9,11 +9,6 @@ from native.List use length
 
 abbrev pub is_valid_number_of_transactions {𝓁} : is_valid_number_of_transactions-given {𝓁, _}
 is_valid_number_of_transactions = record {
-  loop-c = λ now. fold now.ok now.c-iterator ≡ fold true now.s.now;
-}
-
-abbrev pub is_valid_sequence_number {𝓁} : is_valid_sequence_number-given {𝓁, _}
-is_valid_sequence_number = record {
   loop-c = λ now. fold now.ok now.c-iterator ≡ fold true now.s.now;
 }
 
