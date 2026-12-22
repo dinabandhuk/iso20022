@@ -563,6 +563,11 @@ fn end_tag(input: &[u8], start: usize, node: usize, document: &mut Document) -> 
         (end : ℕ) → result ≡ Some end
             → specs.ends_one document.old.nodes node (length document.old.nodes) document.new.nodes
     }
+    ensures untouched {
+        (end : ℕ) → result ≡ Some end
+            → specs.fields_same document.old.nodes document.new.nodes
+                × (document.new.text ≡ document.old.text)
+    }
 {
     let mark = document.text.len();
     let mut pos = name(input, start.checked_add(2)?, &mut document.text)?;
@@ -606,6 +611,10 @@ fn adopt(node: usize, document: &mut Document) -> bool
     ensures stays { result ≡ true → specs.keeps document.old document.new }
     ensures same_size { result ≡ true → length document.new.nodes ≡ length document.old.nodes }
     ensures ends { result ≡ true → specs.ends_same document.old.nodes document.new.nodes }
+    ensures takes {
+        result ≡ true → specs.adopted document.old.nodes node document.new.nodes
+            × (document.new.text ≡ document.old.text)
+    }
 {
     if node >= document.nodes.len() {
         return false;
@@ -631,6 +640,7 @@ fn content(input: &[u8], start: usize, node: usize, document: &mut Document) -> 
             → (out : List ℕ) × (blank : Bool) × specs.Content input.now false 60 start end out blank
                 × ((c : ℕ) → get_elem? input.now end ≡ Some c → c ≡ 60)
                 × specs.keeps document.old document.new
+                × specs.wrote document.old node out document.new
     }
     ensures same_size {
         (end : ℕ) → result ≡ Some end → length document.new.nodes ≡ length document.old.nodes
@@ -1044,10 +1054,11 @@ pub fn parse(input: &[u8]) -> Option<Document>
     }
     ensures named {
         (document : types.Document) → result ≡ Some document
-            → (depths : List ℕ)
+            → (depths : List ℕ) × (texts : List (List ℕ))
                 × specs.well_formed_tree input.now
-                    (specs.node_names document.text document.nodes) depths
+                    (specs.node_names document.text document.nodes) depths texts
                 × specs.tree_shaped depths document.nodes
+                × specs.leaf_texts texts document
     }
 {
     let n = input.len();

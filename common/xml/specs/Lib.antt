@@ -2,10 +2,10 @@
 -- are each field's tag in turn, repeated a number of times within the field's bounds.
 
 from Rattle.text.specs use bounded
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use suc, zero, ℕ
 from RattleGenerated.Prelude use List, [], Option, None, Some, take, drop, cond, leb, eqb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌<◌, ◌≤◌, ⊤, Bool, false, true, ◌≢◌, ◌⊎◌, ◌∷◌, ◌≡◌, ◌*◌
 from Rattle.core.specs.Text.Utf8 use encode
-from native.List use length, replicate, get_elem?
+from native.List use set, length, replicate, get_elem?
 from Rattle.core.specs.Sequences.Slice use between
 from Rattle.xml.types use Field, Document, Node, Attribute, «Type» as ContentType
 from Rattle.core.crate.declarations use slice-RefSlice-Value
@@ -495,6 +495,65 @@ abbrev pub node_names : List ℕ → List Node → List (List ℕ)
 node_names text [] = []
 node_names text (it ∷ rest) = between text it.name_start it.name_end ∷ node_names text rest
 
+-- ---- The text of each element
+
+-- `out` appended to entry `i`.
+abbrev pub add_text : List (List ℕ) → ℕ → List ℕ → List (List ℕ)
+add_text [] i out = []
+add_text (head ∷ tail) zero out = (head ++ out) ∷ tail
+add_text (head ∷ tail) (suc i) out = head ∷ add_text tail i out
+
+-- Each element's text range lies inside the text. An element without child elements holds its
+-- character data there, and one with them is followed by a deeper element.
+abbrev pub texted : List (List ℕ) → List ℕ → Document → Type 0
+texted texts depths document =
+    (length document.nodes ≡ length texts)
+        × ((k : ℕ) → (it : Node) → get_elem? document.nodes k ≡ Some it
+              → (it.text_start ≤ it.text_end) × (it.text_end ≤ length document.text)
+                  × (it.has_children ≡ false
+                        → get_elem? texts k ≡ Some (between document.text it.text_start it.text_end))
+                  × (it.has_children ≡ true
+                        → (k + 1 < length document.nodes) × (level : ℕ) × (next : ℕ)
+                            × (get_elem? depths k ≡ Some level)
+                            × (get_elem? depths (k + 1) ≡ Some next) × (level < next)))
+
+-- Every element that holds no other has its character data as its text.
+abbrev pub leaf_texts : List (List ℕ) → Document → Type 0
+leaf_texts texts document =
+    (k : ℕ) → (it : Node) → get_elem? document.nodes k ≡ Some it → it.end ≡ k + 1
+        → get_elem? texts k ≡ Some (between document.text it.text_start it.text_end)
+
+-- Node by node, the text fields are as they were.
+abbrev pub fields_same : List Node → List Node → Type 0
+fields_same before after =
+    (k : ℕ) → (it : Node) → get_elem? after k ≡ Some it
+        → (was : Node) × (get_elem? before k ≡ Some was) × (it.text_start ≡ was.text_start)
+            × (it.text_end ≡ was.text_end) × (it.has_children ≡ was.has_children)
+
+-- Node `node` now has children, and either lost its text or kept it. The others are as they were.
+abbrev pub adopted : List Node → ℕ → List Node → Type 0
+adopted before node after =
+    (k : ℕ) → (it : Node) → get_elem? after k ≡ Some it
+        → (was : Node) × (get_elem? before k ≡ Some was)
+            × ((k ≡ node) × (it.has_children ≡ true)
+                  × ((it.text_start ≡ 0) × (it.text_end ≡ 0)
+                        ⊎ (it.text_start ≡ was.text_start) × (it.text_end ≡ was.text_end))
+              ⊎ (k ≢ node) × (it.text_start ≡ was.text_start) × (it.text_end ≡ was.text_end)
+                  × (it.has_children ≡ was.has_children))
+
+-- The character data `out` read inside element `node`: dropped if it has child elements, else
+-- added to the end of its text.
+abbrev pub wrote : Document → ℕ → List ℕ → Document → Type 0
+wrote before node out after =
+    (was : Node) × (get_elem? before.nodes node ≡ Some was)
+        × ((was.has_children ≡ true) × (after.nodes ≡ before.nodes) × (after.text ≡ before.text)
+          ⊎ (was.has_children ≡ false) × (begin_at : ℕ)
+              × ((was.text_start ≡ was.text_end) × (begin_at ≡ length before.text)
+                ⊎ (was.text_end ≡ length before.text) × (begin_at ≡ was.text_start))
+              × (after.text ≡ before.text ++ out) × (now : Node)
+              × (after.nodes ≡ set before.nodes node now) × (now.text_start ≡ begin_at)
+              × (now.text_end ≡ length after.text) × (now.has_children ≡ false))
+
 -- ---- The shape of the tree. An element's depth is the number of elements open where its tag stands.
 
 -- Every element after `k` and before `stop` is deeper than `level`.
@@ -551,48 +610,56 @@ named_inside text nodes =
 -- What has been read from `from` up to `to`: comments, tags, character data and, outside the root,
 -- white space, with `inside` the names of the elements still open, the innermost last, and `rooted`
 -- whether the root element has started, and `seen` the names of all the elements so far, in the order
--- their tags appear, and `depths` their depths. Every end tag closes the innermost open element by name,
+-- their tags appear, `depths` their depths, `ids` the indices of
+-- those still open, and `texts` the character data of each so far. Every end tag closes the innermost open element by name,
 -- and only one element is outside all others: XML's `element` and `document` productions.
-pub data Markup (input : List ℕ) (from : ℕ) : ℕ → List (List ℕ) → Bool → List (List ℕ) → List ℕ → Type 0 where
-  begin : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} → to ≡ from → inside ≡ [] → rooted ≡ false → seen ≡ [] → depths ≡ []
-      → Markup input from to inside rooted seen depths
-  a_comment : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ)
-      → Markup input from middle inside rooted seen depths → at input middle [ 60, 33, 45, 45 ]
-      → comment_body input middle to → Markup input from to inside rooted seen depths
-  an_opening : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ)
-      (outer : List (List ℕ)) (before : Bool) (earlier : List (List ℕ)) (levels : List ℕ) (called : List ℕ)
-      → Markup input from middle outer before earlier levels → (outer ≡ [] → before ≡ false)
+pub data Markup (input : List ℕ) (from : ℕ) : ℕ → List (List ℕ) → Bool → List (List ℕ) → List ℕ → List ℕ → List (List ℕ) → Type 0 where
+  begin : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} {ids : List ℕ} {texts : List (List ℕ)} → to ≡ from → inside ≡ [] → rooted ≡ false → seen ≡ [] → depths ≡ []
+      → ids ≡ [] → texts ≡ []
+      → Markup input from to inside rooted seen depths ids texts
+  a_comment : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} {ids : List ℕ} {texts : List (List ℕ)} (middle : ℕ)
+      → Markup input from middle inside rooted seen depths ids texts → at input middle [ 60, 33, 45, 45 ]
+      → comment_body input middle to → Markup input from to inside rooted seen depths ids texts
+  an_opening : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} {ids : List ℕ} {texts : List (List ℕ)} (middle : ℕ)
+      (outer : List (List ℕ)) (before : Bool) (earlier : List (List ℕ)) (levels : List ℕ) (called : List ℕ) (open_ : List ℕ) (held : List (List ℕ))
+      → Markup input from middle outer before earlier levels open_ held → (outer ≡ [] → before ≡ false)
       → tag input middle false to called → inside ≡ outer ++ [ called ] → rooted ≡ true
       → seen ≡ earlier ++ [ called ]
-      → depths ≡ levels ++ [ length outer ] → Markup input from to inside rooted seen depths
-  an_empty : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ) (before : Bool)
-      (earlier : List (List ℕ)) (levels : List ℕ) (called : List ℕ)
-      → Markup input from middle inside before earlier levels
+      → depths ≡ levels ++ [ length outer ]
+      → ids ≡ open_ ++ [ length levels ] → texts ≡ held ++ [ [] ] → Markup input from to inside rooted seen depths ids texts
+  an_empty : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} {ids : List ℕ} {texts : List (List ℕ)} (middle : ℕ) (before : Bool)
+      (earlier : List (List ℕ)) (levels : List ℕ) (called : List ℕ) (held : List (List ℕ))
+      → Markup input from middle inside before earlier levels ids held
       → (inside ≡ [] → before ≡ false) → tag input middle true to called → rooted ≡ true
       → seen ≡ earlier ++ [ called ]
-      → depths ≡ levels ++ [ length inside ] → Markup input from to inside rooted seen depths
-  a_closing : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ) (called : List ℕ)
-      → Markup input from middle (inside ++ [ called ]) rooted seen depths → at input middle [ 60, 47 ]
-      → end_tag input middle to called → Markup input from to inside rooted seen depths
-  some_text : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ) (out : List ℕ)
-      (blank : Bool) → Markup input from middle inside rooted seen depths → (inside ≢ [])
+      → depths ≡ levels ++ [ length inside ]
+      → texts ≡ held ++ [ [] ] → Markup input from to inside rooted seen depths ids texts
+  a_closing : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} {ids : List ℕ} {texts : List (List ℕ)} (middle : ℕ) (called : List ℕ) (top : ℕ)
+      → Markup input from middle (inside ++ [ called ]) rooted seen depths (ids ++ [ top ]) texts → at input middle [ 60, 47 ]
+      → end_tag input middle to called → Markup input from to inside rooted seen depths ids texts
+  some_text : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} {ids : List ℕ} {texts : List (List ℕ)} (middle : ℕ) (out : List ℕ)
+      (blank : Bool) (rest : List ℕ) (top : ℕ) (held : List (List ℕ))
+      → Markup input from middle inside rooted seen depths ids held → ids ≡ rest ++ [ top ]
+      → texts ≡ add_text held top out → (inside ≢ [])
       → Content input false 60 middle to out blank
-      → ((c : ℕ) → get_elem? input to ≡ Some c → c ≡ 60) → Markup input from to inside rooted seen depths
-  some_space : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} (middle : ℕ)
-      → Markup input from middle inside rooted seen depths → inside ≡ [] → spaces input middle to
-      → Markup input from to inside rooted seen depths
+      → ((c : ℕ) → get_elem? input to ≡ Some c → c ≡ 60) → Markup input from to inside rooted seen depths ids texts
+  some_space : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} {seen : List (List ℕ)} {depths : List ℕ} {ids : List ℕ} {texts : List (List ℕ)} (middle : ℕ)
+      → Markup input from middle inside rooted seen depths ids texts → inside ≡ [] → spaces input middle to
+      → Markup input from to inside rooted seen depths ids texts
 
 -- A well-formed document of the accepted subset: UTF-8 throughout, an optional byte order mark, an
 -- optional XML declaration, then markup that opens one root element and closes everything it opens,
 -- with elements called `names`, at `depths`, in the order their tags appear.
-abbrev pub well_formed_tree : List ℕ → List (List ℕ) → List ℕ → Type 0
-well_formed_tree input names depths =
+abbrev pub well_formed_tree : List ℕ → List (List ℕ) → List ℕ → List (List ℕ) → Type 0
+well_formed_tree input names depths texts =
     (bounded (length input) input ≡ true) × (marked : ℕ) × ((marked ≡ 0) ⊎ (marked ≡ 3) × at input 0 [ 239, 187, 191 ])
         × (start : ℕ) × declaration input marked start
-        × (stop : ℕ) × (length input ≤ stop) × Markup input start stop [] true names depths
+        × (stop : ℕ) × (length input ≤ stop) × Markup input start stop [] true names depths [] texts
 
 abbrev pub well_formed : List ℕ → Type 0
-well_formed input = (names : List (List ℕ)) × (depths : List ℕ) × well_formed_tree input names depths
+well_formed input =
+    (names : List (List ℕ)) × (depths : List ℕ) × (texts : List (List ℕ))
+        × well_formed_tree input names depths texts
 
 -- ---- The parser's stack, tying the open elements of the document to their names
 
@@ -606,11 +673,11 @@ pub data Opened (document : Document) : List ℕ → List (List ℕ) → Type 0 
       → called ≡ before ++ [ between document.text it.name_start it.name_end ]
       → Opened document open_ called
 
-abbrev pub reading : List ℕ → ℕ → ℕ → Document → List ℕ → List ℕ → Type 0
-reading input start to document depths open_ =
+abbrev pub reading : List ℕ → ℕ → ℕ → Document → List ℕ → List ℕ → List (List ℕ) → Type 0
+reading input start to document depths open_ texts =
     (inside : List (List ℕ)) × (rooted : Bool)
-        × Markup input start to inside rooted (node_names document.text document.nodes) depths
+        × Markup input start to inside rooted (node_names document.text document.nodes) depths open_ texts
         × Opened document open_ inside
         × (rooted ≡ true → 0 < length document.nodes)
         × (rooted ≡ false → length document.nodes ≡ 0)
-        × named_inside document.text document.nodes × shaping depths document.nodes open_
+        × named_inside document.text document.nodes × shaping depths document.nodes open_ × texted texts depths document

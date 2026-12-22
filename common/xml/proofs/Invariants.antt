@@ -100,7 +100,8 @@ is_blank = record {
 
 abbrev pub parse {𝓁} : parse-given {𝓁, _}
 parse = record {
-  loop-pos = λ now. (depths : List ℕ) × reading now.input.now now.start now.pos now.document depths now.open;
+  loop-pos = λ now. (depths : List ℕ) × (texts : List (List ℕ))
+    × reading now.input.now now.start now.pos now.document depths now.open texts;
   loop-pos-measure = λ now. now.n - now.pos;
 }
 abbrev pub has_currency {𝓁} : has_currency-given {𝓁, _}

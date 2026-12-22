@@ -6,9 +6,9 @@ from native.List use length, get_elem?, take, drop, set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, sym, subst, ◌∙◌
-from Rattle.xml.specs use deeper, spans, tree_shaped, shaping, ends_one, ends_same, node_names, named_inside, Markup, begin, a_comment, an_opening, an_empty, a_closing, some_text, some_space, Opened, none_open, also_open, reading, keeps, names_kept, tag, end_tag, comment_body, Content, spaces, at, node_name, name_of_node, name_inside, Attributes, no_attribute, one_attribute, AttributeList, nothing_listed, also_listed, attribute, adds_attribute, adds_element, start_tag, slice, name, adds_element, fresh, names_of, tailed, absent
+from Rattle.xml.specs use add_text, texted, leaf_texts, fields_same, adopted, wrote, deeper, spans, tree_shaped, shaping, ends_one, ends_same, node_names, named_inside, Markup, begin, a_comment, an_opening, an_empty, a_closing, some_text, some_space, Opened, none_open, also_open, reading, keeps, names_kept, tag, end_tag, comment_body, Content, spaces, at, node_name, name_of_node, name_inside, Attributes, no_attribute, one_attribute, AttributeList, nothing_listed, also_listed, attribute, adds_attribute, adds_element, start_tag, slice, name, adds_element, fresh, names_of, tailed, absent
 from Rattle.xml.types use Document, Node, Attribute
-from Rattle.xml.crate.proofs.Lists use slice-front, slice-back, length-append, append-assoc, append-empty, get-within, get-item
+from Rattle.xml.crate.proofs.Lists use slice-empty, take-whole, slice-front, slice-back, length-append, append-assoc, append-empty, get-within, get-item
 
 -- ---- Lists
 
@@ -475,21 +475,415 @@ shaped depths nodes was =
         let closed = was.2 k it got (λ i there. absurd (grind (there)))
         in (closed.0, closed.1) )
 
+-- ---- The text of each element
+
+pub add-length : (texts : List (List ℕ)) (i : ℕ) (out : List ℕ)
+    → length (add_text texts i out) ≡ length texts
+add-length [] i out = refl
+add-length (head ∷ tail) zero out = refl
+add-length (head ∷ tail) (suc i) out = ap suc (add-length tail i out)
+
+pub add-here : (texts : List (List ℕ)) (i : ℕ) (out old : List ℕ) → get_elem? texts i ≡ Some old
+    → get_elem? (add_text texts i out) i ≡ Some (old ++ out)
+add-here [] i out old got = absurd (grind (got))
+add-here (head ∷ tail) zero out old got =
+    let same : head ≡ old = ap (from-some head) got
+    in ap (λ h. Some (h ++ out)) same
+  where
+    from-some : List ℕ → Option (List ℕ) → List ℕ
+    from-some fallback None = fallback
+    from-some _ (Some x) = x
+add-here (head ∷ tail) (suc i) out old got = add-here tail i out old got
+
+pub add-other : (texts : List (List ℕ)) (i k : ℕ) (out : List ℕ) → k ≢ i
+    → get_elem? (add_text texts i out) k ≡ get_elem? texts k
+add-other [] i k out _ = refl
+add-other (head ∷ tail) zero zero out other = absurd (other refl)
+add-other (head ∷ tail) zero (suc k) out other = refl
+add-other (head ∷ tail) (suc i) zero out other = refl
+add-other (head ∷ tail) (suc i) (suc k) out other =
+    add-other tail i k out (λ same. other (ap suc same))
+
+-- A range inside the text is still there, and the same, once more text follows.
+pub still-there : (text more : List ℕ) (from to : ℕ) → to ≤ length text
+    → (to ≤ length (text ++ more)) × (slice (text ++ more) from to ≡ slice text from to)
+still-there text more from to inside =
+    (grind (inside, length-append text more), slice-front text more from to inside)
+
+-- A range up to the end of the text, with what follows it.
+pub drop-into : (text out : List ℕ) (from : ℕ) → from ≤ length text
+    → drop from (text ++ out) ≡ drop from text ++ out
+drop-into [] out zero _ = refl
+drop-into [] out (suc from) below = absurd (grind (below))
+drop-into (head ∷ text) out zero _ = refl
+drop-into (head ∷ text) out (suc from) below = drop-into text out from (grind (below))
+
+-- A range up to the end of the text, with what follows it.
+pub joined : (text out : List ℕ) (from : ℕ) → from ≤ length text
+    → slice (text ++ out) from (length (text ++ out)) ≡ slice text from (length text) ++ out
+joined text out from below =
+    ap (drop from) (take-whole (text ++ out)) ∙ drop-into text out from below
+        ∙ ap (λ front. drop from front ++ out) (sym (take-whole text))
+
+pub get-some : (list : List ℕ) (k : ℕ) → k < length list → (x : ℕ) × (get_elem? list k ≡ Some x)
+get-some [] _ below = absurd omega
+get-some (head ∷ _) zero _ = (head, refl)
+get-some (_ ∷ rest) (suc k) below = get-some rest k omega
+
+abbrev pub nat-of : ℕ → Option ℕ → ℕ
+nat-of fallback None = fallback
+nat-of _ (Some x) = x
+
+abbrev pub node-of : Node → Option Node → Node
+node-of fallback None = fallback
+node-of _ (Some x) = x
+
+pub decide-nat : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
+decide-nat zero zero = inl refl
+decide-nat zero (suc b) = inr (λ no. absurd (grind (no)))
+decide-nat (suc a) zero = inr (λ no. absurd (grind (no)))
+decide-nat (suc a) (suc b) =
+    elim (decide-nat a b)
+        [ inl same ↦ inl (ap suc same) | inr other ↦ inr (λ no. other (grind (no))) ]
+
+pub adopt-set : (nodes : List Node) (i : ℕ) (value old : Node) → get_elem? nodes i ≡ Some old
+    → value.has_children ≡ true → value.text_start ≡ 0 → value.text_end ≡ 0
+    → adopted nodes i (set nodes i value)
+adopt-set nodes i value old listed kids low high k it got =
+    elim (set-get nodes i value k it got)
+        [ inl here ↦
+            let same : value ≡ it = ap (node-of it) here.1
+            in ( old, ap (get_elem? nodes) here.0 ∙ listed
+               , inl ( here.0, ap (λ n. n.has_children) (sym same) ∙ kids
+                     , inl ( ap (λ n. n.text_start) (sym same) ∙ low
+                           , ap (λ n. n.text_end) (sym same) ∙ high ) ) )
+        | inr there ↦ (it, there.1, inr (there.0, refl, refl, refl)) ]
+
+pub adopt-none : (nodes : List Node) (i : ℕ) (old : Node) → get_elem? nodes i ≡ Some old
+    → old.has_children ≡ true → adopted nodes i nodes
+adopt-none nodes i old listed kids k it got =
+    ( it, got, choose (decide-nat k i) )
+  where
+    choose : (k ≡ i) ⊎ (k ≢ i)
+        → (k ≡ i) × (it.has_children ≡ true)
+              × ((it.text_start ≡ 0) × (it.text_end ≡ 0)
+                    ⊎ (it.text_start ≡ it.text_start) × (it.text_end ≡ it.text_end))
+          ⊎ (k ≢ i) × (it.text_start ≡ it.text_start) × (it.text_end ≡ it.text_end)
+              × (it.has_children ≡ it.has_children)
+    choose (inl here) =
+        let same : old ≡ it = ap (node-of it) (sym listed ∙ ap (get_elem? nodes) (sym here) ∙ got)
+        in inl (here, ap (λ n. n.has_children) (sym same) ∙ kids, inr (refl, refl))
+    choose (inr other) = inr (other, refl, refl, refl)
+    node-of : Node → Option Node → Node
+    node-of fallback None = fallback
+    node-of _ (Some x) = x
+
+pub fields-set : (nodes : List Node) (i : ℕ) (value old : Node) → get_elem? nodes i ≡ Some old
+    → value.text_start ≡ old.text_start → value.text_end ≡ old.text_end
+    → value.has_children ≡ old.has_children → fields_same nodes (set nodes i value)
+fields-set nodes i value old listed low high kids k it got =
+    elim (set-get nodes i value k it got)
+        [ inl here ↦
+            let same : value ≡ it = ap (node-of it) here.1
+            in ( old, ap (get_elem? nodes) here.0 ∙ listed
+               , ap (λ n. n.text_start) (sym same) ∙ low
+               , ap (λ n. n.text_end) (sym same) ∙ high
+               , ap (λ n. n.has_children) (sym same) ∙ kids )
+        | inr there ↦ (it, there.1, refl, refl, refl) ]
+
+pub texted-same : (texts : List (List ℕ)) (depths : List ℕ) (before after : Document)
+    → texted texts depths before → fields_same before.nodes after.nodes
+    → length after.nodes ≡ length before.nodes → after.text ≡ before.text
+    → texted texts depths after
+texted-same texts depths before after was same size text =
+    ( size ∙ was.0
+    , λ k it got.
+        let old = same k it got
+        in let held = was.1 k old.0 old.1
+        in let low : it.text_start ≡ old.0.text_start = old.2
+        in let high : it.text_end ≡ old.0.text_end = old.3
+        in let kids : it.has_children ≡ old.0.has_children = old.4
+        in ( grind (held.0, low, high)
+           , grind (held.1, high, ap length text)
+           , λ leaf.
+                held.2 (sym kids ∙ leaf)
+                    ∙ ap (λ t. Some (slice t old.0.text_start old.0.text_end)) (sym text)
+                    ∙ ap (λ a. Some (slice after.text a old.0.text_end)) (sym low)
+                    ∙ ap (λ b. Some (slice after.text it.text_start b)) (sym high)
+           , λ full.
+                let child = held.3 (sym kids ∙ full)
+                in (grind (child.0, size), child.1, child.2, child.3, child.4, child.5) ) )
+
+-- The root has no parent: nothing changes.
+pub texted-read : (texts : List (List ℕ)) (depths : List ℕ) (before after : Document)
+    (node : ℕ) (out : List ℕ) (i : ℕ) (rest : List ℕ)
+    → texted texts depths before → shaping depths before.nodes (rest ++ [ node ])
+    → wrote before node out after → length after.nodes ≡ length before.nodes
+    → texted (add_text texts node out) depths after
+texted-read texts depths before after node out i rest was shape written size =
+    let old = written.0
+    in let listed = written.1
+    in let count : length after.nodes ≡ length (add_text texts node out) =
+            size ∙ was.0 ∙ sym (add-length texts node out)
+    in elim written.2
+        [ inl dropped ↦
+            ( count
+            , λ k it got.
+                let before_ : get_elem? before.nodes k ≡ Some it =
+                        ap (λ l. get_elem? l k) (sym dropped.1) ∙ got
+                in let held = was.1 k it before_
+                in ( held.0
+                   , grind (held.1, ap length dropped.2)
+                   , λ leaf.
+                        let other : k ≢ node =
+                                λ same.
+                                    let one : it ≡ old =
+                                            ap (from-some it)
+                                                (sym before_ ∙ ap (get_elem? before.nodes) same ∙ listed)
+                                    in grind (one, leaf, dropped.0)
+                        in add-other texts node k out other ∙ held.2 leaf
+                            ∙ ap (λ t. Some (slice t it.text_start it.text_end)) (sym dropped.2)
+                   , λ full.
+                        let child = held.3 full
+                        in (grind (child.0, size), child.1, child.2, child.3, child.4, child.5) ) )
+        | inr added ↦
+            let begin_at = added.1
+            in let text : after.text ≡ before.text ++ out = added.3
+            in let now = added.4
+            in let nodes : after.nodes ≡ set before.nodes node now = added.5
+            in ( count
+               , λ k it got.
+                    let longer : length before.text ≤ length after.text =
+                            grind (ap length text, length-append before.text out)
+                    in elim (set-get before.nodes node now k it
+                                (ap (λ l. get_elem? l k) (sym nodes) ∙ got))
+                        [ inl here ↦
+                            let same : now ≡ it = ap (from-some it) here.1
+                            in let low : it.text_start ≡ begin_at =
+                                    ap (λ n. n.text_start) (sym same) ∙ added.6
+                            in let high : it.text_end ≡ length after.text =
+                                    ap (λ n. n.text_end) (sym same) ∙ added.7
+                            in let leaf : it.has_children ≡ false =
+                                    ap (λ n. n.has_children) (sym same) ∙ added.8
+                            in let held = was.1 node old listed
+                            in let start : (begin_at ≤ length before.text)
+                                        × (slice before.text begin_at (length before.text)
+                                            ≡ slice before.text old.text_start old.text_end) =
+                                    elim added.2
+                                        [ inl empty ↦
+                                            ( grind (empty.1)
+                                            , ap (λ a. slice before.text a (length before.text)) empty.1
+                                                ∙ slice-empty before.text (length before.text)
+                                                ∙ sym (slice-empty before.text old.text_end)
+                                                ∙ ap (λ a. slice before.text a old.text_end) (sym empty.0) )
+                                        | inr more ↦
+                                            ( grind (more.0, more.1, held.0)
+                                            , ap (λ a. slice before.text a (length before.text)) more.1
+                                                ∙ ap (λ b. slice before.text old.text_start b)
+                                                    (sym more.0) ) ]
+                            in let value : slice after.text it.text_start it.text_end
+                                        ≡ slice before.text old.text_start old.text_end ++ out =
+                                    ap (λ a. slice after.text a it.text_end) low
+                                        ∙ ap (λ b. slice after.text begin_at b) high
+                                        ∙ ap (λ t. slice t begin_at (length t)) text
+                                        ∙ joined before.text out begin_at start.0
+                                        ∙ ap (λ front. front ++ out) start.1
+                            in let entry = held.2 added.0
+                            in ( grind (low, high, start.0, longer)
+                               , grind (high)
+                               , λ _.
+                                    ap (get_elem? (add_text texts node out)) here.0
+                                        ∙ add-here texts node out
+                                            (slice before.text old.text_start old.text_end) entry
+                                        ∙ ap Some (sym value)
+                               , λ full. absurd (grind (full, leaf)) )
+                        | inr there ↦
+                            let held = was.1 k it there.1
+                            in let kept = still-there before.text out it.text_start it.text_end held.1
+                            in ( held.0
+                               , grind (held.1, longer)
+                               , λ leaf.
+                                    add-other texts node k out there.0 ∙ held.2 leaf
+                                        ∙ ap Some (sym kept.1)
+                                        ∙ ap (λ t. Some (slice t it.text_start it.text_end)) (sym text)
+                               , λ full.
+                                    let child = held.3 full
+                                    in (grind (child.0, size), child.1, child.2, child.3, child.4, child.5) ) ] ) ]
+  where
+    from-some : Node → Option Node → Node
+    from-some fallback None = fallback
+    from-some _ (Some x) = x
+
+-- A node is appended, with no text yet, after nodes of which `parent`, if any, was just given
+-- children.
+pub texted-open : (texts : List (List ℕ)) (depths : List ℕ) (before between_ after : Document)
+    (node : Node) (deep : ℕ) (more : List ℕ)
+    → texted texts depths before
+    → ((k : ℕ) → (it : Node) → get_elem? between_.nodes k ≡ Some it
+          → (was : Node) × (get_elem? before.nodes k ≡ Some was)
+              × (((it.has_children ≡ true)
+                    × ((it.text_start ≡ 0) × (it.text_end ≡ 0)
+                          ⊎ (it.text_start ≡ was.text_start) × (it.text_end ≡ was.text_end))
+                    × (level : ℕ)
+                    × ((next : ℕ) → get_elem? (depths ++ [ deep ]) (k + 1) ≡ Some next → level < next)
+                    × (get_elem? depths k ≡ Some level))
+                ⊎ (it.text_start ≡ was.text_start) × (it.text_end ≡ was.text_end)
+                    × (it.has_children ≡ was.has_children)))
+    → length between_.nodes ≡ length before.nodes → between_.text ≡ before.text
+    → after.nodes ≡ between_.nodes ++ [ node ] → after.text ≡ between_.text ++ more
+    → node.text_start ≡ 0 → node.text_end ≡ 0 → node.has_children ≡ false
+    → length depths ≡ length before.nodes
+    → texted (texts ++ [ [] ]) (depths ++ [ deep ]) after
+texted-open texts depths before between_ after node deep more was changed size same nodes text
+    low0 high0 leaf0 counted =
+    let grown : after.text ≡ before.text ++ more = text ∙ ap (λ t. t ++ more) same
+    in let longer : length before.text ≤ length after.text =
+            grind (ap length grown, length-append before.text more)
+    in let total : length after.nodes ≡ length before.nodes + 1 =
+            grind (ap length nodes, length-both between_.nodes [ node ], size)
+    in ( grind (total, length-both texts [ [] ], was.0)
+       , λ k it got.
+            elim (item-snoc between_.nodes node k it (ap (λ l. get_elem? l k) (sym nodes) ∙ got))
+                [ inl old ↦
+                    let entry = changed k it old
+                    in let held = was.1 k entry.0 entry.1
+                    in let within : k < length before.nodes = at_bound before.nodes k entry.1
+                    in elim entry.2
+                        [ inl parent ↦
+                            let range : (it.text_start ≤ it.text_end)
+                                        × (it.text_end ≤ length after.text) =
+                                    elim parent.1
+                                        [ inl empty ↦ (grind (empty.0, empty.1), grind (empty.1))
+                                        | inr kept ↦
+                                            ( grind (kept.0, kept.1, held.0)
+                                            , grind (kept.1, held.1, longer) ) ]
+                            in ( range.0, range.1
+                               , λ leaf. absurd (grind (leaf, parent.0))
+                               , λ _.
+                                    let inside : k + 1 < length (depths ++ [ deep ]) =
+                                            grind (within, counted, length-both depths [ deep ])
+                                    in let child = get-some (depths ++ [ deep ]) (k + 1) inside
+                                    in ( grind (within, total), parent.2, child.0
+                                       , item-front depths [ deep ] k parent.2 parent.4
+                                       , child.1, parent.3 child.0 child.1 ) )
+                        | inr plain ↦
+                            let high : it.text_end ≤ length before.text = grind (held.1, plain.1)
+                            in let kept = still-there before.text more it.text_start it.text_end high
+                            in ( grind (held.0, plain.0, plain.1)
+                               , grind (high, longer)
+                               , λ leaf.
+                                    item-front texts [ [] ] k
+                                        (slice before.text entry.0.text_start entry.0.text_end)
+                                        (held.2 (sym plain.2 ∙ leaf))
+                                        ∙ ap (λ a. Some (slice before.text a entry.0.text_end))
+                                            (sym plain.0)
+                                        ∙ ap (λ b. Some (slice before.text it.text_start b)) (sym plain.1)
+                                        ∙ ap Some (sym kept.1)
+                                        ∙ ap (λ t. Some (slice t it.text_start it.text_end)) (sym grown)
+                               , λ full.
+                                    let child = held.3 (sym plain.2 ∙ full)
+                                    in ( grind (child.0, total), child.1, child.2
+                                       , item-front depths [ deep ] k child.1 child.3
+                                       , item-front depths [ deep ] (k + 1) child.2 child.4
+                                       , child.5 ) ) ]
+                | inr new ↦
+                    let one : node ≡ it = ap (from-some it) new.0
+                    in let low : it.text_start ≡ 0 = ap (λ n. n.text_start) (sym one) ∙ low0
+                    in let high : it.text_end ≡ 0 = ap (λ n. n.text_end) (sym one) ∙ high0
+                    in let leaf : it.has_children ≡ false = ap (λ n. n.has_children) (sym one) ∙ leaf0
+                    in let at_ : k ≡ length texts = new.1 ∙ size ∙ was.0
+                    in ( grind (low, high)
+                       , grind (high)
+                       , λ _.
+                            ap (get_elem? (texts ++ [ [] ])) at_ ∙ item-last texts []
+                                ∙ ap Some (sym (slice-empty after.text 0))
+                                ∙ ap (λ a. Some (slice after.text a 0)) (sym low)
+                                ∙ ap (λ b. Some (slice after.text it.text_start b)) (sym high)
+                       , λ full. absurd (grind (full, leaf)) ) ] )
+  where
+    from-some : Node → Option Node → Node
+    from-some fallback None = fallback
+    from-some _ (Some x) = x
+
+pub leaves : (texts : List (List ℕ)) (depths : List ℕ) (document : Document)
+    → texted texts depths document → tree_shaped depths document.nodes → leaf_texts texts document
+leaves texts depths document was shape k it got stop =
+    let held = was.1 k it got
+    in choose it.has_children refl held
+  where
+    choose : (kids : Bool) → it.has_children ≡ kids
+        → (it.text_start ≤ it.text_end) × (it.text_end ≤ length document.text)
+            × (it.has_children ≡ false
+                  → get_elem? texts k ≡ Some (slice document.text it.text_start it.text_end))
+            × (it.has_children ≡ true
+                  → (k + 1 < length document.nodes) × (level : ℕ) × (next : ℕ)
+                      × (get_elem? depths k ≡ Some level)
+                      × (get_elem? depths (k + 1) ≡ Some next) × (level < next))
+        → get_elem? texts k ≡ Some (slice document.text it.text_start it.text_end)
+    choose false plain held = held.2 plain
+    choose true full held =
+        let child = held.3 full
+        in let span = shape.1 k it got
+        in let level : child.1 ≡ span.0 = grind (child.3, span.1.0)
+        in let beyond : child.2 ≤ span.0 =
+                span.1.4 child.2 (ap (get_elem? depths) stop ∙ child.4)
+        in absurd (grind (level, beyond, child.5))
+
+-- After `adopt`, the node given children is open, so whatever follows it is deeper.
+pub below-parent : (before between_ : Document) (depths rest : List ℕ) (node : ℕ) (open_ : List ℕ)
+    → open_ ≡ rest ++ [ node ] → shaping depths before.nodes open_
+    → adopted before.nodes node between_.nodes
+    → (k : ℕ) → (it : Node) → get_elem? between_.nodes k ≡ Some it
+    → (was_ : Node) × (get_elem? before.nodes k ≡ Some was_)
+        × (((it.has_children ≡ true)
+              × ((it.text_start ≡ 0) × (it.text_end ≡ 0)
+                    ⊎ (it.text_start ≡ was_.text_start) × (it.text_end ≡ was_.text_end))
+              × (level : ℕ)
+                  × ((next : ℕ) → get_elem? (depths ++ [ length open_ ]) (k + 1) ≡ Some next
+                        → level < next)
+                  × (get_elem? depths k ≡ Some level))
+          ⊎ (it.text_start ≡ was_.text_start) × (it.text_end ≡ was_.text_end)
+              × (it.has_children ≡ was_.has_children))
+below-parent before between_ depths rest node open_ split shape changed k it got =
+    let entry = changed k it got
+    in ( entry.0, entry.1
+       , elim entry.2
+            [ inl parent ↦
+                let at_ : get_elem? open_ (length rest) ≡ Some k =
+                        ap (λ o. get_elem? o (length rest)) split ∙ item-last rest node
+                            ∙ ap Some (sym parent.0)
+                in let top = shape.1 (length rest) k at_
+                in let deeper-next : (next : ℕ)
+                            → get_elem? (depths ++ [ length open_ ]) (k + 1) ≡ Some next
+                            → length rest < next =
+                        λ next there.
+                            elim (item-snoc depths (length open_) (k + 1) next there)
+                                [ inl old ↦ top.1 (k + 1) next omega old
+                                | inr new ↦
+                                    let same : length open_ ≡ next = ap (nat-of next) new.0
+                                    in let size : length open_ ≡ length rest + 1 =
+                                            ap length split ∙ length-both rest [ node ]
+                                    in grind (same, size) ]
+                in inl (parent.1, parent.2, length rest, deeper-next, top.0)
+            | inr other ↦ inr (other.1, other.2, other.3) ] )
+
 -- ---- The steps
 
 pub read-comment : (input : List ℕ) (start pos to : ℕ) (document : Document)
-    (depths open_ : List ℕ) → reading input start pos document depths open_ → at input pos [ 60, 33, 45, 45 ]
-    → comment_body input pos to → reading input start to document depths open_
-read-comment input start pos to document depths open_ was opened body =
-    ( was.0, was.1, a_comment pos was.2 opened body, was.3, was.4, was.5, was.6, was.7 )
+    (depths open_ : List ℕ) (texts : List (List ℕ))
+    → reading input start pos document depths open_ texts → at input pos [ 60, 33, 45, 45 ]
+    → comment_body input pos to → reading input start to document depths open_ texts
+read-comment input start pos to document depths open_ texts was opened body =
+    ( was.0, was.1, a_comment pos was.2 opened body, was.3, was.4, was.5, was.6, was.7, was.8 )
 
 pub read-space : (input : List ℕ) (start pos to : ℕ) (document : Document) (depths : List ℕ)
-    → reading input start pos document depths [] → spaces input pos to
-    → reading input start to document depths []
-read-space input start pos to document depths was blank =
+    (texts : List (List ℕ))
+    → reading input start pos document depths [] texts → spaces input pos to
+    → reading input start to document depths [] texts
+read-space input start pos to document depths texts was blank =
     ( was.0, was.1
     , some_space pos was.2 (nameless document [] was.0 was.3 refl) blank
-    , was.3, was.4, was.5, was.6, was.7 )
+    , was.3, was.4, was.5, was.6, was.7, was.8 )
 
 -- An open element means the root has started.
 pub rooted-open : (document : Document) (rest : List ℕ) (node : ℕ) (called : List (List ℕ))
@@ -518,12 +912,14 @@ still-rooted before after rooted node started held within =
 
 pub read-text : (input : List ℕ) (start pos to : ℕ) (before after : Document) (rest : List ℕ)
     (node : ℕ) (out : List ℕ) (blank : Bool) (depths : List ℕ)
-    → reading input start pos before depths (rest ++ [ node ])
+    (texts : List (List ℕ)) → reading input start pos before depths (rest ++ [ node ]) texts
     → Content input false 60 pos to out blank
     → ((c : ℕ) → get_elem? input to ≡ Some c → c ≡ 60) → keeps before after
     → length after.nodes ≡ length before.nodes → ends_same before.nodes after.nodes
-    → reading input start to after depths (rest ++ [ node ])
-read-text input start pos to before after rest node out blank depths was content stop held size ends =
+    → wrote before node out after
+    → reading input start to after depths (rest ++ [ node ]) (add_text texts node out)
+read-text input start pos to before after rest node out blank depths texts was content stop held size
+    ends written =
     let top = innermost before rest node was.0 was.3
     in let root = rooted-open before rest node was.0 was.1 was.3 was.5
     in let some-open : was.0 ≢ [] =
@@ -532,45 +928,52 @@ read-text input start pos to before after rest node out blank depths was content
     in let grown = still-rooted before after was.1 node root.0 held root.1
     in let same = kept-names before after held size was.6
     in ( was.0, was.1
-       , subst (λ s. Markup input start to was.0 was.1 s depths) (sym same.0)
-            (some_text pos out blank was.2 some-open content stop)
+       , subst (λ s. Markup input start to was.0 was.1 s depths (rest ++ [ node ])
+                    (add_text texts node out)) (sym same.0)
+            (some_text pos out blank rest node texts was.2 refl refl some-open content stop)
        , opened-keeps before after (rest ++ [ node ]) was.0 was.3 held, grown.0, grown.1, same.1
-       , shaping-same depths before.nodes after.nodes (rest ++ [ node ]) was.7 ends size )
+       , shaping-same depths before.nodes after.nodes (rest ++ [ node ]) was.7 ends size
+       , texted-read texts depths before after node out 0 rest was.8 was.7 written size )
 
 -- The name of the innermost open element lies inside the text.
 pub top-inside : (input : List ℕ) (start pos : ℕ) (document : Document) (depths rest : List ℕ)
-    (node : ℕ) → reading input start pos document depths (rest ++ [ node ])
-    → name_inside document node
-top-inside input start pos document depths rest node was it got =
+    (node : ℕ) (texts : List (List ℕ))
+    → reading input start pos document depths (rest ++ [ node ]) texts → name_inside document node
+top-inside input start pos document depths rest node texts was it got =
     let top = innermost document rest node was.0 was.3
     in let same : it ≡ top.1 = grind (got, top.3)
     in ( subst (λ n. n.name_start ≤ n.name_end) (sym same) top.4
        , subst (λ n. n.name_end ≤ length document.text) (sym same) top.5 )
 
 pub read-close : (input : List ℕ) (start pos to : ℕ) (before after : Document) (rest : List ℕ)
-    (node : ℕ) (depths : List ℕ) → reading input start pos before depths (rest ++ [ node ])
+    (node : ℕ) (depths : List ℕ) (texts : List (List ℕ))
+    → reading input start pos before depths (rest ++ [ node ]) texts
     → at input pos [ 60, 47 ]
     → end_tag input pos to (node_name before node) → keeps before after
     → length after.nodes ≡ length before.nodes
     → ends_one before.nodes node (length before.nodes) after.nodes
-    → reading input start to after depths rest
-read-close input start pos to before after rest node depths was closing ended held size one =
+    → fields_same before.nodes after.nodes → after.text ≡ before.text
+    → reading input start to after depths rest texts
+read-close input start pos to before after rest node depths texts was closing ended held size one
+    untouched unwritten =
     let top = innermost before rest node was.0 was.3
     in let root = rooted-open before rest node was.0 was.1 was.3 was.5
     in let called : node_name before node ≡ slice before.text top.1.name_start top.1.name_end =
             ap (name_of_node before) top.3
     in let so-far : Markup input start pos (top.0 ++ [ node_name before node ]) was.1
-                (node_names before.text before.nodes) depths =
+                (node_names before.text before.nodes) depths
+                (rest ++ [ node ]) texts =
             subst (λ names. Markup input start pos names was.1 (node_names before.text before.nodes)
-                    depths)
+                    depths (rest ++ [ node ]) texts)
                 (top.6 ∙ ap (λ n. top.0 ++ [ n ]) (sym called)) was.2
     in let grown = still-rooted before after was.1 node root.0 held root.1
     in let same = kept-names before after held size was.6
     in ( top.0, was.1
-       , subst (λ s. Markup input start to top.0 was.1 s depths) (sym same.0)
-            (a_closing pos (node_name before node) so-far closing ended)
+       , subst (λ s. Markup input start to top.0 was.1 s depths rest texts) (sym same.0)
+            (a_closing pos (node_name before node) node so-far closing ended)
        , opened-keeps before after rest top.0 top.2 held, grown.0, grown.1, same.1
-       , shaping-close depths before.nodes after.nodes rest node was.7 one size )
+       , shaping-close depths before.nodes after.nodes rest node was.7 one size
+       , texted-same texts depths before after was.8 untouched size unwritten )
 
 -- ---- A start tag
 
@@ -600,17 +1003,29 @@ only-text input node from before names to after
              ∙ append-assoc before.text previous.1.0 more ) )
 
 pub read-open : (input : List ℕ) (start pos to : ℕ) (empty : Bool) (before between_ after : Document)
-    (depths open_ : List ℕ) → reading input start pos before depths open_
+    (depths open_ : List ℕ) (texts : List (List ℕ)) → reading input start pos before depths open_ texts
     → (open_ ≡ [] → length before.nodes ≡ 0)
     → get_elem? input pos ≡ Some 60
     → keeps before between_ → length between_.nodes ≡ length before.nodes
-    → ends_same before.nodes between_.nodes
+    → ends_same before.nodes between_.nodes → between_.text ≡ before.text
+    → ((k : ℕ) → (it : Node) → get_elem? between_.nodes k ≡ Some it
+          → (was : Node) × (get_elem? before.nodes k ≡ Some was)
+              × (((it.has_children ≡ true)
+                    × ((it.text_start ≡ 0) × (it.text_end ≡ 0)
+                          ⊎ (it.text_start ≡ was.text_start) × (it.text_end ≡ was.text_end))
+                    × (level : ℕ)
+                    × ((next : ℕ) → get_elem? (depths ++ [ length open_ ]) (k + 1) ≡ Some next
+                          → level < next)
+                    × (get_elem? depths k ≡ Some level))
+                ⊎ (it.text_start ≡ was.text_start) × (it.text_end ≡ was.text_end)
+                    × (it.has_children ≡ was.has_children)))
     → start_tag input pos empty to between_ after
-    → (empty ≡ true → reading input start to after (depths ++ [ length open_ ]) open_)
+    → (empty ≡ true → reading input start to after (depths ++ [ length open_ ]) open_
+            (texts ++ [ [] ]))
         × (empty ≡ false → reading input start to after (depths ++ [ length open_ ])
-            (open_ ++ [ length before.nodes ]))
-read-open input start pos to empty before between_ after depths open_ was top opening adopted size
-    ends read =
+            (open_ ++ [ length before.nodes ]) (texts ++ [ [] ]))
+read-open input start pos to empty before between_ after depths open_ texts was top opening adopted
+    size ends unwritten changed read =
     let name_end = read.0
     in let attributes_end = read.1
     in let close = read.2
@@ -697,20 +1112,26 @@ read-open input start pos to empty before between_ after depths open_ was top op
             subst (λ n. shaping levels n (open_ ++ [ length before.nodes ])) (sym nodes)
                 (subst (λ k. shaping levels (between_.nodes ++ [ it ]) (open_ ++ [ k ])) size
                     (shaping-push depths between_.nodes open_ it adopted-shape))
+    in let counted : length depths ≡ length before.nodes = sym was.7.0
+    in let holds : texted (texts ++ [ [] ]) levels after =
+            texted-open texts depths before between_ after it (length open_) (called ++ effect.1.0)
+                was.8 changed size unwritten nodes longer refl refl refl counted
     in ( λ is-empty.
             ( was.0, true
-            , subst (λ s. Markup input start to was.0 true s levels) (sym all)
-                (an_empty pos was.1 earlier depths called was.2 outermost
-                    (subst (λ e. tag input pos e to called) is-empty shape) refl refl listed-depths)
-            , kept, rooted.0, rooted.1, all-inside, leaf )
+            , subst (λ s. Markup input start to was.0 true s levels open_ (texts ++ [ [] ])) (sym all)
+                (an_empty pos was.1 earlier depths called texts was.2 outermost
+                    (subst (λ e. tag input pos e to called) is-empty shape) refl refl listed-depths refl)
+            , kept, rooted.0, rooted.1, all-inside, leaf, holds )
        , λ not-empty.
             ( was.0 ++ [ called ], true
-            , subst (λ s. Markup input start to (was.0 ++ [ called ]) true s levels) (sym all)
-                (an_opening pos was.0 was.1 earlier depths called was.2 outermost
-                    (subst (λ e. tag input pos e to called) not-empty shape) refl refl refl listed-depths)
+            , subst (λ s. Markup input start to (was.0 ++ [ called ]) true s levels
+                    (open_ ++ [ length before.nodes ]) (texts ++ [ [] ])) (sym all)
+                (an_opening pos was.0 was.1 earlier depths called open_ texts was.2 outermost
+                    (subst (λ e. tag input pos e to called) not-empty shape) refl refl refl listed-depths
+                    (ap (λ k. open_ ++ [ k ]) (sym counted)) refl)
             , also_open open_ was.0 (length before.nodes) it kept found omega inside refl
                 (ap (λ s. was.0 ++ [ s ]) (sym spelled))
-            , rooted.0, rooted.1, all-inside, pushed ) )
+            , rooted.0, rooted.1, all-inside, pushed, holds ) )
   where
     settle : {n : ℕ} (rooted : Bool) → (rooted ≡ true → 0 < n) → n ≡ 0 → rooted ≡ false
     settle true has none =
@@ -730,11 +1151,12 @@ root-started false count none other = other (none refl)
 
 -- The loop keeps the document's parts apart; this puts them back together.
 pub carried : (input : List ℕ) (start to to' : ℕ) (document : Document) (depths open_ open' : List ℕ)
+    (texts : List (List ℕ))
     (nodes : List Node) (attributes : List Attribute) (text : List ℕ)
-    → reading input start to document depths open_ → to' ≡ to → open' ≡ open_ → nodes ≡ document.nodes
+    → reading input start to document depths open_ texts → to' ≡ to → open' ≡ open_ → nodes ≡ document.nodes
     → attributes ≡ document.attributes → text ≡ document.text
-    → reading input start to' record {nodes = nodes; attributes = attributes; text = text} depths open'
-carried input start to to' document depths open_ open' nodes attributes text was at_ still same-nodes
+    → reading input start to' record {nodes = nodes; attributes = attributes; text = text} depths open' texts
+carried input start to to' document depths open_ open' texts nodes attributes text was at_ still same-nodes
     same-attributes same-text =
     let whole : record {nodes = nodes; attributes = attributes; text = text} ≡ document =
             λ i. record
@@ -742,10 +1164,10 @@ carried input start to to' document depths open_ open' nodes attributes text was
                 ; attributes = same-attributes i
                 ; text = same-text i
                 }
-    in subst (λ t. reading input start t record {nodes = nodes; attributes = attributes; text = text} depths open')
+    in subst (λ t. reading input start t record {nodes = nodes; attributes = attributes; text = text} depths open' texts)
         (sym at_)
-        (subst (λ d. reading input start to d depths open') (sym whole)
-            (subst (λ o. reading input start to document depths o) (sym still) was))
+        (subst (λ d. reading input start to d depths open' texts) (sym whole)
+            (subst (λ o. reading input start to document depths o texts) (sym still) was))
 
 pub split-at : (list : List ℕ) (count value : ℕ) → length list ≡ suc count
     → get_elem? list count ≡ Some value → list ≡ take count list ++ [ value ]

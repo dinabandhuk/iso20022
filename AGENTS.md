@@ -49,9 +49,10 @@ named by the set's `trace` attribute.
   the input alone). Also proved: the tree's elements are exactly the input's
   opening and empty tags, in order, under the names as written, and each
   node's `end` closes exactly the elements nested inside it
-  (`well_formed_tree` and `tree_shaped`, over each tag's depth). Not proved:
-  that every good document is accepted, or that the tree's text and attribute
-  values match the input; its tests run
+  (`well_formed_tree` and `tree_shaped`, over each tag's depth), and every leaf
+  element's text is its character data with references replaced
+  (`leaf_texts`). Not proved: that every good document is accepted, or that the
+  tree's attributes match the input; its tests run
   (`bazel test //common/xml:xml_test`) for those. The
   structure check is proved: when `conforms` accepts, every element has a type
   from the table (the root, type 0) and either is a leaf with no elements or has
