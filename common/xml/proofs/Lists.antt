@@ -1,11 +1,11 @@
 -- Facts about the tag lists that the content-model matcher is proved with.
 
-from Prim.Native.Nat use suc, zero, ℕ
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
 from RattleGenerated.Prelude use List, [], Option, Some, None, take, drop, refl, ◌∷◌, ◌≡◌, ◌++◌
 from native.List use length, replicate, get_elem?
 from std.Path use ap, ◌∙◌
 from Rattle.core.crate.declarations use slice-RefSlice-Value
-from Rattle.xml.specs use names
+from Rattle.xml.specs use names, all_above
 
 pub names-length : (tags : List (slice-RefSlice-Value ℕ)) → length (names tags) ≡ length tags
 names-length [] = refl
@@ -37,3 +37,18 @@ pub names-snoc : (tags : List (slice-RefSlice-Value ℕ)) (tag : slice-RefSlice-
 unfolding names
 names-snoc [] _ = refl
 names-snoc (head ∷ rest) tag = ap (λ xs. head.now ∷ xs) (names-snoc rest tag)
+
+pub above-snoc : (bound : ℕ) (list : List ℕ) (index : ℕ) → all_above bound list → bound < index
+    → all_above bound (list ++ [ index ])
+above-snoc _ [] _ _ above = (above, tt)
+above-snoc bound (_ ∷ rest) index held above = (held.0, above-snoc bound rest index held.1 above)
+
+pub replicate-snoc : (n : ℕ) (x : ℕ) → replicate n x ++ [ x ] ≡ replicate (suc n) x
+unfolding replicate
+replicate-snoc zero _ = refl
+replicate-snoc (suc n) x = ap (λ xs. x ∷ xs) (replicate-snoc n x)
+
+pub first-of-replicate : (n : ℕ) → 0 < n → get_elem? {A = ℕ} (replicate n 0) 0 ≡ Some 0
+unfolding replicate
+first-of-replicate zero positive = absurd omega
+first-of-replicate (suc _) _ = refl

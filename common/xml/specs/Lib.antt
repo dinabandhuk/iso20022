@@ -2,10 +2,10 @@
 -- are each field's tag in turn, repeated a number of times within the field's bounds.
 
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use List, [], Option, Some, take, drop, cond, leb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use List, [], Option, Some, take, drop, cond, leb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌<◌, ◌≤◌, ⊤, Bool, false, true, ◌≢◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from native.List use length, replicate, get_elem?
 from Rattle.core.specs.Sequences.Slice use between
-from Rattle.xml.types use Field, Document, Node
+from Rattle.xml.types use Field, Document, Node, «Type» as ContentType
 from Rattle.core.crate.declarations use slice-RefSlice-Value
 from RattleOwnership.References use RefValue
 
@@ -55,3 +55,34 @@ children_named document node names =
 -- The `count` fields from `first` on.
 abbrev pub fields_of : ℕ → ℕ → List Field → List Field
 fields_of first count fields = take count (drop first fields)
+
+-- Every index in the list is past `bound`.
+abbrev pub all_above : ℕ → List ℕ → Type 0
+all_above _ [] = ⊤
+all_above bound (index ∷ rest) = (bound < index) × all_above bound rest
+
+-- The two lists agree up to and including position `bound`.
+abbrev pub same_upto : ℕ → List ℕ → List ℕ → Type 0
+same_upto bound after before = (k : ℕ) → k ≤ bound → get_elem? after k ≡ get_elem? before k
+
+-- Element `node` has the content that type `of` allows: no elements for a leaf; otherwise its
+-- direct children are a sequence, or a choice, of the type's fields.
+abbrev pub content : Document → List Field → ℕ → ContentType → Type 0
+content document fields node of =
+    ((of.count ≡ 0 → (it : Node) → get_elem? document.nodes node ≡ Some it → it.has_children ≡ false)
+    × (of.count ≢ 0 → of.choice ≡ false
+        → (names : List (List ℕ)) × children_named document node names
+            × follows (fields_of of.first of.count fields) names)
+    × (of.count ≢ 0 → of.choice ≡ true
+        → (names : List (List ℕ)) × children_named document node names
+            × chosen (fields_of of.first of.count fields) names))
+
+abbrev pub satisfies : Document → List ContentType → List Field → ℕ → ℕ → Type 0
+satisfies document table fields node index =
+    (of : ContentType) × (get_elem? table index ≡ Some of) × content document fields node of
+
+-- Each of the first `count` elements satisfies the type recorded for it.
+abbrev pub satisfied_upto : Document → List ContentType → List Field → List ℕ → ℕ → Type 0
+satisfied_upto document table fields types count =
+    (node : ℕ) → node < count → (index : ℕ) → get_elem? types node ≡ Some index
+        → satisfies document table fields node index

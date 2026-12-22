@@ -7,12 +7,13 @@
 //! other than white space). Namespace prefixes are part of a name; nothing resolves them.
 //!
 //! [`parse`] is proved not to panic and to terminate. What it returns isn't specified yet.
-//! For each element that [`conforms`] checks, the step that matches its children is proved to accept
-//! only when the element's direct children are what its content model allows (`specs/Lib.antt`).
-//! That `conforms` runs it on every element with the right type isn't proved.
+//! When [`conforms`] accepts, it is proved that every element has been given a type from the table,
+//! the root type 0, and that each element's direct children are what its type allows
+//! (`satisfied_upto` in `specs/Lib.antt`). Not proved: that a child's type is the one its parent's
+//! field names, and the attribute rules.
 
 /// An element. Ranges are into [`Document::text`].
-ghost { from native.List use replicate, get_elem? };
+ghost { from native.List use replicate, get_elem?, length };
 
 #[derive(Clone, Copy)]
 pub struct Node {
@@ -487,7 +488,9 @@ pub struct Field<'a> {
 
 /// Whether element `node` is called `tag`.
 #[total]
-pub fn has_tag(document: &Document, node: usize, tag: &[u8]) -> bool {
+pub fn has_tag(document: &Document, node: usize, tag: &[u8]) -> bool
+    ensures in_range { result ≡ true → node < length document.now.nodes }
+{
     if node >= document.nodes.len() {
         return false;
     }
@@ -611,6 +614,8 @@ fn children_fit(
     fields: &[Field<'_>],
     types: &mut Vec<usize>,
 ) -> bool
+    ensures same_length { length types.new ≡ length types.old }
+    ensures earlier_kept { specs.same_upto node types.new types.old }
     ensures in_order {
         result ≡ true → of.choice ≡ false
             → (names : List (List ℕ)) × specs.children_named document.now node names
@@ -674,7 +679,14 @@ pub fn conforms(
     root: &[u8],
     table: &[Type],
     fields: &[Field<'_>],
-) -> Option<Vec<usize>> {
+) -> Option<Vec<usize>>
+    ensures every {
+        (types : List ℕ) → result ≡ Some types
+            → (length types ≡ length document.now.nodes)
+                × (get_elem? types 0 ≡ Some 0)
+                × specs.satisfied_upto document.now table.now fields.now types (length document.now.nodes)
+    }
+{
     let n = document.nodes.len();
     if !has_tag(document, 0, root) {
         return None;
