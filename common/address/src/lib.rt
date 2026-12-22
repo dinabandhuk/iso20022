@@ -41,6 +41,23 @@ pub struct PostalAddress<'a> {
     pub lines: &'a [&'a [u8]],
 }
 
+/// `NameAndAddress18`: both parts mandatory.
+#[derive(Clone, Copy)]
+pub struct NameAndAddress<'a> {
+    pub name: &'a [u8],
+    pub address: PostalAddress<'a>,
+}
+
+#[total]
+pub fn is_valid_named(value: Option<NameAndAddress<'_>>) -> bool
+    ensures { result ≡ specs.named value }
+{
+    match value {
+        None => true,
+        Some(it) => text::is_bounded(it.name, 140) && is_valid(it.address),
+    }
+}
+
 #[total]
 pub fn no_address<'a>() -> PostalAddress<'a>
     ensures {
@@ -499,4 +516,34 @@ fn punctuation_at_position_2_of_the_identification_is_invalid() {
 #[total]
 fn punctuation_at_position_3_of_the_identification_is_invalid() {
     assert!(!is_valid(PostalAddress { address_type: Some(AddressType::Proprietary(GenericIdentification { identification: b"a1Z-", issuer: b"a", scheme_name: None })), ..no_address() }));
+}
+
+#[test]
+#[total]
+fn named_address_is_valid() {
+    assert!(is_valid_named(Some(NameAndAddress { name: b"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111", address: no_address() })));
+}
+
+#[test]
+#[total]
+fn absent_named_address_is_valid() {
+    assert!(is_valid_named(None));
+}
+
+#[test]
+#[total]
+fn empty_name_is_invalid() {
+    assert!(!is_valid_named(Some(NameAndAddress { name: b"", address: no_address() })));
+}
+
+#[test]
+#[total]
+fn long_name_is_invalid() {
+    assert!(!is_valid_named(Some(NameAndAddress { name: b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111", address: no_address() })));
+}
+
+#[test]
+#[total]
+fn named_address_checks_the_address() {
+    assert!(!is_valid_named(Some(NameAndAddress { name: b"a", address: PostalAddress { country: Some(b"c"), ..no_address() } })));
 }

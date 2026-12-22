@@ -227,6 +227,16 @@ Where the text below speaks of an agent's `BICFI` slice, this replaces it.
 `ChargesAccountAgentRule` (the charges agent is a branch of the debtor
 agent) isn't checked: what counts as the same agent needs a decision.
 
+`PaymentMethod` (`CHK`, `TRF`, `TRA`; in `PaymentDetails`, and
+`no_payment_details` is a transfer) carries the cheque rules, checked at
+payment-instruction level: a cheque has no `CreditorAccount`, only a cheque
+has a `ChequeInstruction`, a transfer needs a `Creditor` or a
+`CreditorAccount`, and the delivery code decides whether a `CreditorAgent`
+must or must not be there. `ChequeFromGuideline` is guidance and isn't
+checked. `ChequeFrom`, `DeliverTo` and the remittance location's address are
+`common/address`'s `NameAndAddress`. This replaces what the text here says
+about `PaymentMethod` and the cheque rules being left out.
+
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by
 `common/iban`, or `Other`: 1 to 34 characters with optional scheme name and

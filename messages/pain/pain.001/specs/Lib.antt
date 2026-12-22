@@ -1,6 +1,6 @@
 from Prim.Native.Nat use ℕ
 from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
-from Rattle.address.types use PostalAddress
+from Rattle.address.types use NameAndAddress, PostalAddress
 from Rattle.agent.types use Agent
 from Rattle.pain001.types use Amount, Party, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TaxAuthorisation, TransactionDetails, Every
 from RattleOwnership.References use RefValue
@@ -415,7 +415,9 @@ electronic_address None = true
 electronic_address (Some address) = Rattle.text.specs.bounded 2048 address.now
 
 abbrev pub location_data : RemittanceLocationData → Bool
-location_data it = location_method it.method.now && electronic_address it.electronic_address
+location_data it =
+    location_method it.method.now && electronic_address it.electronic_address
+        && Rattle.address.specs.named it.postal_address
 
 abbrev pub location_data_fold : Bool → List RemittanceLocationData → Bool
 location_data_fold ok [] = ok
@@ -502,6 +504,8 @@ valid_transaction_details it =
         && cheque_type it.cheque_type
         && priority it.cheque_instruction_priority
         && delivery_method it.cheque_delivery_method
+        && Rattle.address.specs.named it.cheque_from
+        && Rattle.address.specs.named it.cheque_deliver_to
 
 abbrev pub chqb_rule : List CreditorAgentInstruction → Option CashAccount → Bool
 chqb_rule _ None = true
@@ -624,6 +628,58 @@ valid_credit_transfer
 abbrev pub valid_requested_execution_date : Bool → List ℕ → Bool
 valid_requested_execution_date is_datetime s =
     cond is_datetime (Rattle.datetime.specs.valid s) (Rattle.date.specs.valid s)
+
+abbrev pub three : ℕ → ℕ → ℕ → List ℕ → Bool
+three a b c s = eqb (length s) 3 && eqb (get_or s 0 0) a && eqb (get_or s 1 0) b && eqb (get_or s 2 0) c
+
+abbrev pub given_value : Option (RefValue (List ℕ)) → Bool
+given_value None = false
+given_value (Some _) = true
+
+abbrev pub given_choice : Option CodeOrProprietary → Bool
+given_choice None = false
+given_choice (Some _) = true
+
+abbrev pub given_named : Option NameAndAddress → Bool
+given_named None = false
+given_named (Some _) = true
+
+abbrev pub given_address : Option PostalAddress → Bool
+given_address None = false
+given_address (Some _) = true
+
+abbrev pub cheque_details : TransactionDetails → Bool
+cheque_details it =
+    given_value it.cheque_type || given_value it.cheque_instruction_priority
+        || given_choice it.cheque_delivery_method || leb 1 (length it.cheque_memo_fields.now)
+        || leb 1 (length it.cheque_signatures.now) || given_named it.cheque_from
+        || given_named it.cheque_deliver_to
+
+-- MLFA, CRFA, RGFA, PUFA
+abbrev pub to_agent : List ℕ → Bool
+to_agent code =
+    word 77 76 70 65 code || word 67 82 70 65 code || word 82 71 70 65 code || word 80 85 70 65 code
+
+abbrev pub delivery_rule : Option CodeOrProprietary → Bool → Bool
+delivery_rule None agent = cond agent false true
+delivery_rule (Some (Code code)) agent = cond (to_agent code.now) agent (cond agent false true)
+delivery_rule (Some (Proprietary _)) _ = true
+
+-- CHK, TRF, TRA
+abbrev pub payment_method_rules : List ℕ → Bool → Bool → Bool → Bool → Option CodeOrProprietary → Bool
+payment_method_rules method creditor account agent cheque delivery =
+    cond (three 67 72 75 method)
+        (cond account false true && delivery_rule delivery agent)
+        ((three 84 82 70 method || three 84 82 65 method) && cond cheque false true
+            && (creditor || account))
+
+abbrev pub has_party : Party → Bool
+has_party party =
+    given_value party.name || given_address party.postal_address || given_value party.country_of_residence
+
+abbrev pub has_account : Option CashAccount → Bool
+has_account None = false
+has_account (Some _) = true
 
 abbrev pub valid_payment_instruction :
     List ℕ → Bool → List ℕ → Bool → List ℕ → Bool →
@@ -751,6 +807,10 @@ valid_payment_instruction
             cheque_maturity_date_present cheque_maturity_date transaction
         && charge_bearer payment.charge_bearer
         && charge_bearer_once payment.charge_bearer transaction.charge_bearer
+        && payment_method_rules payment.method.now (has_party creditor) (has_account creditor_account)
+            (present creditor_agent)
+            (cheque_number_present || forms_code_present || regional_clearing_zone_present || print_location_present || cheque_maturity_date_present || cheque_details transaction)
+            transaction.cheque_delivery_method
 
 abbrev pub valid_group_header :
     List ℕ → List ℕ → List ℕ → Bool → List ℕ → Party →

@@ -2,7 +2,7 @@ from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
 from native.List use get_or, length
 from RattleOwnership.References use RefValue
-from Rattle.address.types use AddressType, Code, GenericIdentification, PostalAddress, Proprietary
+from Rattle.address.types use AddressType, Code, GenericIdentification, NameAndAddress, PostalAddress, Proprietary
 
 abbrev pub word : ℕ → ℕ → ℕ → ℕ → List ℕ → Bool
 word a b c d s =
@@ -64,3 +64,7 @@ valid it =
         && optional 35 it.country_sub_division
         && country it.country
         && Rattle.text.specs.all_bounded 7 70 it.lines.now
+
+abbrev pub named : Option NameAndAddress → Bool
+named None = true
+named (Some it) = Rattle.text.specs.bounded 140 it.name.now && valid it.address
