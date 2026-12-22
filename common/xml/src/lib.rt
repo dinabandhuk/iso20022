@@ -556,6 +556,9 @@ fn end_tag(input: &[u8], start: usize, node: usize, document: &mut Document) -> 
             → specs.end_tag input.now start end (specs.node_name document.old node)
     }
     ensures kept { (end : ℕ) → result ≡ Some end → specs.keeps document.old document.new }
+    ensures same_size {
+        (end : ℕ) → result ≡ Some end → length document.new.nodes ≡ length document.old.nodes
+    }
 {
     let mark = document.text.len();
     let mut pos = name(input, start.checked_add(2)?, &mut document.text)?;
@@ -623,6 +626,9 @@ fn content(input: &[u8], start: usize, node: usize, document: &mut Document) -> 
             → (out : List ℕ) × (blank : Bool) × specs.Content input.now false 60 start end out blank
                 × ((c : ℕ) → get_elem? input.now end ≡ Some c → c ≡ 60)
                 × specs.keeps document.old document.new
+    }
+    ensures same_size {
+        (end : ℕ) → result ≡ Some end → length document.new.nodes ≡ length document.old.nodes
     }
 {
     if node >= document.nodes.len() {
@@ -1027,6 +1033,10 @@ pub fn parse(input: &[u8]) -> Option<Document>
     ensures accepted {
         (document : types.Document) → result ≡ Some document
             → specs.well_formed input.now
+    }
+    ensures named {
+        (document : types.Document) → result ≡ Some document
+            → specs.well_formed_naming input.now (specs.node_names document.text document.nodes)
     }
 {
     let n = input.len();

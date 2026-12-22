@@ -46,9 +46,11 @@ named by the set's `trace` attribute.
   panic and to terminate, and to accept only well-formed input: UTF-8, then tags
   that close by name, with no repeated attribute, around exactly one root
   (`well_formed`, a token grammar transcribing XML 1.0's productions, stated on
-  the input alone). Not proved: that every good document is accepted, or that
-  the tree returned matches the input; its tests run (`bazel test //common/xml:xml_test`)
-  for those. The
+  the input alone). Also proved: the tree's elements are exactly the input's
+  opening and empty tags, in order, under the names as written
+  (`well_formed_naming`). Not proved: that every good document is accepted, or
+  that the tree's nesting, text and attributes match the input; its tests run
+  (`bazel test //common/xml:xml_test`) for those. The
   structure check is proved: when `conforms` accepts, every element has a type
   from the table (the root, type 0) and either is a leaf with no elements or has
   direct children that are each field's tag in turn, within
