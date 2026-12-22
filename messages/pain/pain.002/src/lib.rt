@@ -23,7 +23,65 @@ pub struct CountPerStatus<'a> {
     pub control_sum: Option<&'a [u8]>,
 }
 
-/// `PaymentTransaction178`, its simple fields and status reasons.
+/// `ActiveOrHistoricCurrencyAndAmount` and `ActiveCurrencyAndAmount`, which have the same limits.
+#[derive(Clone, Copy)]
+pub struct Money<'a> {
+    pub number: &'a [u8],
+    pub currency: &'a [u8],
+}
+
+/// `ChargeType3Choice`.
+#[derive(Clone, Copy)]
+pub enum ChargeType<'a> {
+    Code(&'a [u8]),
+    /// `GenericIdentification3`.
+    Proprietary { identification: &'a [u8], issuer: Option<&'a [u8]> },
+}
+
+/// `Charges16`.
+#[derive(Clone, Copy)]
+pub struct Charge<'a> {
+    pub amount: Money<'a>,
+    pub agent: Agent<'a>,
+    pub kind: Option<ChargeType<'a>>,
+}
+
+/// `DateAndDateTime2Choice`.
+#[derive(Clone, Copy)]
+pub enum DateOrDateTime<'a> {
+    OnDate(&'a [u8]),
+    AtDateTime(&'a [u8]),
+}
+
+/// `CurrencyExchange13`.
+#[derive(Clone, Copy)]
+pub struct CurrencyExchange<'a> {
+    pub source: &'a [u8],
+    pub target: &'a [u8],
+    /// `BaseOneRate`.
+    pub rate: &'a [u8],
+    pub unit: Option<&'a [u8]>,
+}
+
+/// `TrackerRecord5`.
+#[derive(Clone, Copy)]
+pub struct TrackerRecord<'a> {
+    pub agent: Agent<'a>,
+    /// `ChargeBearerType1Code`: `DEBT`, `CRED`, `SHAR` or `SLEV`.
+    pub charge_bearer: Option<&'a [u8]>,
+    pub charges: Option<Money<'a>>,
+    pub exchange: Option<CurrencyExchange<'a>>,
+}
+
+/// `TrackerData7`, with at least one record.
+#[derive(Clone, Copy)]
+pub struct Tracker<'a> {
+    pub confirmed_date: DateOrDateTime<'a>,
+    pub confirmed_amount: Money<'a>,
+    pub records: &'a [TrackerRecord<'a>],
+}
+
+/// `PaymentTransaction178`, without `OriginalTransactionReference` and `SupplementaryData`.
 #[derive(Clone, Copy)]
 pub struct TransactionStatus<'a> {
     pub status_identification: Option<&'a [u8]>,
@@ -32,6 +90,8 @@ pub struct TransactionStatus<'a> {
     pub original_uetr: Option<&'a [u8]>,
     pub status: Option<&'a [u8]>,
     pub reasons: &'a [StatusReason<'a>],
+    pub charges: &'a [Charge<'a>],
+    pub tracker: Option<Tracker<'a>>,
     pub acceptance_date_time: Option<&'a [u8]>,
     pub account_servicer_reference: Option<&'a [u8]>,
     pub clearing_system_reference: Option<&'a [u8]>,
@@ -120,6 +180,8 @@ pub fn no_transaction<'a>() -> TransactionStatus<'a>
             × (result.original_uetr ≡ None)
             × (result.status ≡ None)
             × (result.reasons.now ≡ [])
+            × (result.charges.now ≡ [])
+            × (result.tracker ≡ None)
             × (result.acceptance_date_time ≡ None)
             × (result.account_servicer_reference ≡ None)
             × (result.clearing_system_reference ≡ None)
@@ -132,6 +194,8 @@ pub fn no_transaction<'a>() -> TransactionStatus<'a>
         original_uetr: None,
         status: None,
         reasons: &[],
+        charges: &[],
+        tracker: None,
         acceptance_date_time: None,
         account_servicer_reference: None,
         clearing_system_reference: None,
@@ -437,6 +501,137 @@ fn are_counts(items: &[CountPerStatus<'_>]) -> bool
 }
 
 #[total]
+fn is_money(value: Money<'_>) -> bool
+    ensures { result ≡ specs.money value }
+{
+    amount::is_valid(value.number) && currency::is_valid(value.currency)
+}
+
+#[total]
+fn is_optional_money(value: Option<Money<'_>>) -> bool
+    ensures { result ≡ specs.optional_money value }
+{
+    match value {
+        None => true,
+        Some(it) => is_money(it),
+    }
+}
+
+#[total]
+fn is_charge_type(value: Option<ChargeType<'_>>) -> bool
+    ensures { result ≡ specs.charge_type value }
+{
+    match value {
+        None => true,
+        Some(ChargeType::Code(code)) => text::is_bounded(code, 4),
+        Some(ChargeType::Proprietary { identification, issuer }) => {
+            text::is_bounded(identification, 35) && is_optional_text35(issuer)
+        }
+    }
+}
+
+#[total]
+fn is_charge(value: Charge<'_>) -> bool
+    ensures { result ≡ specs.charge value }
+{
+    is_money(value.amount) && agent::is_valid(value.agent) && is_charge_type(value.kind)
+}
+
+#[total]
+fn are_charges(items: &[Charge<'_>]) -> bool
+    ensures { result ≡ specs.charges true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_charge(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_date_or_date_time(value: DateOrDateTime<'_>) -> bool
+    ensures { result ≡ specs.date_or_date_time value }
+{
+    match value {
+        DateOrDateTime::OnDate(it) => date::is_valid(it),
+        DateOrDateTime::AtDateTime(it) => datetime::is_valid(it),
+    }
+}
+
+#[total]
+fn is_optional_bearer(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.bearer value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_word(it, b'D', b'E', b'B', b'T')
+                || is_word(it, b'C', b'R', b'E', b'D')
+                || is_word(it, b'S', b'H', b'A', b'R')
+                || is_word(it, b'S', b'L', b'E', b'V')
+        }
+    }
+}
+
+#[total]
+fn is_optional_exchange(value: Option<CurrencyExchange<'_>>) -> bool
+    ensures { result ≡ specs.exchange value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            currency::is_valid(it.source)
+                && currency::is_valid(it.target)
+                && decimal::is_valid(it.rate, 11, 10)
+                && (match it.unit {
+                    None => true,
+                    Some(code) => currency::is_valid(code),
+                })
+        }
+    }
+}
+
+#[total]
+fn is_record(value: TrackerRecord<'_>) -> bool
+    ensures { result ≡ specs.tracker_record value }
+{
+    agent::is_valid(value.agent)
+        && is_optional_bearer(value.charge_bearer)
+        && is_optional_money(value.charges)
+        && is_optional_exchange(value.exchange)
+}
+
+#[total]
+fn are_records(items: &[TrackerRecord<'_>]) -> bool
+    ensures { result ≡ specs.records true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_record(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_optional_tracker(value: Option<Tracker<'_>>) -> bool
+    ensures { result ≡ specs.tracker value }
+{
+    match value {
+        None => true,
+        Some(it) => {
+            is_date_or_date_time(it.confirmed_date)
+                && is_money(it.confirmed_amount)
+                && it.records.len() != 0
+                && are_records(it.records)
+        }
+    }
+}
+
+#[total]
 pub fn is_valid_transaction(value: TransactionStatus<'_>) -> bool
     ensures { result ≡ specs.valid_transaction value }
 {
@@ -446,6 +641,8 @@ pub fn is_valid_transaction(value: TransactionStatus<'_>) -> bool
         && is_optional_uetr(value.original_uetr)
         && is_optional_status(value.status)
         && are_reasons(value.reasons)
+        && are_charges(value.charges)
+        && is_optional_tracker(value.tracker)
         && is_optional_datetime(value.acceptance_date_time)
         && is_optional_text35(value.account_servicer_reference)
         && is_optional_text35(value.clearing_system_reference)
@@ -975,4 +1172,97 @@ fn rcvd_payment_with_silent_transaction_is_valid() {
 #[total]
 fn rjct_payment_with_silent_transaction_is_valid() {
     assert!(is_valid_payment(OriginalPayment { status: Some(b"RJCT"), transactions: &[no_transaction()], ..payment_of(b"PMT-1") }));
+}
+
+#[test]
+#[total]
+fn tracker_with_a_record_is_valid() {
+    let status = TransactionStatus {
+        tracker: Some(Tracker {
+            confirmed_date: DateOrDateTime::OnDate(b"2023-06-15"),
+            confirmed_amount: Money { number: b"100.00", currency: b"EUR" },
+            records: &[TrackerRecord {
+                agent: agent::by_bic(b"DEUTDEFF"),
+                charge_bearer: Some(b"SHAR"),
+                charges: Some(Money { number: b"1.5", currency: b"EUR" }),
+                exchange: Some(CurrencyExchange { source: b"EUR", target: b"USD", rate: b"1.0512345678", unit: None }),
+            }],
+        }),
+        ..no_transaction()
+    };
+    assert!(is_valid_transaction(status));
+}
+
+#[test]
+#[total]
+fn tracker_without_a_record_is_invalid() {
+    let status = TransactionStatus {
+        tracker: Some(Tracker {
+            confirmed_date: DateOrDateTime::OnDate(b"2023-06-15"),
+            confirmed_amount: Money { number: b"100.00", currency: b"EUR" },
+            records: &[],
+        }),
+        ..no_transaction()
+    };
+    assert!(!is_valid_transaction(status));
+}
+
+#[test]
+#[total]
+fn unknown_charge_bearer_is_invalid() {
+    let status = TransactionStatus {
+        tracker: Some(Tracker {
+            confirmed_date: DateOrDateTime::OnDate(b"2023-06-15"),
+            confirmed_amount: Money { number: b"100.00", currency: b"EUR" },
+            records: &[TrackerRecord {
+                agent: agent::by_bic(b"DEUTDEFF"),
+                charge_bearer: Some(b"HALF"),
+                charges: Some(Money { number: b"1.5", currency: b"EUR" }),
+                exchange: Some(CurrencyExchange { source: b"EUR", target: b"USD", rate: b"1", unit: None }),
+            }],
+        }),
+        ..no_transaction()
+    };
+    assert!(!is_valid_transaction(status));
+}
+
+#[test]
+#[total]
+fn exchange_rate_with_eleven_decimals_is_invalid() {
+    let status = TransactionStatus {
+        tracker: Some(Tracker {
+            confirmed_date: DateOrDateTime::OnDate(b"2023-06-15"),
+            confirmed_amount: Money { number: b"100.00", currency: b"EUR" },
+            records: &[TrackerRecord {
+                agent: agent::by_bic(b"DEUTDEFF"),
+                charge_bearer: Some(b"DEBT"),
+                charges: Some(Money { number: b"1.5", currency: b"EUR" }),
+                exchange: Some(CurrencyExchange { source: b"EUR", target: b"USD", rate: b"0.12345678901", unit: None }),
+            }],
+        }),
+        ..no_transaction()
+    };
+    assert!(!is_valid_transaction(status));
+}
+
+#[test]
+#[total]
+fn charge_in_a_bad_currency_is_invalid() {
+    let charge = Charge {
+        amount: Money { number: b"2.50", currency: b"eur" },
+        agent: agent::by_bic(b"DEUTDEFF"),
+        kind: Some(ChargeType::Code(b"BRKF")),
+    };
+    assert!(!is_valid_transaction(TransactionStatus { charges: &[charge], ..no_transaction() }));
+}
+
+#[test]
+#[total]
+fn charge_is_valid() {
+    let charge = Charge {
+        amount: Money { number: b"2.50", currency: b"EUR" },
+        agent: agent::by_bic(b"DEUTDEFF"),
+        kind: Some(ChargeType::Code(b"BRKF")),
+    };
+    assert!(is_valid_transaction(TransactionStatus { charges: &[charge], ..no_transaction() }));
 }

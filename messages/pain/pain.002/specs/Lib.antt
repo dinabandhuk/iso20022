@@ -1,7 +1,7 @@
 from Prim.Native.Nat use ℕ
 from Rattle.account.types use Code, CodeOrProprietary, Proprietary
 from Rattle.party.types use Party
-from Rattle.pain002.types use CountPerStatus, GroupHeader, Message, OriginalGroup, OriginalPayment, StatusReason, TransactionStatus
+from Rattle.pain002.types use Charge, ChargeType, CurrencyExchange, DateOrDateTime, Money, OnDate, AtDateTime, Tracker, TrackerRecord, CountPerStatus, GroupHeader, Message, OriginalGroup, OriginalPayment, StatusReason, TransactionStatus
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
 from native.List use get_or, length
@@ -103,11 +103,68 @@ abbrev pub counts : Bool → List CountPerStatus → Bool
 counts ok [] = ok
 counts ok (it ∷ rest) = counts (cond (count_per_status it) ok false) rest
 
+abbrev pub money : Money → Bool
+money it = Rattle.amount.specs.valid it.number.now && Rattle.currency.specs.valid it.currency.now
+
+abbrev pub optional_money : Option Money → Bool
+optional_money None = true
+optional_money (Some it) = money it
+
+abbrev pub charge_type : Option ChargeType → Bool
+charge_type None = true
+charge_type (Some (ChargeType.Code code)) = Rattle.text.specs.bounded 4 code.now
+charge_type (Some (ChargeType.Proprietary identification issuer)) =
+    Rattle.text.specs.bounded 35 identification.now && text35 issuer
+
+abbrev pub charge : Charge → Bool
+charge it = money it.amount && Rattle.agent.specs.valid it.agent && charge_type it.kind
+
+abbrev pub charges : Bool → List Charge → Bool
+charges ok [] = ok
+charges ok (it ∷ rest) = charges (cond (charge it) ok false) rest
+
+abbrev pub date_or_date_time : DateOrDateTime → Bool
+date_or_date_time (OnDate it) = Rattle.date.specs.valid it.now
+date_or_date_time (AtDateTime it) = Rattle.datetime.specs.valid it.now
+
+-- ChargeBearerType1Code: DEBT, CRED, SHAR, SLEV
+abbrev pub bearer : Option (RefValue (List ℕ)) → Bool
+bearer None = true
+bearer (Some it) =
+    word 68 69 66 84 it.now || word 67 82 69 68 it.now || word 83 72 65 82 it.now
+        || word 83 76 69 86 it.now
+
+abbrev pub unit_currency : Option (RefValue (List ℕ)) → Bool
+unit_currency None = true
+unit_currency (Some it) = Rattle.currency.specs.valid it.now
+
+abbrev pub exchange : Option CurrencyExchange → Bool
+exchange None = true
+exchange (Some it) =
+    Rattle.currency.specs.valid it.source.now && Rattle.currency.specs.valid it.target.now
+        && Rattle.decimal.specs.valid 11 10 it.rate.now && unit_currency it.unit
+
+abbrev pub tracker_record : TrackerRecord → Bool
+tracker_record it =
+    Rattle.agent.specs.valid it.agent && bearer it.charge_bearer && optional_money it.charges
+        && exchange it.exchange
+
+abbrev pub records : Bool → List TrackerRecord → Bool
+records ok [] = ok
+records ok (it ∷ rest) = records (cond (tracker_record it) ok false) rest
+
+abbrev pub tracker : Option Tracker → Bool
+tracker None = true
+tracker (Some it) =
+    date_or_date_time it.confirmed_date && money it.confirmed_amount
+        && cond (eqb (length it.records.now) 0) false true && records true it.records.now
+
 abbrev pub valid_transaction : TransactionStatus → Bool
 valid_transaction it =
     text35 it.status_identification && text35 it.original_instruction_identification
         && text35 it.original_end_to_end_identification && uetr_ok it.original_uetr
-        && status_code it.status && reasons true it.reasons.now && date_time it.acceptance_date_time
+        && status_code it.status && reasons true it.reasons.now && charges true it.charges.now
+        && tracker it.tracker && date_time it.acceptance_date_time
         && text35 it.account_servicer_reference && text35 it.clearing_system_reference
 
 abbrev pub transactions : Option (RefValue (List ℕ)) → Bool → List TransactionStatus → Bool
