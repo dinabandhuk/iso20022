@@ -74,7 +74,7 @@ flag), and `RequestedExecutionDate` (a
 `common/datetime`, modeled as a boolean discriminant plus the one string
 it selects); not yet covered: `BatchBooking` (a plain indicator — no
 shape to formalize),
-`RequestedAdviceType`, `PaymentTypeInformation`, and
+`RequestedAdviceType`, and
 `PaymentMethod` (its `PaymentMethod3Code` enumeration's wire-format
 values aren't in the eRepository export this project uses, only the
 long-form code names, so not modeled without an authoritative source for
@@ -173,7 +173,7 @@ transaction), not a single optional composite as the originating
 multiplicity scope limit as `ChequeInstruction`'s `MemoField`/
 `Signature` above rather than being modeled via its first occurrence.
 Not yet covered at this
-level: `PaymentTypeInformation`, `UltimateDebtor` and
+level: `UltimateDebtor` and
 `InstructionForDebtorAgent` (both have their own eRepository cross-field
 mutual-exclusion rule against the `PaymentInstruction51`-level field of
 the same name, and `InstructionForDebtorAgent` here is a composite, not
@@ -200,6 +200,12 @@ field: `ChargeBearer` (both levels), `InstructionIdentification`, `UETR`,
 `InstructionForCreditorAgent` and `Unstructured`. The decimal checks are
 narrower than `xs:decimal`: they refuse `+5`, `.5` and `5.`, and count
 leading zeros as digits.
+
+`PaymentTypeInformation` is checked at both levels for `LocalInstrument`
+and `CategoryPurpose` (code of at most 35 and 4 characters, or
+`Max35Text`), with `PaymentTypeInformationRule` (at one level only).
+`InstructionPriority` isn't modeled, since `Priority2Code`'s wire values
+aren't in the dictionary export, nor is `ServiceLevel`, which repeats.
 
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by

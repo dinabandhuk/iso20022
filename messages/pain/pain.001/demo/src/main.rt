@@ -14,7 +14,7 @@ fn check(
     expected: bool,
 ) {
     let got = pain001::is_valid_credit_transfer(
-        end_to_end_id.as_bytes(),
+        end_to_end_id.as_bytes(), None,
         amount.as_bytes(),
         currency.as_bytes(),
         Some(CashAccount {
