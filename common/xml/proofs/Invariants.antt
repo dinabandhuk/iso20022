@@ -1,6 +1,9 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
+from Rattle.xml.specs use tailed, names_of
+from Rattle.core.specs.Sequences.Slice use between
+from Rattle.xml.types use Attribute
 from Rattle.xml.types use Attribute, «Type» as ContentType
 
 from Rattle.xml.crate.given use run-given, attributes_from-given, has_currency-given, are_attributes_allowed-given, are_currencies_given-given, children_fit-given, conforms-given, is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, pseudo_attribute-given, is_version-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
@@ -64,7 +67,14 @@ same = record {
 
 abbrev pub has_attribute {𝓁} : has_attribute-given {𝓁, _}
 has_attribute = record {
-  loop-i = λ now. ⊤;
+  loop-i = λ now. (now.i ≤ length now.document.now.attributes)
+      × (now.start ≤ now.end → now.end ≤ length now.document.now.text
+          → (k : ℕ) → (a : Attribute) → now.i ≤ k → get_elem? now.document.now.attributes k ≡ Some a
+              → ((j : ℕ) → (b : Attribute) → k ≤ j → get_elem? now.document.now.attributes j ≡ Some b
+                    → b.node ≡ now.node)
+              → a.name_start ≤ a.name_end → a.name_end ≤ length now.document.now.text
+              → between now.document.now.text a.name_start a.name_end
+                    ≢ between now.document.now.text now.start now.end);
   loop-i-measure = λ now. now.i;
 }
 
@@ -73,9 +83,12 @@ start_tag = record {
   loop-pos = λ now.
       (now.node ≡ length now.args.document.old.nodes)
       × ((name_end : ℕ) × is_tag_name now.input.now (now.start + 1) name_end
+          × (tail : List Attribute)
+          × (now.document.old.attributes ≡ now.args.document.old.attributes ++ tail)
+          × tailed now.node now.document.old.text tail
           × Attributes now.input.now now.node name_end
               (adds_element now.input.now (now.start + 1) name_end now.args.document.old)
-              now.pos now.document.old);
+              (names_of now.document.old.text tail) now.pos now.document.old);
   loop-pos-measure = λ now. length now.input - now.pos;
 }
 

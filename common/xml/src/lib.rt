@@ -9,9 +9,9 @@
 //! [`parse`] is proved not to panic and to terminate, and to accept only well-formed input
 //! (`well_formed` in `specs/Lib.antt`): UTF-8, an optional byte order mark and XML declaration,
 //! then comments, tags and character data in which every end tag closes the innermost open element
-//! by name and there is one root element, with only comments and white space around it. The
-//! converse isn't proved (that every document of the subset is accepted), nor is it that no tag
-//! repeats an attribute, or that the returned tree is the one the input describes.
+//! by name, no tag repeats an attribute, and there is one root element, with only comments and
+//! white space around it. The converse isn't proved (that every document of the subset is
+//! accepted), nor that the returned tree is the one the input describes.
 //! When [`conforms`] accepts, it is proved that every element has been given a type from the table,
 //! the root type 0, and that each element's direct children are what its type allows
 //! and that each child has the type given by a field of its parent's type with the child's name
@@ -419,6 +419,10 @@ fn declaration(input: &[u8], start: usize) -> Option<usize>
 #[total]
 fn same(text: &[u8], a: usize, a_end: usize, b: usize, b_end: usize) -> bool
     ensures equal { result ≡ true → specs.slice text.now a a_end ≡ specs.slice text.now b b_end }
+    ensures different {
+        result ≡ false → a ≤ a_end → a_end ≤ length text.now → b ≤ b_end → b_end ≤ length text.now
+            → specs.slice text.now a a_end ≢ specs.slice text.now b b_end
+    }
 {
     let n = text.len();
     if a > a_end || a_end > n || b > b_end || b_end > n || a_end - a != b_end - b {
@@ -438,7 +442,12 @@ fn same(text: &[u8], a: usize, a_end: usize, b: usize, b_end: usize) -> bool
 /// Whether the element `node` already has an attribute with this name. An element's attributes are
 /// the last ones read.
 #[total]
-fn has_attribute(document: &Document, node: usize, start: usize, end: usize) -> bool {
+fn has_attribute(document: &Document, node: usize, start: usize, end: usize) -> bool
+    ensures unused {
+        result ≡ false → start ≤ end → end ≤ length document.now.text
+            → specs.fresh node document.now (specs.slice document.now.text start end)
+    }
+{
     let mut i = document.attributes.len();
     while i > 0 {
         i -= 1;
@@ -463,6 +472,7 @@ fn attribute(input: &[u8], start: usize, node: usize, document: &mut Document) -
         (end : ℕ) → result ≡ Some end
             → (name_end : ℕ) × (value : List ℕ) × specs.attribute input.now start name_end value end
                 × specs.adds_attribute input.now start name_end value node document.old document.new
+                × specs.fresh node document.old (specs.slice input.now start name_end)
     }
 {
     let name_start = document.text.len();

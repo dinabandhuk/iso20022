@@ -9,7 +9,7 @@ from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
 from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
-from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, keeps, begin, none_open, names_kept, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
+from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, names_of, tailed, absent, fresh, keeps, begin, none_open, names_kept, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
 from std.Bool use cond, Bool, false
 from native.List use take, get_elem?, set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
@@ -17,15 +17,15 @@ from Prim.Native.Nat use ◌%◌, ◌/◌, ◌*◌, ◌+◌
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, parse-loop-pos-init-goal, parse-loop-pos-preserved-goal, parse-returns-clause-accepted-goal, adopt-returns-clause-stays-goal, adopt-returns-clause-same_size-goal, content-returns-then-has_children-clause-read-goal, content-returns-clause-read-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, parse-loop-pos-init-goal, parse-loop-pos-preserved-goal, parse-returns-clause-accepted-goal, adopt-returns-clause-stays-goal, adopt-returns-clause-same_size-goal, has_attribute-loop-i-init-goal, same-returns-then-text-text-clause-different-goal, content-returns-then-has_children-clause-read-goal, content-returns-clause-read-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
 from Rattle.text.specs use bounded
 from Rattle.xml.specs use Markup, reading
-from Rattle.xml.types use Document
-from Rattle.xml.crate.proofs.Reading use nameless, root-started, carried, read-comment, popped, read-close, top-inside, read-open, snoc-empty, empty-list, take-none, read-text, read-space
-from Rattle.xml.crate.proofs.Lists use keeps-same-text, length-set, names-set, names-same, length-append, take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
+from Rattle.xml.types use Document, Attribute
+from Rattle.xml.crate.proofs.Reading use nameless, root-started, carried, attribute-bound, still-fresh, append-none, attributes-assoc, none-of-them, names-grown, names-snoc-of, tailed-snoc, read-comment, popped, read-close, top-inside, read-open, snoc-empty, empty-list, take-none, read-text, read-space
+from Rattle.xml.crate.proofs.Lists use slice-get, append-assoc, keeps-same-text, length-set, names-set, names-same, length-append, take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
 pub mod Reading
@@ -860,6 +860,16 @@ attribute-returns-clause-read known end got =
                     ; value_start = length old.text + length (slice input start name_end)
                     ; value_end = x
                     }) value-stop
+    in let spelled : slice known.borrow-name.new known.len-name_start.result
+                                known.len-name_end.result ≡ slice input start name_end =
+            ap (λ t. slice t known.len-name_start.result known.len-name_end.result) text1
+                ∙ ap (λ x. slice (old.text ++ slice input start name_end) x known.len-name_end.result)
+                    mark
+                ∙ ap (λ x. slice (old.text ++ slice input start name_end) (length old.text) x)
+                    name-stop
+                ∙ ap (λ x. slice (old.text ++ slice input start name_end) (length old.text) x)
+                    (sym (length-append old.text (slice input start name_end)))
+                ∙ slice-back old.text (slice input start name_end)
     in ( name_end, value
        , ( at_equals, at_quote, quote, to_value, found.1
          , named.0, known.skip_space-pos.ensures.spaces, is-equals
@@ -868,7 +878,15 @@ attribute-returns-clause-read known end got =
        , ( ap (λ d. d.nodes) known.end-document
          , ap (λ d. d.text) known.end-document ∙ text2
          , ap (λ d. d.attributes) known.end-document ∙ known.push.ensures.value
-             ∙ ap (λ item. old.attributes ++ [ item ]) item-is ) )
+             ∙ ap (λ item. old.attributes ++ [ item ]) item-is )
+       , still-fresh known.args.node old
+            (record old {text = known.borrow-name.new}) (slice input start name_end)
+            (slice input start name_end) known.len-name_start.result known.len-name_end.result
+            refl text1 spelled
+            (known.has_attribute.ensures.unused
+                (grind (known.if-has_attribute.is))
+                (grind (mark, name-stop))
+                (grind (name-stop, middle))) )
 
 pub start_tag-loop-pos-init : start_tag-loop-pos-init-goal {𝓁}
 start_tag-loop-pos-init known =
@@ -916,7 +934,13 @@ start_tag-loop-pos-init known =
                 ∙ ap (λ x. record
                         { nodes = (adds_element input (start + 1) name_end old).nodes
                         ; attributes = old.attributes ; text = x }) text
-    in (count, (name_end, is-name, no_attribute refl same))
+    in let none : [] ≡ names_of known.borrow-name.new [] = refl
+    in (count, (name_end, is-name, [], sym (append-none old.attributes), λ k a got. absurd (grind (got))
+               , subst (λ names. Attributes input known.len-node.result name_end
+                                    (adds_element input (start + 1) name_end old) names name_end
+                                    record {nodes = known.borrow-push.new
+                                        ; attributes = old.attributes ; text = known.borrow-name.new})
+                    none (no_attribute refl refl same)))
 
 pub start_tag-loop-pos-preserved : start_tag-loop-pos-preserved-goal {𝓁}
 start_tag-loop-pos-preserved known =
@@ -928,9 +952,50 @@ start_tag-loop-pos-preserved known =
     in let spaced = known.skip_space-after.ensures.spaces
     in let read = known.attribute-next.ensures.read next known.in_ok-next.is
     in let moved : pos < after = grind (spaced.0, known.if-after-pos.is)
-    in ( known.loop-pos.invariant.0
-       , ( inv.0, inv.1
-         , one_attribute pos known.loop-pos.document after read.0 read.1 inv.2 moved spaced read.2 read.3 ) )
+    in let node = known.loop-pos.invariant.0
+    in let document = known.loop-pos.document
+    in let added = known.borrow-attribute.new
+    in let called : List ℕ = slice input after read.0
+    in let tail = inv.2
+    in let owner : ℕ = known.len-node.result
+    in let a : Attribute = record
+                    { node = owner
+                    ; name_start = length document.text
+                    ; name_end = length document.text + length called
+                    ; value_start = length document.text + length called
+                    ; value_end = length added.text
+                    }
+    in let text : added.text ≡ document.text ++ (called ++ read.1) = read.3.1
+    in let attributes : added.attributes ≡ document.attributes ++ [ a ] = read.3.2
+    in let long : a.name_end ≤ length (document.text ++ (called ++ read.1)) =
+            grind (length-append document.text (called ++ read.1), length-append called read.1)
+    in let spelled : slice (document.text ++ (called ++ read.1)) a.name_start a.name_end ≡ called =
+            ap (λ t. slice t (length document.text) (length document.text + length called))
+                (sym (append-assoc document.text called read.1))
+                ∙ slice-front (document.text ++ called) read.1 (length document.text)
+                    (length document.text + length called)
+                    (grind (length-append document.text called))
+                ∙ ap (λ e. slice (document.text ++ called) (length document.text) e)
+                    (sym (length-append document.text called))
+                ∙ slice-back document.text called
+    in let names : names_of added.text (tail ++ [ a ]) ≡ names_of document.text tail ++ [ called ] =
+            ap (λ t. names_of t (tail ++ [ a ])) text
+                ∙ names-snoc-of (document.text ++ (called ++ read.1)) tail a
+                ∙ ap (λ l. l ++ [ slice (document.text ++ (called ++ read.1)) a.name_start a.name_end ])
+                    (names-grown owner document.text (called ++ read.1) tail inv.4)
+                ∙ ap (λ n. names_of document.text tail ++ [ n ]) spelled
+    in let unused : absent called (names_of document.text tail) =
+            none-of-them owner document known.args.document.old.attributes tail called inv.3 inv.4
+                read.4
+    in ( node
+       , ( inv.0, inv.1, tail ++ [ a ]
+         , attributes ∙ ap (λ l. l ++ [ a ]) inv.3
+             ∙ attributes-assoc known.args.document.old.attributes tail [ a ]
+         , subst (λ t. tailed owner t (tail ++ [ a ])) (sym text)
+             (tailed-snoc owner document.text (called ++ read.1) tail a inv.4 refl
+                 (grind (refl)) long)
+         , one_attribute (names_of document.text tail) pos document after read.0 read.1 inv.5
+             unused names moved spaced read.2 read.3 ) )
 
 pub adopt-returns-clause-stays : adopt-returns-clause-stays-goal {𝓁}
 adopt-returns-clause-stays known got =
@@ -1227,3 +1292,41 @@ adopt-returns-clause-same_size known got =
                     in ap length updated ∙ length-set old.nodes known.args.node now
                 | inr same ↦ ap length same.document-nodes-is ]
     in ap (λ d. length d.nodes) known.end-document ∙ held
+
+pub same-returns-then-text-text-clause-different : same-returns-then-text-text-clause-different-goal {𝓁}
+same-returns-then-text-text-clause-different known got =
+    λ a-order a-inside b-order b-inside same.
+    let text = known.args.text.now
+    in let a = known.args.a
+    in let b = known.args.b
+    in let i = known.loop-i.i
+    in let inv = known.loop-i.invariant
+    in let below : i < known.args.a_end - a = grind (known.loop-i-test.is, inv.1)
+    in let below-b : i < known.args.b_end - b = grind (below, inv.1, inv.2)
+    in let size : known.len-n.result ≡ length text = grind (known.len-n.ensures.value)
+    in elim known.after-if-i-n-2.branch
+        [ inl past ↦
+            elim past.after-if-i-n-3.branch
+                [ inl over ↦ absurd (grind (over.if-i-n.is, below, a-inside, size))
+                | inr over ↦ absurd (grind (over.if-i-n-else-i-n.is, below-b, b-inside, size)) ]
+        | inr differ ↦
+            let x = differ.element-text.value
+            in let y = differ.element-text-2.value
+            in let left : get_elem? text (a + i) ≡ Some x = grind (differ.element-text.is)
+            in let right : get_elem? text (b + i) ≡ Some y = grind (differ.element-text-2.is)
+            in let first : a + i < known.args.a_end = omega
+            in let second : b + i < known.args.b_end = omega
+            in let equal : Some x ≡ Some y =
+                    sym left ∙ sym (slice-get text a known.args.a_end i first)
+                        ∙ ap (λ l. get_elem? l i) same
+                        ∙ slice-get text b known.args.b_end i second ∙ right
+            in grind (equal, differ.if-text-text.is) ]
+
+pub has_attribute-loop-i-init : has_attribute-loop-i-init-goal {𝓁}
+has_attribute-loop-i-init known =
+    let list = known.args.document.now.attributes
+    in let size : known.len-i.result ≡ length list = grind (known.len-i.ensures.value)
+    in ( grind (size)
+       , λ _ _ k a after got _ _ _.
+            let within : k < length list = attribute-bound list k a got
+            in absurd omega )

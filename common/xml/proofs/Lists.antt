@@ -310,3 +310,13 @@ pub length-set : (list : List Node) (k : ℕ) (value : Node) → length (set lis
 length-set [] _ _ = refl
 length-set (_ ∷ _) zero _ = refl
 length-set (_ ∷ rest) (suc k) value = ap suc (length-set rest k value)
+
+pub take-get : (list : List ℕ) (count k : ℕ) → k < count → get_elem? (take count list) k ≡ get_elem? list k
+take-get list zero k below = absurd omega
+take-get [] (suc count) k _ = refl
+take-get (head ∷ tail) (suc count) zero _ = refl
+take-get (head ∷ tail) (suc count) (suc k) below = take-get tail count k omega
+
+pub slice-get : (list : List ℕ) (from to k : ℕ) → from + k < to
+    → get_elem? (slice list from to) k ≡ get_elem? list (from + k)
+slice-get list from to k below = drop-get (take to list) from k ∙ take-get list to (from + k) below

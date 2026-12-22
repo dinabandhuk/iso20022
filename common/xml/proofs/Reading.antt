@@ -6,7 +6,7 @@ from native.List use length, get_elem?, take, drop
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, sym, subst, ◌∙◌
-from Rattle.xml.specs use Markup, begin, a_comment, an_opening, an_empty, a_closing, some_text, some_space, Opened, none_open, also_open, reading, keeps, names_kept, tag, end_tag, comment_body, Content, spaces, at, node_name, name_of_node, name_inside, Attributes, no_attribute, one_attribute, AttributeList, nothing_listed, also_listed, attribute, adds_attribute, adds_element, start_tag, slice, name, adds_element
+from Rattle.xml.specs use Markup, begin, a_comment, an_opening, an_empty, a_closing, some_text, some_space, Opened, none_open, also_open, reading, keeps, names_kept, tag, end_tag, comment_body, Content, spaces, at, node_name, name_of_node, name_inside, Attributes, no_attribute, one_attribute, AttributeList, nothing_listed, also_listed, attribute, adds_attribute, adds_element, start_tag, slice, name, adds_element, fresh, names_of, tailed, absent
 from Rattle.xml.types use Document, Node, Attribute
 from Rattle.xml.crate.proofs.Lists use slice-front, slice-back, length-append, append-assoc, append-empty, get-within, get-item
 
@@ -193,29 +193,30 @@ read-close input start pos to before after rest node was closing ended held =
 
 -- ---- A start tag
 
-pub listed : (input : List ℕ) (node from : ℕ) (before : Document) (to : ℕ) (after : Document)
-    → Attributes input node from before to after → AttributeList input from to
-listed input node from before to after (no_attribute here _) = nothing_listed here
-listed input node from before to after
-    (one_attribute middle between_ at_name name_end value rest moved blank read _) =
-    also_listed middle at_name name_end value
-        (listed input node from before middle between_ rest) moved blank read
+pub listed : (input : List ℕ) (node from : ℕ) (before : Document) (names : List (List ℕ)) (to : ℕ)
+    (after : Document) → Attributes input node from before names to after
+    → AttributeList input from names to
+listed input node from before names to after (no_attribute none here _) = nothing_listed none here
+listed input node from before names to after
+    (one_attribute earlier middle between_ at_name name_end value rest unused grown moved blank read _) =
+    also_listed earlier middle at_name name_end value
+        (listed input node from before earlier middle between_ rest) unused grown moved blank read
 
 -- Attributes leave the elements alone and only add to the text.
-pub only-text : (input : List ℕ) (node from : ℕ) (before : Document) (to : ℕ) (after : Document)
-    → Attributes input node from before to after
+pub only-text : (input : List ℕ) (node from : ℕ) (before : Document) (names : List (List ℕ)) (to : ℕ)
+    (after : Document) → Attributes input node from before names to after
     → (after.nodes ≡ before.nodes) × ((extra : List ℕ) × (after.text ≡ before.text ++ extra))
-only-text input node from before to after (no_attribute _ same) =
+only-text input node from before names to after (no_attribute _ _ same) =
     ( ap (λ d. d.nodes) same
     , ([], ap (λ d. d.text) same ∙ sym (append-empty before.text)) )
-only-text input node from before to after
-    (one_attribute middle between_ at_name name_end value rest _ _ _ added) =
-    let earlier = only-text input node from before middle between_ rest
+only-text input node from before names to after
+    (one_attribute earlier middle between_ at_name name_end value rest _ _ _ _ _ added) =
+    let previous = only-text input node from before earlier middle between_ rest
     in let more : List ℕ = slice input at_name name_end ++ value
-    in ( added.0 ∙ earlier.0
-       , ( earlier.1.0 ++ more
-         , added.1 ∙ ap (λ t. t ++ more) earlier.1.1
-             ∙ append-assoc before.text earlier.1.0 more ) )
+    in ( added.0 ∙ previous.0
+       , ( previous.1.0 ++ more
+         , added.1 ∙ ap (λ t. t ++ more) previous.1.1
+             ∙ append-assoc before.text previous.1.0 more ) )
 
 pub read-open : (input : List ℕ) (start pos to : ℕ) (empty : Bool) (before between_ after : Document)
     (open_ : List ℕ) → reading input start pos before open_
@@ -229,9 +230,10 @@ read-open input start pos to empty before between_ after open_ was top opening a
     let name_end = read.0
     in let attributes_end = read.1
     in let close = read.2
+    in let names = read.3
     in let called : List ℕ = slice input (pos + 1) name_end
     in let added : Document = adds_element input (pos + 1) name_end between_
-    in let effect = only-text input (length between_.nodes) name_end added attributes_end after read.4
+    in let effect = only-text input (length between_.nodes) name_end added names attributes_end after read.5
     in let it : Node = record
                     { name_start = length between_.text
                     ; name_end = length between_.text + length called
@@ -267,9 +269,9 @@ read-open input start pos to empty before between_ after open_ was top opening a
                 let count : length before.nodes ≡ 0 = top (unnamed before open_ was.0 was.3 none)
                 in settle was.1 was.4 count
     in let shape : tag input pos empty to called =
-            ( name_end, attributes_end, close, opening, read.3, refl
-            , listed input (length between_.nodes) name_end added attributes_end after read.4
-            , read.5, read.6 )
+            ( name_end, attributes_end, close, names, opening, read.4, refl
+            , listed input (length between_.nodes) name_end added names attributes_end after read.5
+            , read.6, read.7 )
     in let there : 0 < length after.nodes =
             let within : length before.nodes < length after.nodes =
                     at_bound after.nodes (length before.nodes) found
@@ -348,3 +350,117 @@ pub take-none : (count : ℕ) (list : List ℕ) → list ≡ [] → take count l
 take-none zero list none = sym none
 take-none (suc count) [] _ = refl
 take-none (suc count) (head ∷ tail) none = absurd (grind (none))
+
+-- ---- Attribute names
+
+-- What `has_attribute` found, after the new name went on the text, holds of the document before.
+pub still-fresh : (node : ℕ) (before now : Document) (more called : List ℕ) (lo hi : ℕ)
+    → now.attributes ≡ before.attributes → now.text ≡ before.text ++ more
+    → slice now.text lo hi ≡ called → fresh node now (slice now.text lo hi)
+    → fresh node before called
+still-fresh node before now more called lo hi same grown spelled unused k a got trailing low high same-name =
+    let listed : get_elem? now.attributes k ≡ Some a =
+            ap (λ l. get_elem? l k) same ∙ got
+    in let still : (j : ℕ) → (b : Attribute) → k ≤ j → get_elem? now.attributes j ≡ Some b → b.node ≡ node =
+            λ j b after there. trailing j b after (sym (ap (λ l. get_elem? l j) same) ∙ there)
+    in let longer : length before.text ≤ length now.text =
+            grind (ap length grown, length-append before.text more)
+    in let kept : slice now.text a.name_start a.name_end ≡ slice before.text a.name_start a.name_end =
+            ap (λ t. slice t a.name_start a.name_end) grown
+                ∙ slice-front before.text more a.name_start a.name_end high
+    in unused k a listed still low (grind (high, longer))
+        (kept ∙ same-name ∙ sym spelled)
+
+pub append-none : (list : List Attribute) → list ++ [] ≡ list
+append-none [] = refl
+append-none (head ∷ tail) = ap (λ t. head ∷ t) (append-none tail)
+
+pub attributes-assoc : (a b c : List Attribute) → (a ++ b) ++ c ≡ a ++ (b ++ c)
+attributes-assoc [] b c = refl
+attributes-assoc (head ∷ tail) b c = ap (λ t. head ∷ t) (attributes-assoc tail b c)
+
+pub found-in : (list : List Attribute) (k : ℕ) (a : Attribute) → get_elem? list k ≡ Some a
+    → (front : List Attribute) → get_elem? (front ++ list) (length front + k) ≡ Some a
+found-in list k a got [] =
+    let same : k ≡ 0 + k = omega
+    in subst (λ n. get_elem? list n ≡ Some a) same got
+found-in list k a got (head ∷ front) =
+    let same : suc (length front + k) ≡ suc (length front) + k = omega
+    in subst (λ n. get_elem? (head ∷ (front ++ list)) n ≡ Some a) same (found-in list k a got front)
+
+-- From `from` on, `front ++ tail` holds entries of `tail`.
+pub from-tail : (front tail : List Attribute) (j : ℕ) (b : Attribute) → length front ≤ j
+    → get_elem? (front ++ tail) j ≡ Some b → (k : ℕ) × (get_elem? tail k ≡ Some b)
+from-tail [] tail j b _ got = (j, got)
+from-tail (head ∷ front) tail zero b below _ = absurd (grind (below))
+from-tail (head ∷ front) tail (suc j) b below got = from-tail front tail j b (grind (below)) got
+
+pub name-of-entry : (text : List ℕ) (tail : List Attribute) (k : ℕ) (called : List ℕ)
+    → get_elem? (names_of text tail) k ≡ Some called
+    → (a : Attribute) × (get_elem? tail k ≡ Some a) × (slice text a.name_start a.name_end ≡ called)
+name-of-entry text [] k called got = absurd (grind (got))
+name-of-entry text (head ∷ tail) zero called got =
+    let same : slice text head.name_start head.name_end ≡ called = ap (from-option called) got
+    in (head, refl, same)
+  where
+    from-option : List ℕ → Option (List ℕ) → List ℕ
+    from-option fallback None = fallback
+    from-option _ (Some x) = x
+name-of-entry text (head ∷ tail) (suc k) called got = name-of-entry text tail k called got
+
+pub none-of-them : (node : ℕ) (before : Document) (front tail : List Attribute) (called : List ℕ)
+    → before.attributes ≡ front ++ tail → tailed node before.text tail → fresh node before called
+    → absent called (names_of before.text tail)
+none-of-them node before front tail called whole inside unused k got =
+    let entry = name-of-entry before.text tail k called got
+    in let a = entry.0
+    in let at_ : ℕ = length front + k
+    in let there : get_elem? before.attributes at_ ≡ Some a =
+            ap (λ l. get_elem? l at_) whole ∙ found-in tail k a entry.1 front
+    in let trailing : (j : ℕ) → (b : Attribute) → at_ ≤ j → get_elem? before.attributes j ≡ Some b
+                → b.node ≡ node =
+            λ j b after got-b.
+                let member = from-tail front tail j b (grind (after))
+                        (sym (ap (λ l. get_elem? l j) whole) ∙ got-b)
+                in (inside member.0 b member.1).0
+    in let here = inside k a entry.1
+    in unused at_ a there trailing here.1 here.2 entry.2
+
+pub names-grown : (node : ℕ) (text more : List ℕ) (tail : List Attribute) → tailed node text tail
+    → names_of (text ++ more) tail ≡ names_of text tail
+names-grown node text more [] _ = refl
+names-grown node text more (head ∷ tail) inside =
+    let first = inside 0 head refl
+    in let kept = slice-front text more head.name_start head.name_end first.2
+    in let rest = names-grown node text more tail (λ k a got. inside (suc k) a got)
+    in ap (λ n. n ∷ names_of (text ++ more) tail) kept
+        ∙ ap (λ t. slice text head.name_start head.name_end ∷ t) rest
+
+pub names-snoc-of : (text : List ℕ) (tail : List Attribute) (a : Attribute)
+    → names_of text (tail ++ [ a ]) ≡ names_of text tail ++ [ slice text a.name_start a.name_end ]
+names-snoc-of text [] a = refl
+names-snoc-of text (head ∷ tail) a =
+    ap (λ t. slice text head.name_start head.name_end ∷ t) (names-snoc-of text tail a)
+
+pub tailed-snoc : (node : ℕ) (text more : List ℕ) (tail : List Attribute) (a : Attribute)
+    → tailed node text tail → a.node ≡ node → a.name_start ≤ a.name_end
+    → a.name_end ≤ length (text ++ more) → tailed node (text ++ more) (tail ++ [ a ])
+tailed-snoc node text more [] a _ owner low high zero b got =
+    let same : a ≡ b = ap (from-option a) got
+    in ( ap (λ x. x.node) (sym same) ∙ owner
+       , subst (λ x. x.name_start ≤ x.name_end) same low
+       , subst (λ x. x.name_end ≤ length (text ++ more)) same high )
+  where
+    from-option : Attribute → Option Attribute → Attribute
+    from-option fallback None = fallback
+    from-option _ (Some x) = x
+tailed-snoc node text more [] a _ _ _ _ (suc k) b got = absurd (grind (got))
+tailed-snoc node text more (head ∷ tail) a inside _ _ _ zero b got =
+    let first = inside 0 b got
+    in (first.0, first.1, grind (first.2, length-append text more))
+tailed-snoc node text more (head ∷ tail) a inside owner low high (suc k) b got =
+    tailed-snoc node text more tail a (λ j c there. inside (suc j) c there) owner low high k b got
+
+pub attribute-bound : (list : List Attribute) (k : ℕ) (a : Attribute) → get_elem? list k ≡ Some a
+    → k < length list
+attribute-bound list k a got = at_bound list k got

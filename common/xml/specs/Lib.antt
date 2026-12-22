@@ -387,17 +387,45 @@ adds_attribute input from name_end value node before after =
                    ; value_end = length after.text
                    } ])
 
--- `(S Attribute)*` from `from` up to `to`, adding each to the document.
-pub data Attributes (input : List ℕ) (node from : ℕ) (before : Document) : ℕ → Document → Type 0 where
-  no_attribute : {to : ℕ} {after : Document} → to ≡ from → after ≡ before
-      → Attributes input node from before to after
-  one_attribute : {to : ℕ} {after : Document} (middle : ℕ) (between_ : Document) (at_name : ℕ)
-      (name_end : ℕ) (value : List ℕ)
-      → Attributes input node from before middle between_
+-- The names of these attributes, as `text` holds them.
+abbrev pub names_of : List ℕ → List Attribute → List (List ℕ)
+names_of text [] = []
+names_of text (a ∷ rest) = between text a.name_start a.name_end ∷ names_of text rest
+
+-- Each belongs to `node` and has its name inside `text`.
+abbrev pub tailed : ℕ → List ℕ → List Attribute → Type 0
+tailed node text tail =
+    (k : ℕ) → (a : Attribute) → get_elem? tail k ≡ Some a
+        → (a.node ≡ node) × (a.name_start ≤ a.name_end) × (a.name_end ≤ length text)
+
+-- No entry of `names` is `called`.
+abbrev pub absent : List ℕ → List (List ℕ) → Type 0
+absent called names = (k : ℕ) → get_elem? names k ≢ Some called
+
+-- None of the attributes that `node` has so far is named `called`. Its attributes are the ones at
+-- the end of the document's list.
+abbrev pub fresh : ℕ → Document → List ℕ → Type 0
+fresh node document called =
+    (k : ℕ) → (a : Attribute) → get_elem? document.attributes k ≡ Some a
+        → ((j : ℕ) → (b : Attribute) → k ≤ j → get_elem? document.attributes j ≡ Some b → b.node ≡ node)
+        → a.name_start ≤ a.name_end → a.name_end ≤ length document.text
+        → between document.text a.name_start a.name_end ≢ called
+
+-- `(S Attribute)*` from `from` up to `to`, adding each to the document. No two have the same name
+-- (XML 1.0, "Unique Att Spec"); `names` lists them in order.
+pub data Attributes (input : List ℕ) (node from : ℕ) (before : Document)
+    : List (List ℕ) → ℕ → Document → Type 0 where
+  no_attribute : {names : List (List ℕ)} {to : ℕ} {after : Document} → names ≡ [] → to ≡ from
+      → after ≡ before → Attributes input node from before names to after
+  one_attribute : {names : List (List ℕ)} {to : ℕ} {after : Document} (earlier : List (List ℕ))
+      (middle : ℕ) (between_ : Document) (at_name : ℕ) (name_end : ℕ) (value : List ℕ)
+      → Attributes input node from before earlier middle between_
+      → absent (slice input at_name name_end) earlier
+      → names ≡ earlier ++ [ slice input at_name name_end ]
       → (middle < at_name) → spaces input middle at_name
       → attribute input at_name name_end value to
       → adds_attribute input at_name name_end value node between_ after
-      → Attributes input node from before to after
+      → Attributes input node from before names to after
 
 -- The document once the element named `input[from..name_end]` has been opened.
 abbrev pub adds_element : List ℕ → ℕ → ℕ → Document → Document
@@ -419,9 +447,10 @@ adds_element input from name_end before =
 -- after their `<`, with what they add to the document.
 abbrev pub start_tag : List ℕ → ℕ → Bool → ℕ → Document → Document → Type 0
 start_tag input from empty to before after =
-    (name_end : ℕ) × (attributes_end : ℕ) × (close : ℕ) × name input (from + 1) name_end
+    (name_end : ℕ) × (attributes_end : ℕ) × (close : ℕ) × (names : List (List ℕ))
+        × name input (from + 1) name_end
         × Attributes input (length before.nodes) name_end (adds_element input (from + 1) name_end before)
-            attributes_end after
+            names attributes_end after
         × spaces input attributes_end close
         × ((empty ≡ false) × (get_elem? input close ≡ Some 62) × (to ≡ close + 1)
             ⊎ (empty ≡ true) × at input close [ 47, 62 ] × (to ≡ close + 2))
@@ -441,19 +470,23 @@ keeps before after =
 -- ---- The document as a whole, stated on the input alone
 
 -- `(S Attribute)*`
-pub data AttributeList (input : List ℕ) (from : ℕ) : ℕ → Type 0 where
-  nothing_listed : {to : ℕ} → to ≡ from → AttributeList input from to
-  also_listed : {to : ℕ} (middle at_name name_end : ℕ) (value : List ℕ) → AttributeList input from middle
+pub data AttributeList (input : List ℕ) (from : ℕ) : List (List ℕ) → ℕ → Type 0 where
+  nothing_listed : {names : List (List ℕ)} {to : ℕ} → names ≡ [] → to ≡ from
+      → AttributeList input from names to
+  also_listed : {names : List (List ℕ)} {to : ℕ} (earlier : List (List ℕ))
+      (middle at_name name_end : ℕ) (value : List ℕ) → AttributeList input from earlier middle
+      → absent (slice input at_name name_end) earlier
+      → names ≡ earlier ++ [ slice input at_name name_end ]
       → (middle < at_name) → spaces input middle at_name → attribute input at_name name_end value to
-      → AttributeList input from to
+      → AttributeList input from names to
 
 -- `STag` (`empty` false) or `EmptyElemTag` (`empty` true) from `from`, for an element called
 -- `called`.
 abbrev pub tag : List ℕ → ℕ → Bool → ℕ → List ℕ → Type 0
 tag input from empty to called =
-    (name_end : ℕ) × (attributes_end : ℕ) × (close : ℕ) × (get_elem? input from ≡ Some 60)
-        × name input (from + 1) name_end × (slice input (from + 1) name_end ≡ called)
-        × AttributeList input name_end attributes_end × spaces input attributes_end close
+    (name_end : ℕ) × (attributes_end : ℕ) × (close : ℕ) × (names : List (List ℕ))
+        × (get_elem? input from ≡ Some 60) × name input (from + 1) name_end × (slice input (from + 1) name_end ≡ called)
+        × AttributeList input name_end names attributes_end × spaces input attributes_end close
         × ((empty ≡ false) × (get_elem? input close ≡ Some 62) × (to ≡ close + 1)
             ⊎ (empty ≡ true) × at input close [ 47, 62 ] × (to ≡ close + 2))
 
