@@ -4,6 +4,7 @@ from Rattle.address.types use NameAndAddress, PostalAddress
 from Rattle.agent.types use Agent
 from Rattle.party.types use Party
 from Rattle.tax.types use Tax
+from Rattle.remittance.types use Structured
 from Rattle.pain001.types use Amount, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData, CreditorAgentInstruction, Equivalent, Frequency, HeaderDetails, InitiationSource, Instructed, MandateType, PaymentDetails, PaymentType, Period, PointInTime, TransactionDetails, Every
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, drop, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌∷◌, []
@@ -414,6 +415,10 @@ regulatory_fold ok (item ∷ rest) = regulatory_fold (cond (regulatory item) ok 
 abbrev pub regulatories : List RegulatoryReporting → Bool
 regulatories items = regulatory_fold true items && leb (length items) 10
 
+abbrev pub all_structured : Bool → List Structured → Bool
+all_structured ok [] = ok
+all_structured ok (it ∷ rest) = all_structured (cond (Rattle.remittance.specs.valid it) ok false) rest
+
 abbrev pub valid_transaction_details : TransactionDetails → Bool
 valid_transaction_details it =
     optional_text35 it.instruction_identification
@@ -435,6 +440,7 @@ valid_transaction_details it =
         && delivery_method it.cheque_delivery_method
         && Rattle.address.specs.named it.cheque_from
         && Rattle.address.specs.named it.cheque_deliver_to
+        && all_structured true it.remittance_structured.now
 
 abbrev pub chqb_rule : List CreditorAgentInstruction → Option CashAccount → Bool
 chqb_rule _ None = true

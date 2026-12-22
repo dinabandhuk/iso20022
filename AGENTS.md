@@ -248,6 +248,10 @@ here says about `is_valid_tax`, `is_valid_tax_party`, the flat tax fields,
 `common/party` and `common/tax`. `RemittanceAmountAndTypeGuideline` is
 guidance and isn't checked.
 
+`RemittanceInformation`'s `Structured` is a slice of
+`remittance::Structured` in `TransactionDetails`, which replaces what the
+text here says about it being left out.
+
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by
 `common/iban`, or `Other`: 1 to 34 characters with optional scheme name and
