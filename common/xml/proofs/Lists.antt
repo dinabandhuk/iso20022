@@ -1,13 +1,13 @@
 -- Facts about the tag lists that the content-model matcher is proved with.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌*◌, ◌+◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌*◌, ◌+◌, ◌-◌
 from RattleGenerated.Prelude use Bool, true, false, List, [], Option, Some, None, take, drop, refl, ◌∷◌, ◌≡◌, ◌≢◌, ◌++◌, ◌≤◌
 from native.List use length, replicate, get_elem?, set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_other, at_bound
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, sym, subst, ◌∙◌, ◌∙◌
 from Rattle.core.crate.declarations use slice-RefSlice-Value
-from Rattle.xml.specs use names, kept, Numeral, one_digit, more_digits, digit_value, radix, typed_by, satisfies, satisfied_upto, fields_of
+from Rattle.xml.specs use names, kept, Numeral, one_digit, more_digits, digit_value, radix, slice, typed_by, satisfies, satisfied_upto, fields_of
 from Rattle.xml.types use Field, Document, «Type» as ContentType
 
 pub names-length : (tags : List (slice-RefSlice-Value ℕ)) → length (names tags) ≡ length tags
@@ -159,3 +159,54 @@ digit-radix c base digit valued = elim valued
 
 pub radix-other : (base : ℕ) → base ≢ 16 → radix base ≡ 10
 radix-other base other = grind (other)
+
+pub append-empty : (list : List ℕ) → list ++ [] ≡ list
+append-empty [] = refl
+append-empty (head ∷ list) = ap (λ rest. head ∷ rest) (append-empty list)
+
+pub take-one-more : (list : List ℕ) (count c : ℕ) → get_elem? list count ≡ Some c
+    → take (suc count) list ≡ take count list ++ [ c ]
+take-one-more [] count c got = absurd (grind (got))
+take-one-more (head ∷ list) zero c got =
+    let same : head ≡ c = grind (got)
+    in ap (λ h. [ h ]) same
+take-one-more (head ∷ list) (suc count) c got =
+    ap (λ rest. head ∷ rest) (take-one-more list count c got)
+
+pub drop-get : (list : List ℕ) (from offset : ℕ)
+    → get_elem? (drop from list) offset ≡ get_elem? list (from + offset)
+drop-get list zero offset =
+    let same : 0 + offset ≡ offset = omega
+    in ap (get_elem? list) (sym same)
+drop-get [] (suc from) offset = refl
+drop-get (head ∷ list) (suc from) offset =
+    let same : suc from + offset ≡ suc (from + offset) = omega
+    in drop-get list from offset ∙ ap (get_elem? (head ∷ list)) (sym same)
+
+pub take-length : (list : List ℕ) (count c : ℕ) → get_elem? list count ≡ Some c
+    → length (take count list) ≡ count
+take-length [] count c got = absurd (grind (got))
+take-length (head ∷ list) zero c got = refl
+take-length (head ∷ list) (suc count) c got = ap suc (take-length list count c got)
+
+pub drop-snoc : (list : List ℕ) (from c : ℕ) → from ≤ length list
+    → drop from (list ++ [ c ]) ≡ drop from list ++ [ c ]
+drop-snoc list zero c _ = refl
+drop-snoc [] (suc from) c below = absurd omega
+drop-snoc (head ∷ list) (suc from) c below = drop-snoc list from c omega
+
+-- One byte more of a range.
+pub slice-one-more : (input : List ℕ) (from to c : ℕ) → from ≤ to → get_elem? input to ≡ Some c
+    → slice input from (to + 1) ≡ slice input from to ++ [ c ]
+slice-one-more input from to c below got =
+    let size : to + 1 ≡ suc to = omega
+    in let long : from ≤ length (take to input) = grind (below, take-length input to c got)
+    in ap (λ end. drop from (take end input)) size
+        ∙ ap (drop from) (take-one-more input to c got)
+        ∙ drop-snoc (take to input) from c long
+
+pub slice-empty : (input : List ℕ) (from : ℕ) → slice input from from ≡ []
+slice-empty [] zero = refl
+slice-empty [] (suc from) = refl
+slice-empty (head ∷ input) zero = refl
+slice-empty (head ∷ input) (suc from) = slice-empty input from

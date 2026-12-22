@@ -55,12 +55,18 @@ fn is_space(c: u8) -> bool
 }
 
 #[total]
-fn is_name_start(c: u8) -> bool {
+fn is_name_start(c: u8) -> bool
+    ensures named { result ≡ true → specs.name_start c }
+    ensures other { result ≡ false → ¬ specs.name_start c }
+{
     (c >= b'a' && c <= b'z') || (c >= b'A' && c <= b'Z') || c == b'_' || c == b':'
 }
 
 #[total]
-fn is_name_byte(c: u8) -> bool {
+fn is_name_byte(c: u8) -> bool
+    ensures named { result ≡ true → specs.name_byte c }
+    ensures other { result ≡ false → ¬ specs.name_byte c }
+{
     is_name_start(c) || (c >= b'0' && c <= b'9') || c == b'-' || c == b'.'
 }
 
@@ -99,7 +105,12 @@ fn skip_space(input: &[u8], start: usize) -> usize
 
 /// Copies the name at `start` to `text` and gives the position after it.
 #[total]
-fn name(input: &[u8], start: usize, text: &mut Vec<u8>) -> Option<usize> {
+fn name(input: &[u8], start: usize, text: &mut Vec<u8>) -> Option<usize>
+    ensures copied {
+        (end : ℕ) → result ≡ Some end
+            → specs.name input.now start end × (text.new ≡ text.old ++ specs.slice input.now start end)
+    }
+{
     let n = input.len();
     if start >= n || !is_name_start(input[start]) {
         return None;

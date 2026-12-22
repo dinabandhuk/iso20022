@@ -9,16 +9,17 @@ from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
 from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
-from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference
+from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, name_byte, name_start
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Prim.Native.Nat use ◌%◌, ◌/◌, ◌*◌, ◌+◌
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
-from Rattle.xml.crate.proofs.Lists use pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
+from Rattle.xml.crate.proofs.Lists use append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
 pub ruleset default_tactic = (auto)
@@ -441,3 +442,78 @@ reference-returns-clause-read known end got = elim known.if-is_at.branch
                                                         in (34, inr (inr (inr (inr (inr (inr (other6.is_at-else-is_at-6.ensures.matched quot.if-is_at-else-is_at-6.is, refl, far))))))
                                                             , quot.push-then-is_at-4.ensures.value)
                                                     | inr nothing ↦ absurd (grind (sym nothing.value-is ∙ got7)) ] ] ] ] ] ] ]
+
+pub name-loop-pos-init : name-loop-pos-init-goal {𝓁}
+name-loop-pos-init known =
+    let start = known.args.start
+    in let inside : start < length known.args.input.now =
+            grind (known.if-start-n.is, known.len-n.ensures.value)
+    in let empty : known.args.text.old ++ slice known.args.input.now start start ≡ known.args.text.old =
+            ap (λ tail. known.args.text.old ++ tail) (slice-empty known.args.input.now start)
+                ∙ append-empty known.args.text.old
+    in ( omega
+       , omega
+       , λ i low high. absurd omega
+       , sym empty )
+
+pub name-loop-pos-preserved : name-loop-pos-preserved-goal {𝓁}
+name-loop-pos-preserved known =
+    let input = known.args.input.now
+    in let start = known.args.start
+    in let pos = known.loop-pos.pos
+    in let c = known.element-input-2.value
+    in let got : get_elem? input pos ≡ Some c = grind (known.element-input-2.is)
+    in let is-name : name_byte c = known.is_name_byte.ensures.named known.if-is_name_byte.is
+    in let next : known.pos.result ≡ pos + 1 = grind (known.pos.is)
+    in let below : start ≤ pos = known.loop-pos.invariant.0
+    in let copied =
+            pushed known.args.text.old (slice input start pos) known.loop-pos.text
+                known.borrow-push.new c known.loop-pos.invariant.3 known.push.ensures.value
+            ∙ ap (λ tail. known.args.text.old ++ tail) (sym (slice-one-more input start pos c below got))
+    in ( grind (below, next)
+       , grind (at_bound input pos got, next)
+       , λ i low high.
+            let cases : (i < pos) ⊎ (i ≡ pos) = omega
+            in elim cases
+                [ inl earlier ↦ known.loop-pos.invariant.2 i low earlier
+                | inr last ↦ (c, ap (get_elem? input) last ∙ got, is-name) ]
+       , copied ∙ ap (λ end. known.args.text.old ++ slice input start end) (sym next) )
+
+pub name-returns-clause-copied : name-returns-clause-copied-goal {𝓁}
+name-returns-clause-copied known end got =
+    let input = known.args.input.now
+    in let start = known.args.start
+    in let pos = known.loop-pos.pos
+    in let same : pos ≡ end = grind (got)
+    in let size : known.len-n.result ≡ length input = grind (known.len-n.ensures.value)
+    in let stop : (c : ℕ) → get_elem? input pos ≡ Some c → ¬ name_byte c =
+            λ c there named.
+                let inside : pos < length input = at_bound input pos there
+                in elim known.not-then-pos-n.branch
+                    [ inl past ↦ grind (past.if-pos-n.is, size, inside)
+                    | inr within ↦ elim within
+                        [ inl short ↦ grind (short.if-pos-len.is, short.len.ensures.value, inside)
+                        | inr byte ↦
+                            let at : get_elem? input pos ≡ Some byte.element-input-2.value =
+                                    grind (byte.element-input-2.is)
+                            in let equal : c ≡ byte.element-input-2.value = grind (there, at)
+                            in byte.is_name_byte.ensures.other byte.if-is_name_byte.is
+                                (subst name_byte equal named) ] ]
+    in let first : get_elem? input start ≡ Some known.element-input.value = grind (known.element-input.is)
+    in let is-first : name_start known.element-input.value =
+            known.is_name_start.ensures.named (grind (known.if-not-is_name_start.is))
+    in let moved : start < pos =
+            let cases : (start < pos) ⊎ (start ≡ pos) =
+                    grind (known.loop-pos.invariant.0)
+            in elim cases
+                [ inl further ↦ further
+                | inr still ↦
+                    absurd (stop known.element-input.value (subst (λ i. get_elem? input i
+                            ≡ Some known.element-input.value) still first) (inl is-first)) ]
+    in ( ( subst (λ e. start < e) same moved
+         , subst (λ e. e ≤ length input) same known.loop-pos.invariant.1
+         , λ c there. subst name_start (grind (there, first)) is-first
+         , λ i low high. known.loop-pos.invariant.2 i low (subst (λ e. i < e) (sym same) high)
+         , λ c there. stop c (subst (λ e. get_elem? input e ≡ Some c) (sym same) there) )
+       , known.end-text ∙ known.loop-pos.invariant.3
+            ∙ ap (λ e. known.args.text.old ++ slice input start e) same )

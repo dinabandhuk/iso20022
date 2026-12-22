@@ -278,3 +278,22 @@ reference input start code end =
 
 abbrev pub utf8 : ℕ → List ℕ
 utf8 c = encode c
+
+-- The module's names are ASCII: `[a-zA-Z_:]`, then also digits, `-` and `.`.
+abbrev pub name_start : ℕ → Type 0
+name_start c =
+    ((97 ≤ c) × (c ≤ 122)) ⊎ ((65 ≤ c) × (c ≤ 90)) ⊎ (c ≡ 95) ⊎ (c ≡ 58)
+
+abbrev pub name_byte : ℕ → Type 0
+name_byte c = name_start c ⊎ ((48 ≤ c) × (c ≤ 57)) ⊎ (c ≡ 45) ⊎ (c ≡ 46)
+
+-- The longest name at `from`, ending before `to`.
+abbrev pub name : List ℕ → ℕ → ℕ → Type 0
+name input from to =
+    (from < to) × (to ≤ length input)
+        × ((c : ℕ) → get_elem? input from ≡ Some c → name_start c)
+        × ((i : ℕ) → from ≤ i → i < to → (c : ℕ) × (get_elem? input i ≡ Some c) × name_byte c)
+        × ((c : ℕ) → get_elem? input to ≡ Some c → ¬ name_byte c)
+
+abbrev pub slice : List ℕ → ℕ → ℕ → List ℕ
+slice input from to = between input from to

@@ -5,9 +5,9 @@ from Rattle.xml.types use Attribute, «Type» as ContentType
 
 from Rattle.xml.crate.given use run-given, attributes_from-given, has_currency-given, are_attributes_allowed-given, are_currencies_given-given, children_fit-given, conforms-given, is_at-given, skip_space-given, name-given, numeric_reference-given, characters-given, comment-given, pseudo_attribute-given, is_version-given, same-given, has_attribute-given, start_tag-given, is_blank-given, parse-given
 use Rattle.xml.crate.given as given
-from RattleGenerated.Prelude use ⊤, Some, true, false,  ℕ, [], ◌∷◌,  take, ◌+◌, ◌<◌, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌≢◌
+from RattleGenerated.Prelude use ⊤, Some, true, false,  ℕ, [], ◌∷◌,  take, ◌+◌, ◌<◌, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌≢◌, ◌++◌
 from native.List use length, replicate, get_elem?
-from Rattle.xml.specs use at, spaces, Numeral, radix, xml_byte, names, allowed, attribute_name, has_ccy, Siblings, kept, all_typed, typed_by, satisfied_upto
+from Rattle.xml.specs use at, spaces, name_byte, slice, Numeral, radix, xml_byte, names, allowed, attribute_name, has_ccy, Siblings, kept, all_typed, typed_by, satisfied_upto
 
 abbrev pub is_at {𝓁} : is_at-given {𝓁, _}
 is_at = record {
@@ -24,8 +24,10 @@ skip_space = record {
 
 abbrev pub name {𝓁} : name-given {𝓁, _}
 name = record {
-  loop-pos = λ now. ⊤;
-  loop-pos-measure = λ now. now.n - now.pos;
+  loop-pos = λ now. (now.start ≤ now.pos) × (now.pos ≤ length now.input.now)
+      × ((i : ℕ) → now.start ≤ i → i < now.pos → (c : ℕ) × (get_elem? now.input.now i ≡ Some c) × name_byte c)
+      × (now.text.old ≡ now.args.text.old ++ slice now.input.now now.start now.pos);
+  loop-pos-measure = λ now. length now.input - now.pos;
 }
 
 abbrev pub numeric_reference {𝓁} : numeric_reference-given {𝓁, _}
