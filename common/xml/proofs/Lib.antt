@@ -9,14 +9,16 @@ from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
 from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
+from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference
+from Prim.Native.Nat use ◌%◌, ◌/◌, ◌*◌, ◌+◌
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
-from Rattle.xml.crate.proofs.Lists use get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
+from Rattle.xml.crate.proofs.Lists use pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
 pub ruleset default_tactic = (auto)
@@ -293,3 +295,149 @@ is_at-returns-then-n-m-clause-missed known _ inside there =
     in let within : known.args.pos + last < length known.args.input.now =
             at_bound known.args.input.now (known.args.pos + last) got
     in absurd omega
+
+pub push_char-returns-clause-appended : push_char-returns-clause-appended-goal {𝓁}
+push_char-returns-clause-appended known below =
+    elim known.if-code-lt128.branch
+        [ inl one ↦
+            let bytes : utf8 known.args.code ≡ [ known.args.code ] = grind (one.if-code-lt128.is)
+            in grind (bytes, one.push.ensures.value, one.if-code-lt128.is)
+        | inr wider ↦ elim wider.if-code-lt2048.branch
+            [ inl two ↦
+                let c = known.args.code
+                in let low : 0x80 ≤ c = wider.if-code-lt128.is
+                in let spelled : utf8 c ≡ [ 0xc0 + c / 0x40, 0x80 + c % 0x40 ] =
+                        grind (low, two.if-code-lt2048.is)
+                in let first = two.push-then-code-lt2048.ensures.value
+                in pushed known.args.text.old [ 0xc0 + c / 0x40 ] two.borrow-push-then-code-lt2048.new
+                        known.args.text.new (0x80 + c % 0x40) first two.push-then-code-lt2048-2.ensures.value
+                    ∙ ap (λ bytes. known.args.text.old ++ bytes) (sym spelled)
+            | inr longer ↦ elim longer.if-code-lt65536.branch
+                [ inl three ↦
+                    let c = known.args.code
+                    in let low : 0x800 ≤ c = longer.if-code-lt2048.is
+                    in let spelled : utf8 c
+                            ≡ [ 0xe0 + c / 0x1000, 0x80 + c / 0x40 % 0x40, 0x80 + c % 0x40 ] =
+                            grind (low, three.if-code-lt65536.is)
+                    in let second = pushed known.args.text.old [ 0xe0 + c / 0x1000 ]
+                            three.borrow-push-then-code-lt65536.new three.borrow-push-then-code-lt65536-2.new
+                            (0x80 + c / 0x40 % 0x40) three.push-then-code-lt65536.ensures.value
+                            three.push-then-code-lt65536-2.ensures.value
+                    in pushed known.args.text.old [ 0xe0 + c / 0x1000, 0x80 + c / 0x40 % 0x40 ]
+                            three.borrow-push-then-code-lt65536-2.new known.args.text.new (0x80 + c % 0x40)
+                            second three.push-then-code-lt65536-3.ensures.value
+                        ∙ ap (λ bytes. known.args.text.old ++ bytes) (sym spelled)
+                | inr four ↦
+                    let c = known.args.code
+                    in let low : 0x1_0000 ≤ c = four.if-code-lt65536.is
+                    in let top : c / 0x4_0000 % 8 ≡ c / 0x4_0000 = omega
+                    in let spelled : utf8 c
+                            ≡ [ 0xf0 + c / 0x4_0000, 0x80 + c / 0x1000 % 0x40, 0x80 + c / 0x40 % 0x40
+                              , 0x80 + c % 0x40 ] =
+                            grind (low)
+                    in let lead : 0xf0 + c / 0x4_0000 % 8 ≡ 0xf0 + c / 0x4_0000 =
+                            ap (λ x. 0xf0 + x) top
+                    in let second = pushed known.args.text.old [ 0xf0 + c / 0x4_0000 % 8 ]
+                            four.borrow-push-else-code-lt65536.new four.borrow-push-else-code-lt65536-2.new
+                            (0x80 + c / 0x1000 % 0x40) four.push-else-code-lt65536.ensures.value
+                            four.push-else-code-lt65536-2.ensures.value
+                    in let third = pushed known.args.text.old
+                            [ 0xf0 + c / 0x4_0000 % 8, 0x80 + c / 0x1000 % 0x40 ]
+                            four.borrow-push-else-code-lt65536-2.new four.borrow-push-else-code-lt65536-3.new
+                            (0x80 + c / 0x40 % 0x40) second four.push-else-code-lt65536-3.ensures.value
+                    in pushed known.args.text.old
+                            [ 0xf0 + c / 0x4_0000 % 8, 0x80 + c / 0x1000 % 0x40, 0x80 + c / 0x40 % 0x40 ]
+                            four.borrow-push-else-code-lt65536-3.new known.args.text.new (0x80 + c % 0x40)
+                            third four.push-else-code-lt65536-4.ensures.value
+                        ∙ ap (λ x. known.args.text.old
+                                ++ [ x, 0x80 + c / 0x1000 % 0x40, 0x80 + c / 0x40 % 0x40, 0x80 + c % 0x40 ]) lead
+                        ∙ ap (λ bytes. known.args.text.old ++ bytes) (sym spelled) ] ] ]
+
+pub numeric_reference-loop-pos-preserved : numeric_reference-loop-pos-preserved-goal {𝓁}
+numeric_reference-loop-pos-preserved known =
+    let got : get_elem? known.args.input.now known.loop-pos.pos ≡ Some known.element-input.value =
+            grind (known.element-input.is)
+    in let valued = known.digit-value.ensures.valued known.in_ok-value.field-0 known.in_ok-value.is
+    in ( grind (known.loop-pos.invariant.0, known.pos.is)
+       , λ _. subst (λ to. Numeral known.args.input.now (radix known.args.base) known.args.start to
+                    known.if-base-eq16.value) (sym known.pos.is)
+                (numeral-step known.args.input.now (radix known.args.base) known.args.start
+                    known.loop-pos.pos known.loop-pos.code known.element-input.value
+                    known.in_ok-value.field-0 known.if-base-eq16.value known.loop-pos.any
+                    known.loop-pos.invariant.1 known.loop-pos.invariant.2 got
+                    (digit-radix known.element-input.value known.args.base known.in_ok-value.field-0 valued)
+                    (elim known.if-base-eq16.branch
+                        [ inl sixteen ↦
+                            sixteen.value-is
+                                ∙ ap (λ r. known.loop-pos.code * r + known.in_ok-value.field-0)
+                                    (sym (ap radix sixteen.if-base-eq16.is))
+                        | inr ten ↦
+                            let other : radix known.args.base ≡ 10 = radix-other known.args.base ten.if-base-eq16.is
+                            in ten.value-is
+                                ∙ ap (λ r. known.loop-pos.code * r + known.in_ok-value.field-0) (sym other) ]))
+       , λ no. absurd (grind (no)) )
+
+pub reference-returns-clause-read : reference-returns-clause-read-goal {𝓁}
+reference-returns-clause-read known end got = elim known.if-is_at.branch
+    [ inl hex ↦
+        let read = hex.numeric_reference.ensures.read end (sym hex.value-is ∙ got)
+        in let from : hex.in_ok-checked_add.field-0 ≡ known.args.start + 3 = grind (hex.checked_add.ensures.value, hex.in_ok-checked_add.is)
+        in (read.0, inl (known.is_at.ensures.matched hex.if-is_at.is
+                        , subst (λ f. numbered_reference known.args.input.now f 16 read.0 end) from read.1)
+            , read.2)
+    | inr other ↦
+        let got2 = sym other.value-is ∙ got
+        in elim other.if-is_at-else-is_at.branch
+            [ inl dec ↦
+                let read = dec.numeric_reference-then-is_at.ensures.read end (sym dec.value-is ∙ got2)
+                in let from : dec.in_ok-checked_add-2.field-0 ≡ known.args.start + 2 =
+                        grind (dec.checked_add-then-is_at.ensures.value, dec.in_ok-checked_add-2.is)
+                in (read.0, inr (inl (other.is_at-else-is_at.ensures.matched dec.if-is_at-else-is_at.is
+                        , subst (λ f. numbered_reference known.args.input.now f 10 read.0 end) from read.1))
+                    , read.2)
+            | inr other2 ↦
+                let got3 = sym other2.value-is ∙ got2
+                in elim other2.if-is_at-else-is_at-2.branch
+                    [ inl lt ↦
+                        let done = sym lt.value-is ∙ got3
+                        in let far : end ≡ known.args.start + 4 =
+                                grind (lt.checked_add-then-is_at-2.ensures.value, done)
+                        in (60, inr (inr (inl ((other2.is_at-else-is_at-2.ensures.matched lt.if-is_at-else-is_at-2.is, refl, far))))
+                            , lt.push.ensures.value)
+                    | inr other3 ↦
+                        let got4 = sym other3.value-is ∙ got3
+                        in elim other3.if-is_at-else-is_at-3.branch
+                            [ inl gt ↦
+                                let done = sym gt.value-is ∙ got4
+                        in let far : end ≡ known.args.start + 4 =
+                                grind (gt.checked_add-then-is_at-3.ensures.value, done)
+                        in (62, inr (inr (inr (inl ((other3.is_at-else-is_at-3.ensures.matched gt.if-is_at-else-is_at-3.is, refl, far)))))
+                            , gt.push-then-is_at.ensures.value)
+                            | inr other4 ↦
+                                let got5 = sym other4.value-is ∙ got4
+                                in elim other4.if-is_at-else-is_at-4.branch
+                                    [ inl amp ↦
+                                        let done = sym amp.value-is ∙ got5
+                                        in let far : end ≡ known.args.start + 5 =
+                                                grind (amp.checked_add-then-is_at-4.ensures.value, done)
+                                        in (38, inr (inr (inr (inr (inl (other4.is_at-else-is_at-4.ensures.matched amp.if-is_at-else-is_at-4.is, refl, far)))))
+                                            , amp.push-then-is_at-2.ensures.value)
+                                    | inr other5 ↦
+                                        let got6 = sym other5.value-is ∙ got5
+                                        in elim other5.if-is_at-else-is_at-5.branch
+                                            [ inl apos ↦
+                                                let done = sym apos.value-is ∙ got6
+                                                in let far : end ≡ known.args.start + 6 =
+                                                        grind (apos.checked_add-then-is_at-5.ensures.value, done)
+                                                in (39, inr (inr (inr (inr (inr (inl (other5.is_at-else-is_at-5.ensures.matched apos.if-is_at-else-is_at-5.is, refl, far))))))
+                                                    , apos.push-then-is_at-3.ensures.value)
+                                            | inr other6 ↦
+                                                let got7 = sym other6.value-is ∙ got6
+                                                in elim other6.if-is_at-else-is_at-6.branch
+                                                    [ inl quot ↦
+                                                        let done = sym quot.value-is ∙ got7
+                                                        in let far : end ≡ known.args.start + 6 =
+                                                                grind (quot.checked_add-then-is_at-6.ensures.value, done)
+                                                        in (34, inr (inr (inr (inr (inr (inr (other6.is_at-else-is_at-6.ensures.matched quot.if-is_at-else-is_at-6.is, refl, far))))))
+                                                            , quot.push-then-is_at-4.ensures.value)
+                                                    | inr nothing ↦ absurd (grind (sym nothing.value-is ∙ got7)) ] ] ] ] ] ] ]

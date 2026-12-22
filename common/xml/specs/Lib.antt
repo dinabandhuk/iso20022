@@ -2,7 +2,8 @@
 -- are each field's tag in turn, repeated a number of times within the field's bounds.
 
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use List, [], Option, None, Some, take, drop, cond, leb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌<◌, ◌≤◌, ⊤, Bool, false, true, ◌≢◌, ◌⊎◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use List, [], Option, None, Some, take, drop, cond, leb, eqb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌<◌, ◌≤◌, ⊤, Bool, false, true, ◌≢◌, ◌⊎◌, ◌∷◌, ◌≡◌, ◌*◌
+from Rattle.core.specs.Text.Utf8 use encode
 from native.List use length, replicate, get_elem?
 from Rattle.core.specs.Sequences.Slice use between
 from Rattle.xml.types use Field, Document, Node, Attribute, «Type» as ContentType
@@ -228,3 +229,52 @@ declaration input start end =
         × optional input encoded alone [ 115, 116, 97, 110, 100, 97, 108, 111, 110, 101 ]
             [ 121, 101, 115 ] [ 110, 111 ]
         × spaces input alone close × at input close [ 63, 62 ] × (end ≡ close + 2))
+
+-- `Char ::= #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF]`
+abbrev pub xml_char : ℕ → Type 0
+xml_char c =
+    (c ≡ 9) ⊎ (c ≡ 10) ⊎ (c ≡ 13) ⊎ ((32 ≤ c) × (c ≤ 0xd7ff)) ⊎ ((0xe000 ≤ c) × (c ≤ 0xfffd))
+        ⊎ ((0x10000 ≤ c) × (c ≤ 0x10ffff))
+
+-- The value of the digit `c` in base 10 or 16.
+abbrev pub digit_value : ℕ → ℕ → ℕ → Type 0
+digit_value c base value =
+    ((48 ≤ c) × (c ≤ 57) × (value + 48 ≡ c))
+        ⊎ ((base ≡ 16) × (97 ≤ c) × (c ≤ 102) × (value + 87 ≡ c))
+        ⊎ ((base ≡ 16) × (65 ≤ c) × (c ≤ 70) × (value + 55 ≡ c))
+
+-- The digits from `from` up to the second index, at least one, spell the number.
+pub data Numeral (input : List ℕ) (base from : ℕ) : ℕ → ℕ → Type 0 where
+  one_digit : {to value : ℕ} (c digit : ℕ) → get_elem? input from ≡ Some c → digit_value c base digit
+      → to ≡ from + 1 → value ≡ digit → Numeral input base from to value
+  more_digits : {to value : ℕ} (middle sofar c digit : ℕ) → Numeral input base from middle sofar
+      → get_elem? input middle ≡ Some c → digit_value c base digit
+      → to ≡ middle + 1 → value ≡ sofar * base + digit → Numeral input base from to value
+
+-- The base that digits are read in: 16, or otherwise 10.
+abbrev pub radix : ℕ → ℕ
+radix base = cond (eqb base 16) 16 10
+
+-- The digits and `;` of `CharRef`, which must name a `Char`.
+abbrev pub numbered_reference : List ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+numbered_reference input from base code end =
+    (semicolon : ℕ) × Numeral input (radix base) from semicolon code × (get_elem? input semicolon ≡ Some 59)
+        × (end ≡ semicolon + 1) × xml_char code
+
+abbrev pub named_reference : List ℕ → ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+named_reference input start word named code end =
+    at input start word × (code ≡ named) × (end ≡ start + length word)
+
+-- `Reference`: `&#x…;`, `&#…;` or one of the five predefined entities, standing for one `Char`.
+abbrev pub reference : List ℕ → ℕ → ℕ → ℕ → Type 0
+reference input start code end =
+    (at input start [ 38, 35, 120 ] × numbered_reference input (start + 3) 16 code end)
+    ⊎ (at input start [ 38, 35 ] × numbered_reference input (start + 2) 10 code end)
+    ⊎ named_reference input start [ 38, 108, 116, 59 ] 60 code end
+    ⊎ named_reference input start [ 38, 103, 116, 59 ] 62 code end
+    ⊎ named_reference input start [ 38, 97, 109, 112, 59 ] 38 code end
+    ⊎ named_reference input start [ 38, 97, 112, 111, 115, 59 ] 39 code end
+    ⊎ named_reference input start [ 38, 113, 117, 111, 116, 59 ] 34 code end
+
+abbrev pub utf8 : ℕ → List ℕ
+utf8 c = encode c

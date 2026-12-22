@@ -1,13 +1,13 @@
 -- Facts about the tag lists that the content-model matcher is proved with.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from RattleGenerated.Prelude use List, [], Option, Some, None, take, drop, refl, ◌∷◌, ◌≡◌, ◌≢◌, ◌++◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌*◌, ◌+◌
+from RattleGenerated.Prelude use Bool, true, false, List, [], Option, Some, None, take, drop, refl, ◌∷◌, ◌≡◌, ◌≢◌, ◌++◌, ◌≤◌
 from native.List use length, replicate, get_elem?, set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_other, at_bound
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, sym, subst, ◌∙◌
+from std.Path use ap, sym, subst, ◌∙◌, ◌∙◌
 from Rattle.core.crate.declarations use slice-RefSlice-Value
-from Rattle.xml.specs use names, kept, typed_by, satisfies, satisfied_upto, fields_of
+from Rattle.xml.specs use names, kept, Numeral, one_digit, more_digits, digit_value, radix, typed_by, satisfies, satisfied_upto, fields_of
 from Rattle.xml.types use Field, Document, «Type» as ContentType
 
 pub names-length : (tags : List (slice-RefSlice-Value ℕ)) → length (names tags) ≡ length tags
@@ -123,3 +123,39 @@ satisfied-step document table fields before after node held earlier inside index
 
 pub kept-same : (unset : ℕ) (list : List ℕ) → kept unset list list
 kept-same _ _ _ _ found _ = found
+
+pub append-assoc : (front middle back : List ℕ) → (front ++ middle) ++ back ≡ front ++ (middle ++ back)
+append-assoc [] _ _ = refl
+append-assoc (head ∷ front) middle back = ap (λ rest. head ∷ rest) (append-assoc front middle back)
+
+-- One more push after some.
+pub pushed : (old front mid new : List ℕ) (last : ℕ) → mid ≡ old ++ front → new ≡ mid ++ [ last ]
+    → new ≡ old ++ (front ++ [ last ])
+pushed old front mid new last before after =
+    after ∙ ap (λ list. list ++ [ last ]) before ∙ append-assoc old front [ last ]
+
+-- One more digit, whether or not there were digits before it.
+pub numeral-step : (input : List ℕ) (base from to code c digit new : ℕ) (any : Bool)
+    → (any ≡ true → Numeral input base from to code)
+    → (any ≡ false → (to ≡ from) × (code ≡ 0))
+    → get_elem? input to ≡ Some c → digit_value c base digit → new ≡ code * base + digit
+    → Numeral input base from (to + 1) new
+numeral-step input base from to code c digit new true some _ got valued sum =
+    more_digits to code c digit (some refl) got valued refl sum
+numeral-step input base from to code c digit new false _ none got valued sum =
+    let fresh = none refl
+    in let start : get_elem? input from ≡ Some c =
+            subst (λ at. get_elem? input at ≡ Some c) fresh.0 got
+    in let step : to + 1 ≡ from + 1 = omega
+    in let value : new ≡ digit = grind (fresh.1, sum)
+    in one_digit c digit start valued step value
+
+pub digit-radix : (c base digit : ℕ) → digit_value c base digit → digit_value c (radix base) digit
+digit-radix c base digit valued = elim valued
+    [ inl decimal ↦ inl decimal
+    | inr letters ↦ inr (elim letters
+        [ inl lower ↦ inl (ap radix lower.0, lower.1, lower.2, lower.3)
+        | inr upper ↦ inr (ap radix upper.0, upper.1, upper.2, upper.3) ]) ]
+
+pub radix-other : (base : ℕ) → base ≢ 16 → radix base ≡ 10
+radix-other base other = grind (other)
