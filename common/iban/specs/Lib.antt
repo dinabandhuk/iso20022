@@ -22,7 +22,7 @@ tail_ok (c ∷ rest) = is_alnum c && tail_ok rest
 abbrev pub valid_format : List ℕ → Bool
 valid_format s =
     let n = length s in
-    (leb 4 n && leb n 34)
+    (leb 5 n && leb n 34)
         && is_upper (get_or s 0 0) && is_upper (get_or s 1 0)
         && is_digit (get_or s 2 0) && is_digit (get_or s 3 0)
         && tail_ok (drop 4 s)
