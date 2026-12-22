@@ -23,9 +23,9 @@ proved. External codes are checked for length, not list membership.
   `.5` and `5.` are accepted; leading zeros and trailing fraction zeros don't
   count.
 - `amount`: at most 18 digits, 5 after the point, not below zero.
-- `date`: `ISODate`, real Gregorian bounds. `datetime`: `ISODateTime`'s
-  local-time form only (`YYYY-MM-DDThh:mm:ss`): no `Z`, offsets, fractional
-  seconds or `24:00:00`.
+- `date`: `ISODate`, real Gregorian bounds. `datetime`: `ISODateTime`, XML
+  Schema's `dateTime` with a four-digit year: optional fraction, `Z` or an
+  offset within ±14:00, and `24:00:00` as the end of the day.
 - `text`: `Max35Text` and friends, and `are_bounded` for repeated text.
 - `identifiers`: `Max15NumericText`, `UUIDv4Identifier` and `UTIIdentifier`.
 - `address`: `PostalAddress27`, at most seven `AddressLine`s.

@@ -1,5 +1,5 @@
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌+◌, ◌-◌, ◌*◌
+from RattleGenerated.Prelude use ◌∷◌, [], Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌*◌
 from native.List use get_or, length
 from Rattle.core.specs.Sequences.Slice use between
 
@@ -9,9 +9,52 @@ is_digit c = leb 48 c && leb c 57
 abbrev pub digit_value : ℕ → ℕ
 digit_value c = c - 48
 
+abbrev pub all_digits : Bool → List ℕ → Bool
+all_digits ok [] = ok
+all_digits ok (c ∷ rest) = all_digits (ok && is_digit c) rest
+
+abbrev pub all_zeros : Bool → List ℕ → Bool
+all_zeros ok [] = ok
+all_zeros ok (c ∷ rest) = all_zeros (ok && eqb c 48) rest
+
+abbrev pub two_digits : ℕ → ℕ → ℕ
+two_digits high low = digit_value high * 10 + digit_value low
+
+abbrev pub offset : List ℕ → Bool
+offset s =
+    eqb (length s) 6 && (eqb (get_or s 0 0) 43 || eqb (get_or s 0 0) 45) && eqb (get_or s 3 0) 58
+        && is_digit (get_or s 1 0) && is_digit (get_or s 2 0) && is_digit (get_or s 4 0)
+        && is_digit (get_or s 5 0)
+        && (let hour = two_digits (get_or s 1 0) (get_or s 2 0) in
+            let minute = two_digits (get_or s 4 0) (get_or s 5 0) in
+            (leb hour 13 && leb minute 59) || (eqb hour 14 && eqb minute 0))
+
+abbrev pub fraction : Bool → List ℕ → Bool
+fraction end_of_day s =
+    eqb (length s) 0
+        || (leb 2 (length s) && eqb (get_or s 0 0) 46
+            && all_digits true (between s 1 (length s))
+            && cond end_of_day (all_zeros true (between s 1 (length s))) true)
+
+abbrev pub utc : List ℕ → Bool
+utc s = leb 1 (length s) && eqb (get_or s (length s - 1) 0) 90
+
+abbrev pub signed : List ℕ → Bool
+signed s =
+    leb 6 (length s)
+        && (eqb (get_or s (length s - 6) 0) 43 || eqb (get_or s (length s - 6) 0) 45)
+
+abbrev pub tail : Bool → List ℕ → Bool
+tail end_of_day s =
+    cond (utc s) (fraction end_of_day (between s 0 (length s - 1)))
+    (cond (signed s)
+        (fraction end_of_day (between s 0 (length s - 6))
+            && offset (between s (length s - 6) (length s)))
+    (fraction end_of_day s))
+
 abbrev pub valid : List ℕ → Bool
 valid s =
-    eqb (length s) 19
+    leb 19 (length s)
         && Rattle.date.specs.valid (between s 0 10)
         && eqb (get_or s 10 0) 84
         && is_digit (get_or s 11 0) && is_digit (get_or s 12 0)
@@ -22,4 +65,6 @@ valid s =
         && (let hour = digit_value (get_or s 11 0) * 10 + digit_value (get_or s 12 0) in
             let minute = digit_value (get_or s 14 0) * 10 + digit_value (get_or s 15 0) in
             let second = digit_value (get_or s 17 0) * 10 + digit_value (get_or s 18 0) in
-            leb hour 23 && leb minute 59 && leb second 59)
+            let end_of_day = eqb hour 24 && eqb minute 0 && eqb second 0 in
+            (end_of_day || (leb hour 23 && leb minute 59 && leb second 59))
+                && tail end_of_day (between s 19 (length s)))

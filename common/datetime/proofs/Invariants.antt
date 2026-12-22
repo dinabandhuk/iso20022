@@ -1,0 +1,16 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.datetime.crate.given use all_digits-given, all_zeros-given
+from Rattle.datetime.specs use all_digits as digits_fold, all_zeros as zeros_fold
+from RattleGenerated.Prelude use true, ◌≡◌
+
+abbrev pub all_digits {𝓁} : all_digits-given {𝓁, _}
+all_digits = record {
+  loop-c = λ now. digits_fold now.ok now.c-iterator ≡ digits_fold true now.s.now;
+}
+
+abbrev pub all_zeros {𝓁} : all_zeros-given {𝓁, _}
+all_zeros = record {
+  loop-c = λ now. zeros_fold now.ok now.c-iterator ≡ zeros_fold true now.s.now;
+}
