@@ -9,17 +9,18 @@ from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
 from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
-from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, name_byte, name_start
+from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
+from std.Bool use cond, Bool, false
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Prim.Native.Nat use ◌%◌, ◌/◌, ◌*◌, ◌+◌
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
-from Rattle.xml.crate.proofs.Lists use append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
+from Rattle.xml.crate.proofs.Lists use extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
 pub ruleset default_tactic = (auto)
@@ -517,3 +518,176 @@ name-returns-clause-copied known end got =
          , λ c there. stop c (subst (λ e. get_elem? input e ≡ Some c) (sym same) there) )
        , known.end-text ∙ known.loop-pos.invariant.3
             ∙ ap (λ e. known.args.text.old ++ slice input start e) same )
+
+pub characters-loop-pos-init : characters-loop-pos-init-goal {𝓁}
+characters-loop-pos-init known =
+    let unchanged : known.args.text.old ++ [] ≡ known.args.text.old = append-empty known.args.text.old
+    in (grind (known.value.is), ([], no_content refl refl refl, sym unchanged))
+
+pub characters-loop-pos-preserved : characters-loop-pos-preserved-goal {𝓁}
+characters-loop-pos-preserved known =
+    let input = known.args.input.now
+    in let pos = known.loop-pos.pos
+    in let c = known.element-input.value
+    in let flag = known.loop-pos.invariant.0
+    in let out = known.loop-pos.invariant.1.0
+    in let content = known.loop-pos.invariant.1.1
+    in let copied = known.loop-pos.invariant.1.2
+    in let got : get_elem? input pos ≡ Some c = grind (known.element-input.is)
+    in elim known.if-c-eq38.branch
+        [ inl amp ↦
+            let read = amp.reference-next.ensures.read amp.in_ok-next.field-0 amp.in_ok-next.is
+            in let code = read.0
+            in let ref : reference input pos code known.if-c-eq38.next =
+                    subst (λ to. reference input pos code to) (sym amp.next-is) read.1
+            in let is-amp : get_elem? input pos ≡ Some 38 = grind (got, amp.if-c-eq38.is)
+            in ( flag
+               , ( out ++ utf8 code
+                 , by_reference pos out known.loop-pos.blank code content is-amp ref refl amp.blank-is
+                 , amp.text-is ∙ extended known.args.text.old out known.loop-pos.text amp.borrow-reference.new
+                        (utf8 code) copied read.2 ) )
+        | inr other ↦
+            let not-amp : c ≢ 38 = grind (other.if-c-eq38.is)
+            in let not-lt : c ≢ 60 = grind (other.if-c-eq60.is)
+            in let inside : pos ≤ length input =
+                    grind (at_bound input pos got)
+            in let allowed : (32 ≤ c) ⊎ space c =
+                    elim other.not-then-c-lt32.branch
+                        [ inl high ↦ inl high.if-c-lt32.is
+                        | inr low ↦ inr (low.is_space.ensures.white low.if-not-is_space.is) ]
+            in let no-close : ¬ at input pos [ 93, 93, 62 ] = other.is_at.ensures.missed other.if-is_at.is inside
+            in let no-fffe : ¬ at input pos [ 239, 191, 190 ] =
+                    other.is_at-else-is_at.ensures.missed other.if-is_at-else-is_at.is inside
+            in let no-ffff : ¬ at input pos [ 239, 191, 191 ] =
+                    other.is_at-else-is_at-2.ensures.missed other.if-is_at-else-is_at-2.is inside
+            in let is-byte : xml_byte input pos = ((c, got, allowed), no-fffe, no-ffff)
+            in let unclosed : c ≢ known.args.until = grind (known.if-input-until.is, got)
+            in let lit : (c ≢ 13) → literal input pos known.args.until c =
+                    λ not-cr. (got, unclosed, not-amp, not-lt, not-cr, is-byte, no-close)
+            in elim other.if-c-eq13.branch
+                [ inl cr ↦
+                    let is-cr : get_elem? input pos ≡ Some 13 = grind (got, cr.if-c-eq13.is)
+                    in let cr-open : 13 ≢ known.args.until = grind (unclosed, cr.if-c-eq13.is)
+                    in let next : known.if-c-eq38.next ≡ pos + 1 = grind (other.next-is, cr.next-is)
+                    in let same : known.if-c-eq38.blank ≡ known.loop-pos.blank = other.blank-is ∙ cr.blank-is
+                    in let moved : (out2 : List ℕ)
+                                → Content input known.value.result known.args.until known.args.start
+                                    (pos + 1) out2 known.loop-pos.blank
+                                → Content input known.value.result known.args.until known.args.start
+                                    known.if-c-eq38.next out2 known.if-c-eq38.blank =
+                            λ out2 step.
+                                subst (λ b. Content input known.value.result known.args.until
+                                        known.args.start known.if-c-eq38.next out2 b) (sym same)
+                                    (subst (λ to. Content input known.value.result known.args.until
+                                        known.args.start to out2 known.loop-pos.blank) (sym next) step)
+                    in let text : known.if-c-eq38.text ≡ cr.if-not-is_at.text = other.text-is ∙ cr.text-is
+                    in elim cr.if-not-is_at.branch
+                        [ inl push ↦
+                            let added : ℕ = push.if-value.value
+                            in let spelled : added ≡ cond known.value.result 32 10 =
+                                    elim push.if-value.branch
+                                        [ inl yes-value ↦ grind (yes-value.value-is, yes-value.if-value.is)
+                                        | inr no-value ↦ grind (no-value.value-is, no-value.if-value.is) ]
+                            in let alone : ¬ at input pos [ 13, 10 ] =
+                                    cr.is_at-then-c-eq13.ensures.missed push.if-not-is_at.is inside
+                            in ( flag
+                               , ( out ++ [ added ]
+                                 , moved (out ++ [ added ])
+                                        (lone_return pos out content is-cr alone cr-open refl
+                                            (ap (λ b. out ++ [ b ]) spelled))
+                                 , text ∙ push.text-is
+                                        ∙ extended known.args.text.old out known.loop-pos.text
+                                            push.borrow-push.new [ added ] copied push.push.ensures.value ) )
+                        | inr feed ↦
+                            ( flag
+                            , ( out
+                              , moved out (before_feed pos content
+                                    (cr.is_at-then-c-eq13.ensures.matched feed.if-not-is_at.is) cr-open refl)
+                              , text ∙ feed.text-is ∙ copied ) ) ]
+                | inr plain ↦
+                    let not-cr : c ≢ 13 = grind (plain.if-c-eq13.is)
+                    in let added : ℕ = plain.after-if-value.value
+                    in let next : known.if-c-eq38.next ≡ pos + 1 = grind (other.next-is, plain.next-is)
+                    in let text : known.if-c-eq38.text ≡ plain.borrow-push-else-c-eq13.new =
+                            other.text-is ∙ plain.text-is
+                    in let written = text ∙ extended known.args.text.old out known.loop-pos.text
+                            plain.borrow-push-else-c-eq13.new [ added ] copied
+                            plain.push-else-c-eq13.ensures.value
+                    in let blank : known.if-c-eq38.blank ≡ plain.if-not-is_space-else-c-eq13.blank =
+                            other.blank-is ∙ plain.blank-is
+                    in let spaced : (space c → added ≡ normal known.value.result c)
+                                    × ((¬ space c) → added ≡ c) =
+                            elim plain.after-if-value.branch
+                                [ inl mapped ↦
+                                    let is-space : space c =
+                                            mapped.is_space-then-value.ensures.white mapped.if-is_space.is
+                                    in ( λ _. mapped.value-is
+                                                ∙ sym (ap (λ v. normal v c) mapped.if-value-else-c-eq13.is)
+                                       , λ not-space. absurd (not-space is-space) )
+                                | inr kept-byte ↦
+                                    ( elim kept-byte.not-then-value.branch
+                                        [ inl raw ↦ λ _. kept-byte.value-is
+                                                ∙ sym (ap (λ v. normal v c) raw.if-value-else-c-eq13.is)
+                                        | inr in-value ↦ λ is-space. absurd
+                                                (in-value.is_space-then-value.ensures.dark
+                                                    in-value.if-is_space.is is-space) ]
+                                    , λ _. kept-byte.value-is ) ]
+                    in let moved : (out2 : List ℕ) (blank2 : Bool) → blank2 ≡ known.if-c-eq38.blank
+                                → Content input known.value.result known.args.until known.args.start
+                                    (pos + 1) out2 blank2
+                                → Content input known.value.result known.args.until known.args.start
+                                    known.if-c-eq38.next out2 known.if-c-eq38.blank =
+                            λ out2 blank2 same step.
+                                subst (λ b. Content input known.value.result known.args.until
+                                        known.args.start known.if-c-eq38.next out2 b) same
+                                    (subst (λ to. Content input known.value.result known.args.until
+                                        known.args.start to out2 blank2) (sym next) step)
+                    in elim plain.if-not-is_space-else-c-eq13.branch
+                        [ inl dark ↦
+                            let not-space : ¬ space c =
+                                    plain.is_space-else-c-eq13.ensures.dark dark.if-not-is_space-else-c-eq13.is
+                            in let same : added ≡ c = spaced.1 not-space
+                            in ( flag
+                               , ( out ++ [ added ]
+                                 , moved (out ++ [ added ]) false (sym (blank ∙ dark.blank-is))
+                                        (other_byte pos out known.loop-pos.blank c content
+                                            (lit not-cr) not-space refl (ap (λ b. out ++ [ b ]) same) refl)
+                                 , written ) )
+                        | inr light ↦
+                            let is-space : space c =
+                                    plain.is_space-else-c-eq13.ensures.white light.if-not-is_space-else-c-eq13.is
+                            in let same : added ≡ normal known.value.result c = spaced.0 is-space
+                            in ( flag
+                               , ( out ++ [ added ]
+                                 , moved (out ++ [ added ]) known.loop-pos.blank
+                                        (sym (blank ∙ light.blank-is))
+                                        (white_byte pos out c content (lit not-cr) is-space refl
+                                            (ap (λ b. out ++ [ b ]) same))
+                                 , written ) ) ] ] ]
+
+pub characters-returns-clause-read : characters-returns-clause-read-goal {𝓁}
+characters-returns-clause-read known end blank got =
+    let input = known.args.input.now
+    in let pos = known.loop-pos.pos
+    in let same : (pos ≡ end) × (known.loop-pos.blank ≡ blank) = grind (got)
+    in let flag : known.value.result ≡ is_value known.args.until = known.loop-pos.invariant.0
+    in let out = known.loop-pos.invariant.1.0
+    in let content : Content input (is_value known.args.until) known.args.until known.args.start end
+                out blank =
+            subst (λ v. Content input v known.args.until known.args.start end out blank) flag
+                (subst (λ b. Content input known.value.result known.args.until known.args.start end out b)
+                    same.1
+                    (subst (λ to. Content input known.value.result known.args.until known.args.start to
+                            out known.loop-pos.blank) same.0 known.loop-pos.invariant.1.1))
+    in let size : known.len-n.result ≡ length input = grind (known.len-n.ensures.value)
+    in let stops : (c : ℕ) → get_elem? input pos ≡ Some c → c ≡ known.args.until =
+            λ c there.
+                let inside : pos < length input = at_bound input pos there
+                in elim known.not-then-pos-n.branch
+                    [ inl past ↦ absurd (grind (past.if-pos-n.is, size, inside))
+                    | inr within ↦ elim within
+                        [ inl short ↦
+                            absurd (grind (short.if-pos-len.is, short.len.ensures.value, inside))
+                        | inr byte ↦ grind (there, byte.element-input.is, byte.if-input-until.is) ] ]
+    in ( out, content, known.end-text ∙ known.loop-pos.invariant.1.2
+       , λ c there. stops c (subst (λ e. get_elem? input e ≡ Some c) (sym same.0) there) )

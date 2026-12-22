@@ -210,3 +210,9 @@ slice-empty [] zero = refl
 slice-empty [] (suc from) = refl
 slice-empty (head ∷ input) zero = refl
 slice-empty (head ∷ input) (suc from) = slice-empty input from
+
+-- What was appended after what had been appended already.
+pub extended : (old front mid new tail : List ℕ) → mid ≡ old ++ front → new ≡ mid ++ tail
+    → new ≡ old ++ (front ++ tail)
+extended old front mid new tail before after =
+    after ∙ ap (λ list. list ++ tail) before ∙ append-assoc old front tail

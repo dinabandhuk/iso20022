@@ -50,6 +50,7 @@ pub struct Document {
 #[total]
 fn is_space(c: u8) -> bool
     ensures white { result ≡ true → specs.space c }
+    ensures dark { result ≡ false → ¬ specs.space c }
 {
     c == b' ' || c == b'\t' || c == b'\n' || c == b'\r'
 }
@@ -238,7 +239,15 @@ fn reference(input: &[u8], start: usize, text: &mut Vec<u8>) -> Option<usize>
 /// line ends normalized (and, in a value, all white space). Gives the position of `until`, and
 /// whether everything read was white space.
 #[total]
-fn characters(input: &[u8], start: usize, until: u8, text: &mut Vec<u8>) -> Option<(usize, bool)> {
+fn characters(input: &[u8], start: usize, until: u8, text: &mut Vec<u8>) -> Option<(usize, bool)>
+    ensures read {
+        (end : ℕ) → (blank : Bool) → result ≡ Some (end, blank)
+            → (out : List ℕ)
+                × specs.Content input.now (specs.is_value until) until start end out blank
+                × (text.new ≡ text.old ++ out)
+                × ((c : ℕ) → get_elem? input.now end ≡ Some c → c ≡ until)
+    }
+{
     let n = input.len();
     let value = until != b'<';
     let mut pos = start;

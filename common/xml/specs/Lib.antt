@@ -297,3 +297,44 @@ name input from to =
 
 abbrev pub slice : List ℕ → ℕ → ℕ → List ℕ
 slice input from to = between input from to
+
+-- A byte that stands for itself in character data or a quoted value: part of a `Char`, not `<`,
+-- `&` or a carriage return, and not the start of `]]>`, which character data may not hold.
+abbrev pub literal : List ℕ → ℕ → ℕ → ℕ → Type 0
+literal input pos until c =
+    (get_elem? input pos ≡ Some c) × (c ≢ until) × (c ≢ 38) × (c ≢ 60) × (c ≢ 13)
+        × xml_byte input pos × (¬ at input pos [ 93, 93, 62 ])
+
+-- `value` ⊢ what a byte of white space stands for: in an attribute value it becomes a space.
+abbrev pub normal : Bool → ℕ → ℕ
+normal value c = cond value 32 c
+
+-- `CharData` and `AttValue` of XML 1.0 from `from` up to `to`, what they stand for, and whether
+-- that was all white space written as such. Line ends are normalized (section 2.11), and in an
+-- attribute value so is all white space (section 3.3.3). `until` is `<` or the value's quote.
+pub data Content (input : List ℕ) (value : Bool) (until from : ℕ) : ℕ → List ℕ → Bool → Type 0 where
+  no_content : {to : ℕ} {out : List ℕ} {blank : Bool} → to ≡ from → out ≡ [] → blank ≡ true
+      → Content input value until from to out blank
+  by_reference : {to : ℕ} {out : List ℕ} {blank : Bool} (middle : ℕ) (earlier : List ℕ) (before : Bool)
+      (code : ℕ) → Content input value until from middle earlier before
+      → get_elem? input middle ≡ Some 38 → reference input middle code to
+      → out ≡ earlier ++ utf8 code → blank ≡ false → Content input value until from to out blank
+  before_feed : {to : ℕ} {out : List ℕ} {blank : Bool} (middle : ℕ)
+      → Content input value until from middle out blank → at input middle [ 13, 10 ]
+      → 13 ≢ until → to ≡ middle + 1 → Content input value until from to out blank
+  lone_return : {to : ℕ} {out : List ℕ} {blank : Bool} (middle : ℕ) (earlier : List ℕ)
+      → Content input value until from middle earlier blank → get_elem? input middle ≡ Some 13
+      → (¬ at input middle [ 13, 10 ]) → 13 ≢ until → to ≡ middle + 1
+      → out ≡ earlier ++ [ cond value 32 10 ] → Content input value until from to out blank
+  white_byte : {to : ℕ} {out : List ℕ} {blank : Bool} (middle : ℕ) (earlier : List ℕ) (c : ℕ)
+      → Content input value until from middle earlier blank → literal input middle until c
+      → space c → to ≡ middle + 1 → out ≡ earlier ++ [ normal value c ]
+      → Content input value until from to out blank
+  other_byte : {to : ℕ} {out : List ℕ} {blank : Bool} (middle : ℕ) (earlier : List ℕ) (before : Bool)
+      (c : ℕ) → Content input value until from middle earlier before → literal input middle until c
+      → (¬ space c) → to ≡ middle + 1 → out ≡ earlier ++ [ c ] → blank ≡ false
+      → Content input value until from to out blank
+
+-- Whether `until` closes an attribute value rather than opening markup.
+abbrev pub is_value : ℕ → Bool
+is_value until = cond (eqb until 60) false true
