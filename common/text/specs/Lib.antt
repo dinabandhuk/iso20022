@@ -1,8 +1,43 @@
-from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Bool, List, true, false, leb, ◌&&◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ◌&&◌, ◌∷◌, []
 from native.List use length
 
+-- The bytes still owed to the character being read, the range the next of them must be in, the
+-- characters begun so far, and whether all was well formed.
+
+abbrev pub between : ℕ → ℕ → ℕ → Bool
+between low b high = leb low b && leb b high
+
+-- A lead byte, by table 3-7 of the Unicode Standard.
+abbrev pub lead : ℕ → ℕ → ℕ → ℕ → (ℕ × ℕ × ℕ × ℕ × Bool)
+lead low high count b =
+    cond (leb b 0x7f) (0, low, high, count + 1, true)
+    (cond (between 0xc2 b 0xdf) (1, 0x80, 0xbf, count + 1, true)
+    (cond (eqb b 0xe0) (2, 0xa0, 0xbf, count + 1, true)
+    (cond (eqb b 0xed) (2, 0x80, 0x9f, count + 1, true)
+    (cond (between 0xe1 b 0xef) (2, 0x80, 0xbf, count + 1, true)
+    (cond (eqb b 0xf0) (3, 0x90, 0xbf, count + 1, true)
+    (cond (between 0xf1 b 0xf3) (3, 0x80, 0xbf, count + 1, true)
+    (cond (eqb b 0xf4) (3, 0x80, 0x8f, count + 1, true)
+    (0, low, high, count, false))))))))
+
+abbrev pub step : (ℕ × ℕ × ℕ × ℕ × Bool) → ℕ → (ℕ × ℕ × ℕ × ℕ × Bool)
+step (need, low, high, count, ok) b =
+    cond ok
+        (cond (eqb need 0) (lead low high count b)
+            (cond (between low b high) (need - 1, 0x80, 0xbf, count, true) (need, low, high, count, false)))
+        (need, low, high, count, ok)
+
+abbrev pub fold : (ℕ × ℕ × ℕ × ℕ × Bool) → List ℕ → (ℕ × ℕ × ℕ × ℕ × Bool)
+fold st [] = st
+fold st (b ∷ rest) = fold (step st b) rest
+
+abbrev pub finish : ℕ → (ℕ × ℕ × ℕ × ℕ × Bool) → Bool
+finish max (need, _, _, count, ok) = ok && eqb need 0 && leb 1 count && leb count max
+
+-- A well-formed UTF-8 text of 1 to `max` characters.
+abbrev pub bounded : ℕ → List ℕ → Bool
+bounded max s = finish max (fold (0, 0x80, 0xbf, 0, true) s)
+
 abbrev pub valid : List ℕ → Bool
-valid s =
-    let n = length s in
-    leb 1 n && leb n 35
+valid s = bounded 35 s

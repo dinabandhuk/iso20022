@@ -23,20 +23,17 @@ the UTC `Z` suffix, explicit `+/-hh:mm` offsets, fractional seconds and the
 `24:00:00` end-of-day sentinel are all out of scope), and `common/text`
 (the eRepository's `Max35Text`: a character string of 1 to 35 characters,
 no further pattern — reused across many ISO 20022 fields, not just
-`EndToEndIdentification`; counts raw bytes, not Unicode scalar values, so
-a 35-character string containing any multi-byte UTF-8 character is
-wrongly rejected once it exceeds 35 *bytes* even while still at or under
-35 real characters — an undocumented-until-a-formalization-audit-caught-it
-gap, over-restrictive rather than unsafe, not yet fixed since fixing it
-means adding a scalar-value-counting primitive this project doesn't have
-yet and changing a function every dependent crate already reuses; see
-`is_valid_name`'s own note below, which shares the exact same gap) are
+`EndToEndIdentification`; a length counts characters, as in XML Schema,
+so `text::is_bounded` also requires well-formed UTF-8, read as table 3-7
+of the Unicode Standard lists it. Its spec is a fold transcribing that
+table; that it agrees with `core`'s `IsUtf8` isn't proved) are
 the first seven proved crates (`common/account`, below, is the eighth), each with
 proved `#[test]` vectors against real-world examples (the first four also
 have a `demo/`, from before demos were dropped as redundant — see
 "Trusting a proof" below). `messages/pain/pain.001/` is the first message
 crate, scoped to a first slice of `CustomerCreditTransferInitiationV13`.
-`GroupHeader114`: all five fields — `MessageIdentification` (via
+`GroupHeader114`: five of eight fields (`Authorisation`, `ForwardingAgent`
+and `InitiationSource` aren't modeled) — `MessageIdentification` (via
 `common/text`), `CreationDateTime` (via `common/datetime`, so inheriting
 its local-time-only scope limit), `NumberOfTransactions`
 (`Max15NumericText`, `[0-9]{1,15}` — a digit-only pattern inlined in
@@ -46,9 +43,7 @@ as a presence flag plus the byte string it selects; its type is
 `DecimalNumber`, which unlike `common/amount`'s
 `ActiveOrHistoricCurrencyAndAmount` allows a leading `-` and up to 17
 fraction digits instead of 5), and `InitiatingParty`, only partially: its
-`Name` field (`Max140Text` — same shape as `Max35Text`, different bound,
-inlined rather than generalizing `common/text`; shares `Max35Text`'s own
-byte-vs-Unicode-scalar-value gap noted above) and its
+`Name` field (`Max140Text`, via `common/text`'s `is_bounded`) and its
 `CountryOfResidence` field (`CountryCode`, the eRepository's `[A-Z]{2,2}`
 `CodeSet` — the same fixed-width uppercase shape `common/bic`'s own
 country-code segment already checks inline, likewise inlined here rather
@@ -198,12 +193,21 @@ not a template for real work; `common/bic`, `common/iban`,
 `common/currency`, `common/amount`, `common/date`, `common/datetime`,
 `common/text` and `messages/pain/pain.001` are.
 
+Also not modeled, found by comparing the dictionary's components field by
+field: `ChargeBearer` (both levels), `InstructionIdentification`, `UETR`,
+`EquivalentAmount` (only `InstructedAmount` of the amount choice),
+`SupplementaryData`, `TaxParty2`'s `Authorisation`, and repeats of
+`InstructionForCreditorAgent` and `Unstructured`. The decimal checks are
+narrower than `xs:decimal`: they refuse `+5`, `.5` and `5.`, and count
+leading zeros as digits.
+
 `common/account` is the eRepository's `CashAccount40`, the type of every
 account in `pain.001`: an optional identification (IBAN, checked by
 `common/iban`, or `Other`: 1 to 34 characters with optional scheme name and
 issuer), type, currency, name (`Max70Text`) and proxy, with
 `IdentificationOrProxyPresenceRule` (identification or proxy present).
-External codes are checked for 1 to 4 characters, not list membership. It
+External codes are checked for 1 to 4 characters, not list membership;
+all lengths count characters, via `common/text`. It
 is this project's first crate over structs and enums, and it lives in
 `common/` although only `pain.001` uses it so far, to prove the type on its
 own. `pain.001` uses it for `DebtorAccount` (mandatory),

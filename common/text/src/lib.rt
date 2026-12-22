@@ -1,14 +1,81 @@
-//! `Max35Text`: the eRepository's generic bounded character string — 1 to
-//! 35 characters, with no further pattern restriction. Reused across many
-//! ISO 20022 fields (`EndToEndIdentification`, `MessageIdentification`,
-//! `PaymentInformationIdentification`, `InstructionIdentification`, ...).
+//! `MaxNText`: the eRepository's bounded character strings, 1 to N characters with no further
+//! pattern. `Max35Text` is reused across many ISO 20022 fields (`EndToEndIdentification`,
+//! `MessageIdentification`, `PaymentInformationIdentification`, ...).
+//!
+//! A length counts characters, as in XML Schema, so the bytes have to be well-formed UTF-8. The
+//! loop reads them as table 3-7 of the Unicode Standard lists them: a lead byte says how many
+//! bytes follow and, for the first of those, which range it must be in.
 
+#[total]
+pub fn is_bounded(s: &[u8], max: usize) -> bool
+    ensures { result ≡ specs.bounded max s.now }
+{
+    let mut need: u8 = 0;
+    let mut low: u8 = 0x80;
+    let mut high: u8 = 0xBF;
+    let mut count: usize = 0;
+    let mut ok = true;
+    for &b in s {
+        if ok {
+            if need == 0 {
+                if b <= 0x7F {
+                    count += 1;
+                } else if b >= 0xC2 && b <= 0xDF {
+                    need = 1;
+                    low = 0x80;
+                    high = 0xBF;
+                    count += 1;
+                } else if b == 0xE0 {
+                    need = 2;
+                    low = 0xA0;
+                    high = 0xBF;
+                    count += 1;
+                } else if b == 0xED {
+                    need = 2;
+                    low = 0x80;
+                    high = 0x9F;
+                    count += 1;
+                } else if b >= 0xE1 && b <= 0xEF {
+                    need = 2;
+                    low = 0x80;
+                    high = 0xBF;
+                    count += 1;
+                } else if b == 0xF0 {
+                    need = 3;
+                    low = 0x90;
+                    high = 0xBF;
+                    count += 1;
+                } else if b >= 0xF1 && b <= 0xF3 {
+                    need = 3;
+                    low = 0x80;
+                    high = 0xBF;
+                    count += 1;
+                } else if b == 0xF4 {
+                    need = 3;
+                    low = 0x80;
+                    high = 0x8F;
+                    count += 1;
+                } else {
+                    ok = false;
+                }
+            } else if b >= low && b <= high {
+                need -= 1;
+                low = 0x80;
+                high = 0xBF;
+            } else {
+                ok = false;
+            }
+        }
+    }
+    ok && need == 0 && count >= 1 && count <= max
+}
+
+/// `Max35Text`.
 #[total]
 pub fn is_valid(s: &[u8]) -> bool
     ensures { result ≡ specs.valid s.now }
 {
-    let n = s.len();
-    n >= 1 && n <= 35
+    is_bounded(s, 35)
 }
 
 // Proved, not just run: a false assertion here fails the build itself.
@@ -37,4 +104,98 @@ fn empty_string_is_invalid() {
 #[total]
 fn thirty_six_byte_string_is_invalid() {
     assert!(!is_valid(b"123456789012345678901234567890123456"));
+}
+
+// Characters, not bytes: U+00E9 is two bytes long.
+
+#[test]
+#[total]
+fn thirty_five_two_byte_characters_are_valid() {
+    assert!(is_valid(b"\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9"));
+}
+
+#[test]
+#[total]
+fn thirty_six_two_byte_characters_are_invalid() {
+    assert!(!is_valid(b"\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9"));
+}
+
+// The edges of table 3-7: the first or last well-formed sequence of a row, and its neighbor.
+
+#[test]
+#[total]
+fn lone_continuation_byte_is_invalid() {
+    assert!(!is_valid(b"\x80"));
+}
+
+#[test]
+#[total]
+fn overlong_two_byte_form_is_invalid() {
+    assert!(!is_valid(b"\xC1\xBF"));
+}
+
+#[test]
+#[total]
+fn first_two_byte_character_is_valid() {
+    assert!(is_valid(b"\xC2\x80"));
+}
+
+#[test]
+#[total]
+fn cut_off_character_is_invalid() {
+    assert!(!is_valid(b"\xC3"));
+}
+
+#[test]
+#[total]
+fn overlong_three_byte_form_is_invalid() {
+    assert!(!is_valid(b"\xE0\x9F\xBF"));
+}
+
+#[test]
+#[total]
+fn first_three_byte_character_is_valid() {
+    assert!(is_valid(b"\xE0\xA0\x80"));
+}
+
+#[test]
+#[total]
+fn last_character_before_surrogates_is_valid() {
+    assert!(is_valid(b"\xED\x9F\xBF"));
+}
+
+#[test]
+#[total]
+fn surrogate_is_invalid() {
+    assert!(!is_valid(b"\xED\xA0\x80"));
+}
+
+#[test]
+#[total]
+fn overlong_four_byte_form_is_invalid() {
+    assert!(!is_valid(b"\xF0\x8F\xBF\xBF"));
+}
+
+#[test]
+#[total]
+fn first_four_byte_character_is_valid() {
+    assert!(is_valid(b"\xF0\x90\x80\x80"));
+}
+
+#[test]
+#[total]
+fn last_character_is_valid() {
+    assert!(is_valid(b"\xF4\x8F\xBF\xBF"));
+}
+
+#[test]
+#[total]
+fn beyond_the_last_character_is_invalid() {
+    assert!(!is_valid(b"\xF4\x90\x80\x80"));
+}
+
+#[test]
+#[total]
+fn byte_that_never_occurs_is_invalid() {
+    assert!(!is_valid(b"\xF5\x80\x80\x80"));
 }

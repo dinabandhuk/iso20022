@@ -84,9 +84,7 @@ valid_exchange_rate present s =
         true
 
 abbrev pub valid_name : List ℕ → Bool
-valid_name s =
-    let n = length s in
-    leb 1 n && leb n 140
+valid_name s = Rattle.text.specs.bounded 140 s
 
 abbrev pub valid_electronic_signature : List ℕ → Bool
 valid_electronic_signature s =

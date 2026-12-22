@@ -637,18 +637,13 @@ pub fn is_valid_exchange_rate(present: bool, s: &[u8]) -> bool
 }
 
 // `PartyIdentification272`'s `Name` is a `Max140Text`: 1 to 140
-// characters, no further pattern — the same eRepository "MaxNText" shape
-// as `Max35Text`, just a different bound. Inlined here rather than
-// generalizing `common::text`, since this is still the only crate that
-// needs any such bound, and it's a different bound at that; revisit if a
-// third one shows up.
+// characters, no further pattern.
 
 #[total]
 pub fn is_valid_name(s: &[u8]) -> bool
     ensures { result ≡ specs.valid_name s.now }
 {
-    let n = s.len();
-    n >= 1 && n <= 140
+    text::is_bounded(s, 140)
 }
 
 // `MandateRelatedInformation`'s `ElectronicSignature` is a `Max10KBinary`:

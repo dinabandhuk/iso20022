@@ -10,7 +10,7 @@
 //!
 //! External codes (scheme, account type, proxy type) are checked for the
 //! dictionary's 1 to 4 characters only, not for membership in their lists.
-//! Lengths count bytes, as `common/text` does.
+//! Lengths count characters, as `common/text` does.
 
 /// A scheme or type, given as an external code or as free text.
 #[derive(Clone, Copy)]
@@ -43,20 +43,12 @@ pub struct CashAccount<'a> {
 }
 
 #[total]
-fn is_bounded(s: &[u8], max: usize) -> bool
-    ensures { result ≡ specs.bounded max s.now }
-{
-    let n = s.len();
-    n >= 1 && n <= max
-}
-
-#[total]
 fn is_valid_code(value: Option<CodeOrProprietary<'_>>) -> bool
     ensures { result ≡ specs.valid_code value }
 {
     match value {
         None => true,
-        Some(CodeOrProprietary::Code(code)) => is_bounded(code, 4),
+        Some(CodeOrProprietary::Code(code)) => text::is_bounded(code, 4),
         Some(CodeOrProprietary::Proprietary(text)) => text::is_valid(text),
     }
 }
@@ -73,7 +65,7 @@ fn is_valid_id(value: Option<AccountId<'_>>) -> bool
                 None => true,
                 Some(name) => text::is_valid(name),
             };
-            is_bounded(id, 34) && is_valid_code(scheme) && issuer_ok
+            text::is_bounded(id, 34) && is_valid_code(scheme) && issuer_ok
         }
     }
 }
@@ -92,11 +84,11 @@ pub fn is_valid(account: &CashAccount<'_>) -> bool
     };
     let name_ok = match account.name {
         None => true,
-        Some(name) => is_bounded(name, 70),
+        Some(name) => text::is_bounded(name, 70),
     };
     let proxy_ok = match account.proxy {
         None => true,
-        Some(proxy) => is_valid_code(proxy.kind) && is_bounded(proxy.id, 2048),
+        Some(proxy) => is_valid_code(proxy.kind) && text::is_bounded(proxy.id, 2048),
     };
     present && is_valid_id(account.id) && is_valid_code(account.kind) && currency_ok && name_ok && proxy_ok
 }

@@ -1,15 +1,10 @@
 from Prim.Native.Nat use ℕ
 from RattleOwnership.References use RefValue
-from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, leb, ◌&&◌, ◌||◌
-from native.List use length
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, ◌&&◌
 from Rattle.iban.specs use valid as valid_iban
-from Rattle.text.specs use valid as valid_max35
+from Rattle.text.specs use bounded, valid as valid_max35
 from Rattle.currency.specs use valid as valid_currency
 from Rattle.account.types use AccountId, CashAccount, Code, CodeOrProprietary, Iban, Other, Proprietary, Proxy
-
--- A text of 1 to `max` characters (the eRepository's minLength and maxLength).
-abbrev pub bounded : ℕ → List ℕ → Bool
-bounded max s = leb 1 (length s) && leb (length s) max
 
 abbrev pub valid_code : Option CodeOrProprietary → Bool
 valid_code None = true
