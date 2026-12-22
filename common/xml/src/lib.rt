@@ -6,7 +6,12 @@
 //! sections, names outside ASCII, and mixed content (an element with both children and text
 //! other than white space). Namespace prefixes are part of a name; nothing resolves them.
 //!
-//! [`parse`] is proved not to panic and to terminate. What it returns isn't specified yet.
+//! [`parse`] is proved not to panic and to terminate, and to accept only well-formed input
+//! (`well_formed` in `specs/Lib.antt`): UTF-8, an optional byte order mark and XML declaration,
+//! then comments, tags and character data in which every end tag closes the innermost open element
+//! by name and there is one root element, with only comments and white space around it. The
+//! converse isn't proved (that every document of the subset is accepted), nor is it that no tag
+//! repeats an attribute, or that the returned tree is the one the input describes.
 //! When [`conforms`] accepts, it is proved that every element has been given a type from the table,
 //! the root type 0, and that each element's direct children are what its type allows
 //! and that each child has the type given by a field of its parent's type with the child's name
@@ -582,6 +587,7 @@ fn is_blank(text: &[u8], start: usize, end: usize) -> bool {
 #[total]
 fn adopt(node: usize, document: &mut Document) -> bool
     ensures stays { result ≡ true → specs.keeps document.old document.new }
+    ensures same_size { result ≡ true → length document.new.nodes ≡ length document.old.nodes }
 {
     if node >= document.nodes.len() {
         return false;
@@ -1007,14 +1013,20 @@ pub fn base64(value: &[u8]) -> Option<Vec<u8>> {
 
 /// Reads one document. `None` if it isn't well formed, or uses what the module doesn't accept.
 #[total]
-pub fn parse(input: &[u8]) -> Option<Document> {
+pub fn parse(input: &[u8]) -> Option<Document>
+    ensures accepted {
+        (document : types.Document) → result ≡ Some document
+            → specs.well_formed input.now
+    }
+{
     let n = input.len();
     if !text::is_bounded(input, n) {
         return None;
     }
     let mut document = Document { nodes: Vec::new(), attributes: Vec::new(), text: Vec::new() };
-    let mut pos: usize = if is_at(input, 0, b"\xEF\xBB\xBF") { 3 } else { 0 };
-    pos = declaration(input, pos)?;
+    let marked: usize = if is_at(input, 0, b"\xEF\xBB\xBF") { 3 } else { 0 };
+    let start = declaration(input, marked)?;
+    let mut pos = start;
     // The elements still open, innermost last.
     let mut open: Vec<usize> = Vec::new();
     while pos < n {
@@ -1094,8 +1106,8 @@ fn comment_characters_are_checked() {
     assert!(!accepts(b"<a><!----->"));
 }
 
-// Each case is a rule of XML 1.0, or of the module's subset of it. These run; `parse` has no
-// functional contract yet for them to be proved against.
+// Each case is a rule of XML 1.0, or of the module's subset of it. These run: they also check what
+// `parse`'s contract doesn't, that good documents are accepted and what is returned.
 
 #[cfg(test)]
 fn range_is(text: &[u8], start: usize, end: usize, value: &[u8]) -> bool {

@@ -43,8 +43,12 @@ named by the set's `trace` attribute.
 
 - `xml`: a reader for the part of XML 1.0 that the messages use (no `DOCTYPE`,
   `CDATA`, processing instructions or mixed content; ASCII names). Proved not to
-  panic and to terminate; what the parser returns isn't specified yet, so its
-  tests run (`bazel test //common/xml:xml_test`) instead of being proved. The
+  panic and to terminate, and to accept only well-formed input: UTF-8, then tags
+  that close by name around exactly one root (`well_formed`, a token grammar
+  transcribing XML 1.0's productions, stated on the input alone). Not proved:
+  that every good document is accepted, attribute uniqueness, or that the tree
+  returned matches the input; its tests run (`bazel test //common/xml:xml_test`)
+  for those. The
   structure check is proved: when `conforms` accepts, every element has a type
   from the table (the root, type 0) and either is a leaf with no elements or has
   direct children that are each field's tag in turn, within
@@ -96,9 +100,10 @@ against), and the namespace must be the default one, unprefixed.
 Proved: no panic, termination, and that every element of an accepted document
 satisfies the content model of its type, the type its parent's field gives it,
 and that the only attributes are the required `Ccy`s and the root's namespace
-declarations. Not proved: that the parser accepts exactly well-formed XML, that
-the table matches the dictionary, or that each element reaches the field it
-names. The last is tested by
+declarations, and that the input is well formed (see `xml` above). Not proved:
+that every valid file is accepted, that no tag repeats an attribute, that the
+table matches the dictionary, or that each element reaches the field it names.
+The last is tested by
 `tools/sweep_reader.py`, which builds documents with every element and empties
 one value at a time; run it after changing the binder or the table.
 

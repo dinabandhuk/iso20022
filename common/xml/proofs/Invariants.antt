@@ -7,7 +7,7 @@ from Rattle.xml.crate.given use run-given, attributes_from-given, has_currency-g
 use Rattle.xml.crate.given as given
 from RattleGenerated.Prelude use ⊤, Some, true, false, List, ℕ, [], ◌∷◌,  take, ◌+◌, ◌<◌, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌≢◌, ◌++◌
 from native.List use length, replicate, get_elem?
-from Rattle.xml.specs use at, spaces, name as is_tag_name, Attributes, adds_element, Content, is_value, name_byte, slice, Numeral, radix, xml_byte, names, allowed, attribute_name, has_ccy, Siblings, kept, all_typed, typed_by, satisfied_upto
+from Rattle.xml.specs use at, spaces, reading, name as is_tag_name, Attributes, adds_element, Content, is_value, name_byte, slice, Numeral, radix, xml_byte, names, allowed, attribute_name, has_ccy, Siblings, kept, all_typed, typed_by, satisfied_upto
 
 abbrev pub is_at {𝓁} : is_at-given {𝓁, _}
 is_at = record {
@@ -87,10 +87,9 @@ is_blank = record {
 
 abbrev pub parse {𝓁} : parse-given {𝓁, _}
 parse = record {
-  loop-pos = λ now. ⊤;
+  loop-pos = λ now. reading now.input.now now.start now.pos now.document now.open;
   loop-pos-measure = λ now. now.n - now.pos;
 }
-
 abbrev pub has_currency {𝓁} : has_currency-given {𝓁, _}
 has_currency = record {
   loop-i = λ now. ⊤;

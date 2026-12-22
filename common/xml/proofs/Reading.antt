@@ -1,0 +1,350 @@
+-- One lemma for each thing the parser's main loop can read, extending what has been read.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌+◌, ◌-◌
+from RattleGenerated.Prelude use Bool, true, false, List, [], Option, Some, None, refl, ◌∷◌, ◌≡◌, ◌≢◌, ◌++◌, ◌≤◌
+from native.List use length, get_elem?, take, drop
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, sym, subst, ◌∙◌
+from Rattle.xml.specs use Markup, begin, a_comment, an_opening, an_empty, a_closing, some_text, some_space, Opened, none_open, also_open, reading, keeps, names_kept, tag, end_tag, comment_body, Content, spaces, at, node_name, name_of_node, name_inside, Attributes, no_attribute, one_attribute, AttributeList, nothing_listed, also_listed, attribute, adds_attribute, adds_element, start_tag, slice, name, adds_element
+from Rattle.xml.types use Document, Node, Attribute
+from Rattle.xml.crate.proofs.Lists use slice-front, slice-back, length-append, append-assoc, append-empty, get-within, get-item
+
+-- ---- Lists
+
+pub snoc-nil : {A : Type 0} → (front : List (List ℕ)) (last : List ℕ) → front ++ [ last ] ≡ [] → A
+snoc-nil [] last same = absurd (grind (same))
+snoc-nil (head ∷ front) last same = absurd (grind (same))
+
+pub snoc-empty : (front : List ℕ) (last : ℕ) → [] ≢ front ++ [ last ]
+snoc-empty [] last same = absurd (grind (same))
+snoc-empty (head ∷ front) last same = absurd (grind (same))
+
+pub snoc-same : (earlier rest : List ℕ) (k j : ℕ) → earlier ++ [ k ] ≡ rest ++ [ j ]
+    → (earlier ≡ rest) × (k ≡ j)
+snoc-same [] [] k j same = (refl, grind (same))
+snoc-same [] (head ∷ rest) k j same =
+    let tails : [] ≡ rest ++ [ j ] = ap tail-of same
+    in absurd (snoc-empty rest j tails)
+  where
+    tail-of : List ℕ → List ℕ
+    tail-of [] = []
+    tail-of (_ ∷ tail) = tail
+snoc-same (head ∷ earlier) [] k j same =
+    let tails : earlier ++ [ k ] ≡ [] = ap tail-of same
+    in absurd (snoc-empty earlier k (sym tails))
+  where
+    tail-of : List ℕ → List ℕ
+    tail-of [] = []
+    tail-of (_ ∷ tail) = tail
+snoc-same (head ∷ earlier) (other ∷ rest) k j same =
+    let inner = snoc-same earlier rest k j (ap tail-of same)
+    in let heads : head ≡ other = ap (head-of head) same
+    in (ap (λ h. h ∷ earlier) heads ∙ ap (λ t. other ∷ t) inner.0, inner.1)
+  where
+    tail-of : List ℕ → List ℕ
+    tail-of [] = []
+    tail-of (_ ∷ tail) = tail
+    head-of : ℕ → List ℕ → ℕ
+    head-of fallback [] = fallback
+    head-of _ (h ∷ _) = h
+
+pub get-front : (front back : List Node) (k : ℕ) (it : Node) → get_elem? front k ≡ Some it
+    → get_elem? (front ++ back) k ≡ Some it
+get-front [] back k it got = absurd (grind (got))
+get-front (head ∷ front) back zero it got = got
+get-front (head ∷ front) back (suc k) it got = get-front front back k it got
+
+pub get-last : (front : List Node) (last : Node) → get_elem? (front ++ [ last ]) (length front) ≡ Some last
+get-last [] last = refl
+get-last (head ∷ front) last = get-last front last
+
+-- ---- What keeps the open elements' names
+
+pub extends-names : (before : List Node) (more : List Node) → names_kept before (before ++ more)
+extends-names before more k it got = (it, get-front before more k it got, refl, refl)
+
+pub opened-keeps : (before after : Document) (open_ : List ℕ) (called : List (List ℕ))
+    → Opened before open_ called → keeps before after → Opened after open_ called
+opened-keeps before after open_ called (none_open shut unnamed0) held = none_open shut unnamed0
+opened-keeps before after open_ called
+    (also_open earlier names node it rest listed below inside split spelled) held =
+    let now = held.1 node it listed
+    in let text = held.0.1
+    in let longer : length before.text ≤ length after.text =
+            grind (ap length text, length-append before.text held.0.0)
+    in let same : slice after.text now.0.name_start now.0.name_end
+                ≡ slice before.text it.name_start it.name_end =
+            ap (λ t. slice t now.0.name_start now.0.name_end) text
+                ∙ ap (λ s. slice (before.text ++ held.0.0) s now.0.name_end) now.2
+                ∙ ap (λ e. slice (before.text ++ held.0.0) it.name_start e) now.3
+                ∙ slice-front before.text held.0.0 it.name_start it.name_end inside
+    in also_open earlier names node now.0 (opened-keeps before after earlier names rest held)
+        now.1 (grind (below, now.2, now.3)) (grind (inside, longer, now.3)) split
+        (spelled ∙ ap (λ s. names ++ [ s ]) (sym same))
+
+-- The innermost open element.
+pub innermost : (document : Document) (rest : List ℕ) (node : ℕ) (called : List (List ℕ))
+    → Opened document (rest ++ [ node ]) called
+    → (names : List (List ℕ)) × (it : Node) × Opened document rest names
+        × (get_elem? document.nodes node ≡ Some it) × (it.name_start ≤ it.name_end)
+        × (it.name_end ≤ length document.text)
+        × (called ≡ names ++ [ slice document.text it.name_start it.name_end ])
+innermost document rest node called (none_open shut _) = absurd (snoc-empty rest node (sym shut))
+innermost document rest node called
+    (also_open earlier names k it below listed order inside split spelled) =
+    let same = snoc-same earlier rest k node (sym split)
+    in ( names, it, subst (λ o. Opened document o names) same.0 below
+       , ap (get_elem? document.nodes) (sym same.1) ∙ listed, order, inside, spelled )
+
+-- Nothing open means no names, and an open element means there is a node.
+pub unnamed : (document : Document) (open_ : List ℕ) (called : List (List ℕ))
+    → Opened document open_ called → called ≡ [] → open_ ≡ []
+unnamed document open_ called (none_open shut _) _ = shut
+unnamed document open_ called (also_open _ names _ it _ _ _ _ _ spelled) none =
+    snoc-nil names (slice document.text it.name_start it.name_end) (sym spelled ∙ none)
+
+pub nameless : (document : Document) (open_ : List ℕ) (called : List (List ℕ))
+    → Opened document open_ called → open_ ≡ [] → called ≡ []
+nameless document open_ called (none_open _ empty) _ = empty
+nameless document open_ called (also_open earlier _ node _ _ _ _ _ split _) none =
+    absurd (snoc-empty earlier node (sym none ∙ split))
+
+-- ---- The steps
+
+pub read-comment : (input : List ℕ) (start pos to : ℕ) (document : Document) (open_ : List ℕ)
+    → reading input start pos document open_ → at input pos [ 60, 33, 45, 45 ]
+    → comment_body input pos to → reading input start to document open_
+read-comment input start pos to document open_ was opened body =
+    ( was.0, was.1, a_comment pos was.2 opened body, was.3, was.4, was.5 )
+
+pub read-space : (input : List ℕ) (start pos to : ℕ) (document : Document)
+    → reading input start pos document [] → spaces input pos to → reading input start to document []
+read-space input start pos to document was blank =
+    ( was.0, was.1
+    , some_space pos was.2 (nameless document [] was.0 was.3 refl) blank
+    , was.3, was.4, was.5 )
+
+-- An open element means the root has started.
+pub rooted-open : (document : Document) (rest : List ℕ) (node : ℕ) (called : List (List ℕ))
+    (rooted : Bool) → Opened document (rest ++ [ node ]) called
+    → (rooted ≡ false → length document.nodes ≡ 0)
+    → (rooted ≡ true) × (node < length document.nodes)
+rooted-open document rest node called true open_ _ =
+    let top = innermost document rest node called open_
+    in (refl, at_bound document.nodes node top.3)
+rooted-open document rest node called false open_ empty =
+    let top = innermost document rest node called open_
+    in let within : node < length document.nodes = at_bound document.nodes node top.3
+    in let none : length document.nodes ≡ 0 = empty refl
+    in absurd omega
+
+-- Growing the document keeps the root's start consistent with there being nodes.
+pub still-rooted : (before after : Document) (rooted : Bool) (node : ℕ) → rooted ≡ true
+    → keeps before after → node < length before.nodes
+    → (rooted ≡ true → 0 < length after.nodes) × (rooted ≡ false → length after.nodes ≡ 0)
+still-rooted before after rooted node started held within =
+    let listed = get-item before.nodes node within
+    in let now = held.1 node listed.0 listed.1
+    in let inside : node < length after.nodes = at_bound after.nodes node now.1
+    in ( λ _. omega
+       , λ not-started. absurd (grind (started, not-started)) )
+
+pub read-text : (input : List ℕ) (start pos to : ℕ) (before after : Document) (rest : List ℕ)
+    (node : ℕ) (out : List ℕ) (blank : Bool)
+    → reading input start pos before (rest ++ [ node ])
+    → Content input false 60 pos to out blank
+    → ((c : ℕ) → get_elem? input to ≡ Some c → c ≡ 60) → keeps before after
+    → reading input start to after (rest ++ [ node ])
+read-text input start pos to before after rest node out blank was content stop held =
+    let top = innermost before rest node was.0 was.3
+    in let root = rooted-open before rest node was.0 was.1 was.3 was.5
+    in let some-open : was.0 ≢ [] =
+            λ none. snoc-nil top.0 (slice before.text top.1.name_start top.1.name_end)
+                (sym top.6 ∙ none)
+    in let grown = still-rooted before after was.1 node root.0 held root.1
+    in ( was.0, was.1, some_text pos out blank was.2 some-open content stop
+       , opened-keeps before after (rest ++ [ node ]) was.0 was.3 held, grown.0, grown.1 )
+
+-- The name of the innermost open element lies inside the text.
+pub top-inside : (input : List ℕ) (start pos : ℕ) (document : Document) (rest : List ℕ) (node : ℕ)
+    → reading input start pos document (rest ++ [ node ]) → name_inside document node
+top-inside input start pos document rest node was it got =
+    let top = innermost document rest node was.0 was.3
+    in let same : it ≡ top.1 = grind (got, top.3)
+    in ( subst (λ n. n.name_start ≤ n.name_end) (sym same) top.4
+       , subst (λ n. n.name_end ≤ length document.text) (sym same) top.5 )
+
+pub read-close : (input : List ℕ) (start pos to : ℕ) (before after : Document) (rest : List ℕ)
+    (node : ℕ) → reading input start pos before (rest ++ [ node ]) → at input pos [ 60, 47 ]
+    → end_tag input pos to (node_name before node) → keeps before after
+    → reading input start to after rest
+read-close input start pos to before after rest node was closing ended held =
+    let top = innermost before rest node was.0 was.3
+    in let root = rooted-open before rest node was.0 was.1 was.3 was.5
+    in let called : node_name before node ≡ slice before.text top.1.name_start top.1.name_end =
+            ap (name_of_node before) top.3
+    in let so-far : Markup input start pos (top.0 ++ [ node_name before node ]) was.1 =
+            subst (λ names. Markup input start pos names was.1)
+                (top.6 ∙ ap (λ n. top.0 ++ [ n ]) (sym called)) was.2
+    in let grown = still-rooted before after was.1 node root.0 held root.1
+    in ( top.0, was.1, a_closing pos (node_name before node) so-far closing ended
+       , opened-keeps before after rest top.0 top.2 held, grown.0, grown.1 )
+
+-- ---- A start tag
+
+pub listed : (input : List ℕ) (node from : ℕ) (before : Document) (to : ℕ) (after : Document)
+    → Attributes input node from before to after → AttributeList input from to
+listed input node from before to after (no_attribute here _) = nothing_listed here
+listed input node from before to after
+    (one_attribute middle between_ at_name name_end value rest moved blank read _) =
+    also_listed middle at_name name_end value
+        (listed input node from before middle between_ rest) moved blank read
+
+-- Attributes leave the elements alone and only add to the text.
+pub only-text : (input : List ℕ) (node from : ℕ) (before : Document) (to : ℕ) (after : Document)
+    → Attributes input node from before to after
+    → (after.nodes ≡ before.nodes) × ((extra : List ℕ) × (after.text ≡ before.text ++ extra))
+only-text input node from before to after (no_attribute _ same) =
+    ( ap (λ d. d.nodes) same
+    , ([], ap (λ d. d.text) same ∙ sym (append-empty before.text)) )
+only-text input node from before to after
+    (one_attribute middle between_ at_name name_end value rest _ _ _ added) =
+    let earlier = only-text input node from before middle between_ rest
+    in let more : List ℕ = slice input at_name name_end ++ value
+    in ( added.0 ∙ earlier.0
+       , ( earlier.1.0 ++ more
+         , added.1 ∙ ap (λ t. t ++ more) earlier.1.1
+             ∙ append-assoc before.text earlier.1.0 more ) )
+
+pub read-open : (input : List ℕ) (start pos to : ℕ) (empty : Bool) (before between_ after : Document)
+    (open_ : List ℕ) → reading input start pos before open_
+    → (open_ ≡ [] → length before.nodes ≡ 0)
+    → get_elem? input pos ≡ Some 60
+    → keeps before between_ → length between_.nodes ≡ length before.nodes
+    → start_tag input pos empty to between_ after
+    → (empty ≡ true → reading input start to after open_)
+        × (empty ≡ false → reading input start to after (open_ ++ [ length before.nodes ]))
+read-open input start pos to empty before between_ after open_ was top opening adopted size read =
+    let name_end = read.0
+    in let attributes_end = read.1
+    in let close = read.2
+    in let called : List ℕ = slice input (pos + 1) name_end
+    in let added : Document = adds_element input (pos + 1) name_end between_
+    in let effect = only-text input (length between_.nodes) name_end added attributes_end after read.4
+    in let it : Node = record
+                    { name_start = length between_.text
+                    ; name_end = length between_.text + length called
+                    ; text_start = 0
+                    ; text_end = 0
+                    ; end = length between_.nodes + 1
+                    ; has_children = false
+                    }
+    in let nodes : after.nodes ≡ between_.nodes ++ [ it ] = effect.0
+    in let text : after.text ≡ (between_.text ++ called) ++ effect.1.0 = effect.1.1
+    in let grown : keeps between_ after =
+            ( ( called ++ effect.1.0, text ∙ append-assoc between_.text called effect.1.0 )
+            , subst (names_kept between_.nodes) (sym nodes) (extends-names between_.nodes [ it ]) )
+    in let found : get_elem? after.nodes (length before.nodes) ≡ Some it =
+            ap (get_elem? after.nodes) (sym size) ∙ ap (λ l. get_elem? l (length between_.nodes)) nodes
+                ∙ get-last between_.nodes it
+    in let inside : it.name_end ≤ length after.text =
+            grind (ap length text, length-append (between_.text ++ called) effect.1.0,
+                length-append between_.text called)
+    in let spelled : slice after.text it.name_start it.name_end ≡ called =
+            ap (λ t. slice t (length between_.text) (length between_.text + length called)) text
+                ∙ slice-front (between_.text ++ called) effect.1.0 (length between_.text)
+                    (length between_.text + length called)
+                    (grind (length-append between_.text called))
+                ∙ ap (λ e. slice (between_.text ++ called) (length between_.text) e)
+                    (sym (length-append between_.text called))
+                ∙ slice-back between_.text called
+    in let kept : Opened after open_ was.0 =
+            opened-keeps between_ after open_ was.0
+                (opened-keeps before between_ open_ was.0 was.3 adopted) grown
+    in let outermost : was.0 ≡ [] → was.1 ≡ false =
+            λ none.
+                let count : length before.nodes ≡ 0 = top (unnamed before open_ was.0 was.3 none)
+                in settle was.1 was.4 count
+    in let shape : tag input pos empty to called =
+            ( name_end, attributes_end, close, opening, read.3, refl
+            , listed input (length between_.nodes) name_end added attributes_end after read.4
+            , read.5, read.6 )
+    in let there : 0 < length after.nodes =
+            let within : length before.nodes < length after.nodes =
+                    at_bound after.nodes (length before.nodes) found
+            in omega
+    in let rooted : (true ≡ true → 0 < length after.nodes) × (true ≡ false → length after.nodes ≡ 0) =
+            (λ _. there, λ no. absurd (grind (no)))
+    in ( λ is-empty.
+            ( was.0, true
+            , an_empty pos was.1 called was.2 outermost
+                (subst (λ e. tag input pos e to called) is-empty shape) refl
+            , kept, rooted.0, rooted.1 )
+       , λ not-empty.
+            ( was.0 ++ [ called ], true
+            , an_opening pos was.0 was.1 called was.2 outermost
+                (subst (λ e. tag input pos e to called) not-empty shape) refl refl
+            , also_open open_ was.0 (length before.nodes) it kept found omega inside refl
+                (ap (λ s. was.0 ++ [ s ]) (sym spelled))
+            , rooted.0, rooted.1 ) )
+  where
+    settle : {n : ℕ} (rooted : Bool) → (rooted ≡ true → 0 < n) → n ≡ 0 → rooted ≡ false
+    settle true has none =
+        let positive = has refl
+        in absurd omega
+    settle false _ _ = refl
+
+pub empty-list : (list : List ℕ) → length list ≡ 0 → list ≡ []
+empty-list [] _ = refl
+empty-list (_ ∷ _) full = absurd (grind (full))
+
+-- The root has started if there is a node at all.
+pub root-started : (rooted : Bool) (count : ℕ) → (rooted ≡ false → count ≡ 0) → (count ≡ 0 → rooted ≡ true)
+    → rooted ≡ true
+root-started true _ _ _ = refl
+root-started false count none other = other (none refl)
+
+-- The loop keeps the document's parts apart; this puts them back together.
+pub carried : (input : List ℕ) (start to to' : ℕ) (document : Document) (open_ open' : List ℕ)
+    (nodes : List Node) (attributes : List Attribute) (text : List ℕ)
+    → reading input start to document open_ → to' ≡ to → open' ≡ open_ → nodes ≡ document.nodes
+    → attributes ≡ document.attributes → text ≡ document.text
+    → reading input start to' record {nodes = nodes; attributes = attributes; text = text} open'
+carried input start to to' document open_ open' nodes attributes text was at_ still same-nodes
+    same-attributes same-text =
+    let whole : record {nodes = nodes; attributes = attributes; text = text} ≡ document =
+            λ i. record
+                { nodes = same-nodes i
+                ; attributes = same-attributes i
+                ; text = same-text i
+                }
+    in subst (λ t. reading input start t record {nodes = nodes; attributes = attributes; text = text} open')
+        (sym at_)
+        (subst (λ d. reading input start to d open') (sym whole)
+            (subst (λ o. reading input start to document o) (sym still) was))
+
+pub split-at : (list : List ℕ) (count value : ℕ) → length list ≡ suc count
+    → get_elem? list count ≡ Some value → list ≡ take count list ++ [ value ]
+split-at [] count value long _ = absurd (grind (long))
+split-at (head ∷ []) zero value _ got =
+    let same : head ≡ value = grind (got)
+    in ap (λ h. [ h ]) same
+split-at (head ∷ next ∷ rest) zero value long _ = absurd (grind (long))
+split-at (head ∷ []) (suc count) value long _ = absurd (grind (long))
+split-at (head ∷ next ∷ rest) (suc count) value long got =
+    ap (λ t. head ∷ t) (split-at (next ∷ rest) count value (grind (long)) got)
+
+-- What `pop` handed back was the last entry.
+pub popped : (list new : List ℕ) (value : ℕ) → Some value ≡ get_elem? list (length list - 1)
+    → new ≡ take (length list - 1) list → list ≡ new ++ [ value ]
+popped list new value last rest =
+    let found : get_elem? list (length list - 1) ≡ Some value = sym last
+    in let within : length list - 1 < length list = at_bound list (length list - 1) found
+    in split-at list (length list - 1) value omega found
+        ∙ ap (λ front. front ++ [ value ]) (sym rest)
+
+pub take-none : (count : ℕ) (list : List ℕ) → list ≡ [] → take count list ≡ list
+take-none zero list none = sym none
+take-none (suc count) [] _ = refl
+take-none (suc count) (head ∷ tail) none = absurd (grind (none))

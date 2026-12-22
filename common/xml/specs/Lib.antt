@@ -1,6 +1,7 @@
 -- What a content model means, stated without reference to how it is matched: the children's tags
 -- are each field's tag in turn, repeated a number of times within the field's bounds.
 
+from Rattle.text.specs use bounded
 from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use List, [], Option, None, Some, take, drop, cond, leb, eqb, ◌&&◌, ◌-◌, ◌+◌, ◌++◌, ◌<◌, ◌≤◌, ⊤, Bool, false, true, ◌≢◌, ◌⊎◌, ◌∷◌, ◌≡◌, ◌*◌
 from Rattle.core.specs.Text.Utf8 use encode
@@ -436,3 +437,78 @@ names_kept before after =
 abbrev pub keeps : Document → Document → Type 0
 keeps before after =
     ((extra : List ℕ) × (after.text ≡ before.text ++ extra)) × names_kept before.nodes after.nodes
+
+-- ---- The document as a whole, stated on the input alone
+
+-- `(S Attribute)*`
+pub data AttributeList (input : List ℕ) (from : ℕ) : ℕ → Type 0 where
+  nothing_listed : {to : ℕ} → to ≡ from → AttributeList input from to
+  also_listed : {to : ℕ} (middle at_name name_end : ℕ) (value : List ℕ) → AttributeList input from middle
+      → (middle < at_name) → spaces input middle at_name → attribute input at_name name_end value to
+      → AttributeList input from to
+
+-- `STag` (`empty` false) or `EmptyElemTag` (`empty` true) from `from`, for an element called
+-- `called`.
+abbrev pub tag : List ℕ → ℕ → Bool → ℕ → List ℕ → Type 0
+tag input from empty to called =
+    (name_end : ℕ) × (attributes_end : ℕ) × (close : ℕ) × (get_elem? input from ≡ Some 60)
+        × name input (from + 1) name_end × (slice input (from + 1) name_end ≡ called)
+        × AttributeList input name_end attributes_end × spaces input attributes_end close
+        × ((empty ≡ false) × (get_elem? input close ≡ Some 62) × (to ≡ close + 1)
+            ⊎ (empty ≡ true) × at input close [ 47, 62 ] × (to ≡ close + 2))
+
+-- What has been read from `from` up to `to`: comments, tags, character data and, outside the root,
+-- white space, with `inside` the names of the elements still open, the innermost last, and `rooted`
+-- whether the root element has started. Every end tag closes the innermost open element by name,
+-- and only one element is outside all others: XML's `element` and `document` productions.
+pub data Markup (input : List ℕ) (from : ℕ) : ℕ → List (List ℕ) → Bool → Type 0 where
+  begin : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} → to ≡ from → inside ≡ [] → rooted ≡ false
+      → Markup input from to inside rooted
+  a_comment : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} (middle : ℕ)
+      → Markup input from middle inside rooted → at input middle [ 60, 33, 45, 45 ]
+      → comment_body input middle to → Markup input from to inside rooted
+  an_opening : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} (middle : ℕ)
+      (outer : List (List ℕ)) (before : Bool) (called : List ℕ)
+      → Markup input from middle outer before → (outer ≡ [] → before ≡ false)
+      → tag input middle false to called → inside ≡ outer ++ [ called ] → rooted ≡ true
+      → Markup input from to inside rooted
+  an_empty : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} (middle : ℕ) (before : Bool)
+      (called : List ℕ) → Markup input from middle inside before → (inside ≡ [] → before ≡ false)
+      → tag input middle true to called → rooted ≡ true → Markup input from to inside rooted
+  a_closing : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} (middle : ℕ) (called : List ℕ)
+      → Markup input from middle (inside ++ [ called ]) rooted → at input middle [ 60, 47 ]
+      → end_tag input middle to called → Markup input from to inside rooted
+  some_text : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} (middle : ℕ) (out : List ℕ)
+      (blank : Bool) → Markup input from middle inside rooted → (inside ≢ [])
+      → Content input false 60 middle to out blank
+      → ((c : ℕ) → get_elem? input to ≡ Some c → c ≡ 60) → Markup input from to inside rooted
+  some_space : {to : ℕ} {inside : List (List ℕ)} {rooted : Bool} (middle : ℕ)
+      → Markup input from middle inside rooted → inside ≡ [] → spaces input middle to
+      → Markup input from to inside rooted
+
+-- A well-formed document of the accepted subset: UTF-8 throughout, an optional byte order mark, an
+-- optional XML declaration, then markup that opens one root element and closes everything it opens.
+abbrev pub well_formed : List ℕ → Type 0
+well_formed input =
+    (bounded (length input) input ≡ true) × (marked : ℕ) × ((marked ≡ 0) ⊎ (marked ≡ 3) × at input 0 [ 239, 187, 191 ])
+        × (start : ℕ) × declaration input marked start
+        × (stop : ℕ) × (length input ≤ stop) × Markup input start stop [] true
+
+-- ---- The parser's stack, tying the open elements of the document to their names
+
+pub data Opened (document : Document) : List ℕ → List (List ℕ) → Type 0 where
+  none_open : {open_ : List ℕ} {called : List (List ℕ)} → open_ ≡ [] → called ≡ []
+      → Opened document open_ called
+  also_open : {open_ : List ℕ} {called : List (List ℕ)} (earlier : List ℕ) (before : List (List ℕ))
+      (node : ℕ) (it : Node) → Opened document earlier before
+      → get_elem? document.nodes node ≡ Some it → it.name_start ≤ it.name_end
+      → it.name_end ≤ length document.text → open_ ≡ earlier ++ [ node ]
+      → called ≡ before ++ [ between document.text it.name_start it.name_end ]
+      → Opened document open_ called
+
+abbrev pub reading : List ℕ → ℕ → ℕ → Document → List ℕ → Type 0
+reading input start to document open_ =
+    (inside : List (List ℕ)) × (rooted : Bool) × Markup input start to inside rooted
+        × Opened document open_ inside
+        × (rooted ≡ true → 0 < length document.nodes)
+        × (rooted ≡ false → length document.nodes ≡ 0)

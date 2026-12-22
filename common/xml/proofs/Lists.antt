@@ -300,3 +300,13 @@ pub keeps-same-text : (before after : Document) → after.text ≡ before.text
     → names_kept before.nodes after.nodes → keeps before after
 keeps-same-text before after same held =
     (([], same ∙ sym (append-empty before.text)), held)
+
+pub get-item : (list : List Node) (k : ℕ) → k < length list → (it : Node) × (get_elem? list k ≡ Some it)
+get-item [] _ below = absurd omega
+get-item (head ∷ _) zero _ = (head, refl)
+get-item (_ ∷ rest) (suc k) below = get-item rest k omega
+
+pub length-set : (list : List Node) (k : ℕ) (value : Node) → length (set list k value) ≡ length list
+length-set [] _ _ = refl
+length-set (_ ∷ _) zero _ = refl
+length-set (_ ∷ rest) (suc k) value = ap suc (length-set rest k value)

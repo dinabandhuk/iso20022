@@ -9,7 +9,7 @@ from std.Path use ap, sym, subst, refl, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, at_bound, at_set_same
 from native.List use drop-take, lengths, length-replicate, get_elem?-eq-none, set
-from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, keeps, names_kept, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
+from Rattle.xml.specs use utf8, Numeral, radix, numbered_reference, slice, spaces, name as is_tag_name, adds_element, Attributes, no_attribute, one_attribute, attribute, adds_attribute, keeps, begin, none_open, names_kept, node_name, name_of_node, name, name_byte, name_start, is_value, Content, no_content, by_reference, before_feed, lone_return, white_byte, other_byte, literal, space, normal, at, xml_byte, reference
 from std.Bool use cond, Bool, false
 from native.List use take, get_elem?, set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
@@ -17,13 +17,18 @@ from Prim.Native.Nat use ◌%◌, ◌/◌, ◌*◌, ◌+◌
 from Rattle.xml.specs use names, chosen, follows, content, satisfied_upto, children_fit_type, fields_of, name_of, name_in, kept, typed_by, all_typed, Siblings, none, more
 from Rattle.xml.crate.needs use run-run-preserved-goal, choice-returns-then-n-min-goal, sequence-returns-goal,
     tag_of-returns-then-node-len-clause-named-goal, tag_of-returns-clause-named-goal,
-    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, adopt-returns-clause-stays-goal, content-returns-then-has_children-clause-read-goal, content-returns-clause-read-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
+    children_fit-loop-child-init-goal, children_fit-loop-child-preserved-goal, children_fit-loop-j-preserved-goal, children_fit-returns-clause-fits-goal, conforms-loop-node-preserved-goal, push_char-returns-clause-appended-goal, name-loop-pos-init-goal, characters-loop-pos-init-goal, parse-loop-pos-init-goal, parse-loop-pos-preserved-goal, parse-returns-clause-accepted-goal, adopt-returns-clause-stays-goal, adopt-returns-clause-same_size-goal, content-returns-then-has_children-clause-read-goal, content-returns-clause-read-goal, start_tag-loop-pos-init-goal, start_tag-loop-pos-preserved-goal, attribute-returns-clause-read-goal, end_tag-returns-clause-closes-goal, end_tag-returns-clause-kept-goal, same-returns-clause-equal-goal, characters-returns-clause-read-goal, characters-loop-pos-preserved-goal, name-returns-clause-copied-goal, name-loop-pos-preserved-goal, reference-returns-clause-read-goal, numeric_reference-loop-pos-preserved-goal, is_at-returns-then-n-m-clause-missed-goal,
     has_currency-returns-then-eq-clause-found-goal, are_attributes_allowed-returns-clause-sound-goal,
     are_currencies_given-returns-clause-sound-goal,
     conforms-loop-i-preserved-goal
-from Rattle.xml.crate.proofs.Lists use keeps-same-text, names-set, names-same, length-append, take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
+from Rattle.text.specs use bounded
+from Rattle.xml.specs use Markup, reading
+from Rattle.xml.types use Document
+from Rattle.xml.crate.proofs.Reading use nameless, root-started, carried, read-comment, popped, read-close, top-inside, read-open, snoc-empty, empty-list, take-none, read-text, read-space
+from Rattle.xml.crate.proofs.Lists use keeps-same-text, length-set, names-set, names-same, length-append, take-back, slice-front, slice-back, slices-equal, extended, append-empty, slice-empty, slice-one-more, pushed, numeral-step, digit-radix, radix-other, get-within, typed-kept, satisfied-step, kept-same, kept-write, kept-trans, names-length, names-drop, names-snoc, run-extend, replicate-snoc
 
 pub mod Lists
+pub mod Reading
 pub ruleset default_tactic = (auto)
 
 pub run-run-preserved : run-run-preserved-goal {𝓁}
@@ -995,3 +1000,230 @@ content-returns-clause-read known end got =
        , ( (out, text)
          , subst (names_kept old.nodes) (sym updated)
             (names-set old.nodes known.args.node it now listed refl refl) ) )
+
+pub parse-loop-pos-init : parse-loop-pos-init-goal {𝓁}
+parse-loop-pos-init known =
+    ( [], false, begin refl refl refl, none_open known.new-open.ensures.value refl
+    , λ no. absurd (grind (no))
+    , λ _. ap length known.new.ensures.value )
+
+pub parse-loop-pos-preserved : parse-loop-pos-preserved-goal {𝓁}
+parse-loop-pos-preserved known =
+    let input = known.args.input.now
+    in let start = known.in_ok-start.field-0
+    in let pos = known.loop-pos.pos
+    in let before = known.loop-pos.document
+    in let open_ = known.loop-pos.open
+    in let was = known.loop-pos.invariant
+    in elim known.if-is_at-2.branch
+        [ inl comment-read ↦
+            let to = comment-read.in_ok-next.field-0
+            in carried input start to known.if-is_at-2.next before open_ known.if-is_at-2.open
+                known.if-is_at-2.document-nodes known.if-is_at-2.document-attributes
+                known.if-is_at-2.document-text
+                (read-comment input start pos to before open_ was
+                    (known.is_at-2.ensures.matched comment-read.if-is_at-2.is)
+                    (comment-read.comment-next.ensures.well_formed to comment-read.in_ok-next.is))
+                comment-read.next-is comment-read.open-is comment-read.document-nodes-is
+                comment-read.document-attributes-is comment-read.document-text-is
+        | inr other ↦ elim other.if-is_at-else-is_at-3.branch [ inl closing ↦
+                    let node = closing.in_ok-node.field-0
+                    in let rest = closing.borrow-pop.new
+                    in let listed : open_ ≡ rest ++ [ node ] =
+                            popped open_ rest node
+                                (sym closing.in_ok-node.is ∙ closing.pop-node.ensures.last)
+                                closing.pop-node.ensures.rest
+                    in let here : reading input start pos before (rest ++ [ node ]) =
+                            subst (reading input start pos before) listed was
+                    in let to = closing.in_ok-next-2.field-0
+                    in let after = closing.borrow-end_tag.new
+                    in carried input start to known.if-is_at-2.next after rest known.if-is_at-2.open
+                        known.if-is_at-2.document-nodes known.if-is_at-2.document-attributes
+                        known.if-is_at-2.document-text
+                        (read-close input start pos to before after rest node here
+                            (other.is_at-else-is_at-3.ensures.matched closing.if-is_at-else-is_at-3.is)
+                            (closing.end_tag-next.ensures.closes to closing.in_ok-next-2.is
+                                (top-inside input start pos before rest node here))
+                            (closing.end_tag-next.ensures.kept to closing.in_ok-next-2.is))
+                        (other.next-is ∙ closing.next-is) (other.open-is ∙ closing.open-is)
+                        (other.document-nodes-is ∙ closing.document-nodes-is)
+                        (other.document-attributes-is ∙ closing.document-attributes-is)
+                        (other.document-text-is ∙ closing.document-text-is)
+                | inr rest ↦ elim rest.after-if-pos-len.branch
+                    [ inl opening ↦
+                        let between : Document = record
+                                { nodes = opening.match-pop.document-nodes
+                                ; attributes = opening.match-pop.document-attributes
+                                ; text = opening.match-pop.document-text
+                                }
+                        in let adopted : keeps before between
+                                    × (length between.nodes ≡ length before.nodes)
+                                    × (open_ ≡ [] → length before.nodes ≡ 0)
+                                    × (opening.match-pop.open ≡ open_) =
+                                elim opening.match-pop.branch
+                                    [ inl parent ↦
+                                        let node = parent.in-Some.field-0
+                                        in let rest_ = opening.borrow-pop-then-input-eq60.new
+                                        in let listed : open_ ≡ rest_ ++ [ node ] =
+                                                popped open_ rest_ node
+                                                    (sym parent.in-Some.is ∙ opening.pop.ensures.last)
+                                                    opening.pop.ensures.rest
+                                        in let whole : between ≡ parent.borrow-adopt.new =
+                                                λ i. record
+                                                    { nodes = parent.document-nodes-is i
+                                                    ; attributes = parent.document-attributes-is i
+                                                    ; text = parent.document-text-is i
+                                                    }
+                                        in let held : parent.adopt.result ≡ true =
+                                                grind (parent.if-not-adopt.is)
+                                        in ( subst (keeps before) (sym whole) (parent.adopt.ensures.stays held)
+                                           , ap (λ d. length d.nodes) whole
+                                                ∙ parent.adopt.ensures.same_size held
+                                           , λ none. absurd (snoc-empty rest_ node (sym none ∙ listed))
+                                           , parent.open-is ∙ parent.push.ensures.value ∙ sym listed )
+                                    | inr top ↦
+                                        let none : open_ ≡ [] =
+                                                empty-list open_
+                                                    (opening.pop.ensures.some top.in-None.is)
+                                        in let no-nodes : length before.nodes ≡ 0 =
+                                                grind (opening.len-node.ensures.value, top.if-node-ne0.is)
+                                        in ( keeps-same-text before between
+                                                top.document-text-is
+                                                (subst (names_kept before.nodes) (sym top.document-nodes-is)
+                                                    (names-same before.nodes))
+                                           , ap length top.document-nodes-is
+                                           , λ _. no-nodes
+                                           , top.open-is ∙ opening.pop.ensures.rest
+                                                ∙ take-none (length open_ - 1) open_ none ) ]
+                        in let after = opening.borrow-start_tag.new
+                        in let to = opening.in_ok-after.field-0.0
+                        in let empty = opening.in_ok-after.field-0.1
+                        in let first : get_elem? input pos ≡ Some 60 =
+                                grind (opening.element-input.is, opening.if-input-eq60.is)
+                        in let tagged = read-open input start pos to empty before between after open_ was
+                                adopted.2 first adopted.0 adopted.1
+                                (opening.start_tag-after.ensures.read to empty opening.in_ok-after.is)
+                        in let now : reading input start to after opening.if-not-empty.open =
+                                elim opening.if-not-empty.branch
+                                    [ inl pushed ↦
+                                        let node : opening.len-node.result ≡ length before.nodes =
+                                                opening.len-node.ensures.value
+                                        in let now-open : opening.if-not-empty.open
+                                                    ≡ open_ ++ [ length before.nodes ] =
+                                                pushed.open-is ∙ pushed.push-then-not-empty.ensures.value
+                                                    ∙ ap (λ o. o ++ [ opening.len-node.result ]) adopted.3
+                                                    ∙ ap (λ k. open_ ++ [ k ]) node
+                                        in subst (reading input start to after) (sym now-open)
+                                            (tagged.1 pushed.if-not-empty.is)
+                                    | inr shut ↦
+                                        subst (reading input start to after)
+                                            (sym (shut.open-is ∙ adopted.3))
+                                            (tagged.0 shut.if-not-empty.is) ]
+                        in carried input start to known.if-is_at-2.next after opening.if-not-empty.open
+                                known.if-is_at-2.open known.if-is_at-2.document-nodes
+                                known.if-is_at-2.document-attributes known.if-is_at-2.document-text now
+                                (other.next-is ∙ rest.next-is ∙ opening.next-is)
+                                (other.open-is ∙ rest.open-is ∙ opening.open-is)
+                                (other.document-nodes-is ∙ rest.document-nodes-is ∙ opening.document-nodes-is)
+                                (other.document-attributes-is ∙ rest.document-attributes-is
+                                    ∙ opening.document-attributes-is)
+                                (other.document-text-is ∙ rest.document-text-is ∙ opening.document-text-is)
+                    | inr text ↦ elim text.match-pop-else-pos-len.branch [ inl within ↦
+                                let node = within.in-Some-pop.field-0
+                                in let rest_ = text.borrow-pop-else-pos-len.new
+                                in let listed : open_ ≡ rest_ ++ [ node ] =
+                                        popped open_ rest_ node
+                                            (sym within.in-Some-pop.is ∙ text.pop-else-pos-len.ensures.last)
+                                            text.pop-else-pos-len.ensures.rest
+                                in let here : reading input start pos before (rest_ ++ [ node ]) =
+                                        subst (reading input start pos before) listed was
+                                in let to = within.in_ok-next-3.field-0
+                                in let after = within.borrow-content.new
+                                in let got = within.content-next.ensures.read to within.in_ok-next-3.is
+                                in carried input start to known.if-is_at-2.next after (rest_ ++ [ node ])
+                                        known.if-is_at-2.open known.if-is_at-2.document-nodes
+                                        known.if-is_at-2.document-attributes
+                                        known.if-is_at-2.document-text
+                                        (read-text input start pos to before after rest_ node got.0 got.1
+                                            here got.2 got.3 got.4)
+                                        (other.next-is ∙ rest.next-is ∙ text.next-is ∙ within.next-is)
+                                        (other.open-is ∙ rest.open-is ∙ text.open-is ∙ within.open-is
+                                            ∙ within.push-in-Some.ensures.value)
+                                        (other.document-nodes-is ∙ rest.document-nodes-is
+                                            ∙ text.document-nodes-is ∙ within.document-nodes-is)
+                                        (other.document-attributes-is ∙ rest.document-attributes-is
+                                            ∙ text.document-attributes-is ∙ within.document-attributes-is)
+                                        (other.document-text-is ∙ rest.document-text-is
+                                            ∙ text.document-text-is ∙ within.document-text-is)
+                            | inr outside ↦
+                                let none : open_ ≡ [] =
+                                        empty-list open_
+                                            (text.pop-else-pos-len.ensures.some outside.in-None-pop.is)
+                                in let to = outside.skip_space-next.result
+                                in let here : reading input start pos before [] =
+                                        subst (reading input start pos before) none was
+                                in carried input start to known.if-is_at-2.next before []
+                                        known.if-is_at-2.open known.if-is_at-2.document-nodes
+                                        known.if-is_at-2.document-attributes
+                                        known.if-is_at-2.document-text
+                                        (read-space input start pos to before here
+                                            outside.skip_space-next.ensures.spaces)
+                                        (other.next-is ∙ rest.next-is ∙ text.next-is ∙ outside.next-is)
+                                        (other.open-is ∙ rest.open-is ∙ text.open-is ∙ outside.open-is
+                                            ∙ text.pop-else-pos-len.ensures.rest
+                                            ∙ take-none (length open_ - 1) open_ none ∙ none)
+                                        (other.document-nodes-is ∙ rest.document-nodes-is
+                                            ∙ text.document-nodes-is ∙ outside.document-nodes-is)
+                                        (other.document-attributes-is ∙ rest.document-attributes-is
+                                            ∙ text.document-attributes-is ∙ outside.document-attributes-is)
+                                        (other.document-text-is ∙ rest.document-text-is
+                                            ∙ text.document-text-is ∙ outside.document-text-is) ] ] ] ]
+
+pub parse-returns-clause-accepted : parse-returns-clause-accepted-goal {𝓁}
+parse-returns-clause-accepted known document got =
+    let input = known.args.input.now
+    in let held = known.loop-pos.invariant
+    in let inside = held.0
+    in let rooted = held.1
+    in let start = known.in_ok-start.field-0
+    in let marked = known.if-is_at.marked
+    in let finished = held.2
+    in let open_ = known.loop-pos.open
+    in let after = known.loop-pos.document
+    in let no-open : open_ ≡ [] =
+            empty-list open_
+                (sym known.len-2.ensures.value ∙ known.if-len-ne0.is)
+    in let closed : inside ≡ [] = nameless after open_ inside held.3 no-open
+    in let has-root : rooted ≡ true =
+            root-started rooted (length after.nodes) held.5
+                (λ none. absurd (grind (known.len-else-len-ne0.ensures.value, known.if-len-eq0.is, none)))
+    in let ran-out : length input ≤ known.loop-pos.pos =
+            grind (known.len-n.ensures.value, known.loop-pos-test.is)
+    in let bom : (marked ≡ 0) ⊎ (marked ≡ 3) × at input 0 [ 239, 187, 191 ] =
+            elim known.if-is_at.branch
+                [ inl found ↦ inr (found.marked-is, known.is_at.ensures.matched found.if-is_at.is)
+                | inr missed ↦ inl missed.marked-is ]
+    in let utf8 : bounded (length input) input ≡ true =
+            grind (known.is_bounded.ensures.value, known.if-not-is_bounded.is, known.len-n.ensures.value)
+    in ( utf8, marked, bom, start
+        , known.declaration-start.ensures.well_formed start known.in_ok-start.is
+        , known.loop-pos.pos, ran-out
+        , subst (λ r. Markup input start known.loop-pos.pos [] r) has-root
+            (subst (λ n. Markup input start known.loop-pos.pos n rooted) closed finished) )
+
+pub adopt-returns-clause-same_size : adopt-returns-clause-same_size-goal {𝓁}
+adopt-returns-clause-same_size known got =
+    let old = known.args.document.old
+    in let nodes = known.if-not-has_children.document-nodes
+    in let held : length nodes ≡ length old.nodes =
+            elim known.if-not-has_children.branch
+                [ inl changed ↦
+                    let now = record known.element-value.value
+                                  {text_start = 0; text_end = 0; has_children = true}
+                    in let updated : nodes ≡ set old.nodes known.args.node now =
+                            changed.document-nodes-is ∙ sym changed.deref_mut.ensures.after
+                                ∙ changed.end-value
+                                ∙ ap (λ l. set l known.args.node now) changed.deref_mut.ensures.before
+                    in ap length updated ∙ length-set old.nodes known.args.node now
+                | inr same ↦ ap length same.document-nodes-is ]
+    in ap (λ d. length d.nodes) known.end-document ∙ held
