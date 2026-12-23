@@ -1,0 +1,16 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "reporting",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//common/account",
+        "//common/address",
+        "//common/amount",
+        "//common/currency",
+        "//common/date",
+        "//common/mandate",
+        "//common/text",
+        "@rattle//library/std",
+    ],
+)

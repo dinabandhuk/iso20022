@@ -12,6 +12,7 @@ rattle_library(
         "//common/identifiers",
         "//common/party",
         "//common/remittance",
+        "//common/reporting",
         "//common/tax",
         "//common/currency",
         "//common/amount",

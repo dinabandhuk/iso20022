@@ -1,0 +1,482 @@
+//! Components several payment messages share: `InstructionForCreditorAgent3`,
+//! `RemittanceLocation8` and `RegulatoryReporting10`.
+
+use account::CodeOrProprietary;
+use address::NameAndAddress;
+use mandate::is_valid_choice;
+
+/// `InstructionForCreditorAgent3`.
+#[derive(Clone, Copy)]
+pub struct CreditorAgentInstruction<'a> {
+    /// `ExternalCreditorAgentInstruction1Code`: 1 to 4 characters.
+    pub code: Option<&'a [u8]>,
+    pub information: Option<&'a [u8]>,
+}
+
+/// `RemittanceLocationData2`.
+#[derive(Clone, Copy)]
+pub struct RemittanceLocationData<'a> {
+    /// `RemittanceLocationMethod2Code`.
+    pub method: &'a [u8],
+    pub electronic_address: Option<&'a [u8]>,
+    pub postal_address: Option<NameAndAddress<'a>>,
+}
+
+/// `RemittanceLocation8`.
+#[derive(Clone, Copy)]
+pub struct RemittanceLocation<'a> {
+    pub identification: Option<&'a [u8]>,
+    pub details: &'a [RemittanceLocationData<'a>],
+}
+
+/// `RegulatoryAuthority2`.
+#[derive(Clone, Copy)]
+pub struct RegulatoryAuthority<'a> {
+    pub name: Option<&'a [u8]>,
+    pub country: Option<&'a [u8]>,
+}
+
+/// `StructuredRegulatoryReporting5`.
+#[derive(Clone, Copy)]
+pub struct RegulatoryDetails<'a> {
+    pub kind: Option<CodeOrProprietary<'a>>,
+    pub date: Option<&'a [u8]>,
+    pub country: Option<&'a [u8]>,
+    pub reporting_code: Option<&'a [u8]>,
+    /// The number and its currency.
+    pub amount: Option<(&'a [u8], &'a [u8])>,
+    pub information: &'a [&'a [u8]],
+}
+
+/// `RegulatoryReporting10`.
+#[derive(Clone, Copy)]
+pub struct RegulatoryReporting<'a> {
+    /// `RegulatoryReportingType1Code`.
+    pub indicator: &'a [u8],
+    pub authority: Option<RegulatoryAuthority<'a>>,
+    pub details: &'a [RegulatoryDetails<'a>],
+}
+
+#[total]
+fn is_optional_text35(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_text35 value }
+{
+    match value {
+        None => true,
+        Some(free) => text::is_valid(free),
+    }
+}
+
+#[total]
+fn is_optional_name(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_name value }
+{
+    match value {
+        None => true,
+        Some(free) => is_valid_name(free),
+    }
+}
+
+#[total]
+fn is_word(s: &[u8], a: u8, b: u8, c: u8, d: u8) -> bool
+    ensures { result ≡ specs.word a b c d s.now }
+{
+    s.len() == 4 && s[0] == a && s[1] == b && s[2] == c && s[3] == d
+}
+
+#[total]
+fn is_optional_code4(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_code4 value }
+{
+    match value {
+        None => true,
+        Some(code) => text::is_bounded(code, 4),
+    }
+}
+
+#[total]
+fn is_optional_country(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_country value }
+{
+    match value {
+        None => true,
+        Some(code) => is_valid_country_code(code),
+    }
+}
+
+#[total]
+fn is_valid_name(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_name s.now }
+{
+    text::is_bounded(s, 140)
+}
+
+#[total]
+fn is_upper(c: u8) -> bool
+    ensures { result ≡ specs.is_upper c }
+{
+    c >= b'A' && c <= b'Z'
+}
+
+#[total]
+fn is_valid_country_code(s: &[u8]) -> bool
+    ensures { result ≡ specs.valid_country_code s.now }
+{
+    s.len() == 2 && is_upper(s[0]) && is_upper(s[1])
+}
+/// `RequestedExecutionDate`, a `DateAndDateTime2Choice`.
+#[derive(Clone, Copy)]
+pub enum ExecutionDate<'a> {
+    OnDate(&'a [u8]),
+    AtDateTime(&'a [u8]),
+}
+
+#[total]
+pub fn are_instructions_valid(items: &[CreditorAgentInstruction<'_>]) -> bool
+    ensures { result ≡ specs.instructions_ok true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !(is_optional_code4(item.code) && is_optional_name(item.information)) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_chqb(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.chqb value }
+{
+    match value {
+        None => false,
+        Some(code) => is_word(code, b'C', b'H', b'Q', b'B'),
+    }
+}
+
+/// Whether any instruction asks for a cheque to the creditor (`CHQB`).
+#[total]
+pub fn has_chqb(items: &[CreditorAgentInstruction<'_>]) -> bool
+    ensures { result ≡ specs.any_chqb false items.now }
+{
+    let mut found = false;
+    for &item in items {
+        if is_chqb(item.code) {
+            found = true;
+        }
+    }
+    found
+}
+
+#[total]
+fn is_location_method(code: &[u8]) -> bool
+    ensures { result ≡ specs.location_method code.now }
+{
+    is_word(code, b'F', b'A', b'X', b'I')
+        || is_word(code, b'E', b'D', b'I', b'C')
+        || is_word(code, b'U', b'R', b'I', b'D')
+        || is_word(code, b'E', b'M', b'A', b'L')
+        || is_word(code, b'P', b'O', b'S', b'T')
+        || is_word(code, b'S', b'M', b'S', b'M')
+}
+
+#[total]
+fn is_location_data(value: RemittanceLocationData<'_>) -> bool
+    ensures { result ≡ specs.location_data value }
+{
+    is_location_method(value.method)
+        && match value.electronic_address {
+            None => true,
+            Some(address) => text::is_bounded(address, 2048),
+        }
+        && address::is_valid_named(value.postal_address)
+}
+
+#[total]
+fn are_location_data(items: &[RemittanceLocationData<'_>]) -> bool
+    ensures { result ≡ specs.all_location_data items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_location_data(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_location(value: RemittanceLocation<'_>) -> bool
+    ensures { result ≡ specs.location value }
+{
+    is_optional_text35(value.identification) && are_location_data(value.details)
+}
+
+#[total]
+pub fn are_locations_valid(items: &[RemittanceLocation<'_>]) -> bool
+    ensures { result ≡ specs.locations items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_location(item) {
+            ok = false;
+        }
+    }
+    ok && items.len() <= 10
+}
+
+/// `ReportingCodeAndInformationRule`: a reporting code or some information must be there.
+#[total]
+fn is_regulatory_details(value: RegulatoryDetails<'_>) -> bool
+    ensures { result ≡ specs.regulatory_details value }
+{
+    let code_ok = match value.reporting_code {
+        None => value.information.len() > 0,
+        Some(code) => text::is_bounded(code, 10),
+    };
+    let date_ok = match value.date {
+        None => true,
+        Some(day) => date::is_valid(day),
+    };
+    let amount_ok = match value.amount {
+        None => true,
+        Some((number, currency)) => amount::is_valid(number) && currency::is_valid(currency),
+    };
+    is_valid_choice(value.kind, 4)
+        && date_ok
+        && is_optional_country(value.country)
+        && code_ok
+        && amount_ok
+        && text::are_bounded(value.information, 35, value.information.len())
+}
+
+#[total]
+fn are_regulatory_details(items: &[RegulatoryDetails<'_>]) -> bool
+    ensures { result ≡ specs.all_regulatory_details items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_regulatory_details(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_regulatory_reporting(value: RegulatoryReporting<'_>) -> bool
+    ensures { result ≡ specs.regulatory value }
+{
+    let code = value.indicator;
+    let authority_ok = match value.authority {
+        None => true,
+        Some(it) => is_optional_name(it.name) && is_optional_country(it.country),
+    };
+    (is_word(code, b'C', b'R', b'E', b'D')
+        || is_word(code, b'D', b'E', b'B', b'T')
+        || is_word(code, b'B', b'O', b'T', b'H')) && authority_ok && are_regulatory_details(value.details)
+}
+
+#[total]
+pub fn are_reportings_valid(items: &[RegulatoryReporting<'_>]) -> bool
+    ensures { result ≡ specs.regulatories items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_regulatory_reporting(item) {
+            ok = false;
+        }
+    }
+    ok && items.len() <= 10
+}
+
+#[test]
+#[total]
+fn a_cheque_instruction_is_found() {
+    let instruction = CreditorAgentInstruction { code: Some(b"CHQB"), information: None };
+    assert!(has_chqb(&[instruction]));
+    assert!(!has_chqb(&[]));
+}
+
+#[test]
+#[total]
+fn a_reporting_needs_a_known_indicator() {
+    let debit = RegulatoryReporting { indicator: b"DEBT", authority: None, details: &[] };
+    let other = RegulatoryReporting { indicator: b"NONE", authority: None, details: &[] };
+    assert!(are_reportings_valid(&[debit]));
+    assert!(!are_reportings_valid(&[other]));
+}
+
+#[test]
+#[total]
+fn location_method_faxi_is_valid() {
+    assert!(is_location_data(RemittanceLocationData { method: b"FAXI", electronic_address: None, postal_address: None }));
+}
+
+#[test]
+#[total]
+fn location_method_edic_is_valid() {
+    assert!(is_location_data(RemittanceLocationData { method: b"EDIC", electronic_address: None, postal_address: None }));
+}
+
+#[test]
+#[total]
+fn location_method_urid_is_valid() {
+    assert!(is_location_data(RemittanceLocationData { method: b"URID", electronic_address: None, postal_address: None }));
+}
+
+#[test]
+#[total]
+fn location_method_emal_is_valid() {
+    assert!(is_location_data(RemittanceLocationData { method: b"EMAL", electronic_address: None, postal_address: None }));
+}
+
+#[test]
+#[total]
+fn location_method_post_is_valid() {
+    assert!(is_location_data(RemittanceLocationData { method: b"POST", electronic_address: None, postal_address: None }));
+}
+
+#[test]
+#[total]
+fn location_method_smsm_is_valid() {
+    assert!(is_location_data(RemittanceLocationData { method: b"SMSM", electronic_address: None, postal_address: None }));
+}
+
+#[test]
+#[total]
+fn unknown_location_method_is_invalid() {
+    assert!(!is_location_data(RemittanceLocationData { method: b"FAXX", electronic_address: None, postal_address: None }));
+}
+
+#[test]
+#[total]
+fn long_electronic_address_is_invalid() {
+    assert!(!is_location_data(RemittanceLocationData { method: b"EMAL", electronic_address: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), postal_address: None }));
+}
+
+#[test]
+#[total]
+fn location_details_are_each_checked() {
+    assert!(!is_location(RemittanceLocation { identification: None, details: &[RemittanceLocationData { method: b"EMAL", electronic_address: None, postal_address: None }, RemittanceLocationData { method: b"EMAX", electronic_address: None, postal_address: None }] }));
+}
+
+#[test]
+#[total]
+fn long_location_identification_is_invalid() {
+    assert!(!is_location(RemittanceLocation { identification: Some(b"111111111111111111111111111111111111"), details: &[] }));
+}
+
+#[test]
+#[total]
+fn details_with_only_a_reporting_code_are_valid() {
+    assert!(is_regulatory_details(RegulatoryDetails { kind: None, date: None, country: None, reporting_code: Some(b"1111111111"), amount: None, information: &[] }));
+}
+
+#[test]
+#[total]
+fn details_with_only_information_are_valid() {
+    assert!(is_regulatory_details(RegulatoryDetails { kind: None, date: None, country: None, reporting_code: None, amount: None, information: &[b"11111111111111111111111111111111111", b"1"] }));
+}
+
+#[test]
+#[total]
+fn details_with_neither_code_nor_information_are_invalid() {
+    assert!(!is_regulatory_details(RegulatoryDetails { kind: None, date: None, country: None, reporting_code: None, amount: None, information: &[] }));
+}
+
+#[test]
+#[total]
+fn long_reporting_code_is_invalid() {
+    assert!(!is_regulatory_details(RegulatoryDetails { kind: None, date: None, country: None, reporting_code: Some(b"11111111111"), amount: None, information: &[] }));
+}
+
+#[test]
+#[total]
+fn long_reporting_information_is_invalid() {
+    assert!(!is_regulatory_details(RegulatoryDetails { kind: None, date: None, country: None, reporting_code: Some(b"1111111111"), amount: None, information: &[b"1", b"111111111111111111111111111111111111"] }));
+}
+
+#[test]
+#[total]
+fn long_reporting_type_code_is_invalid() {
+    assert!(!is_regulatory_details(RegulatoryDetails { kind: Some(CodeOrProprietary::Code(b"11111")), date: None, country: None, reporting_code: Some(b"1111111111"), amount: None, information: &[] }));
+}
+
+#[test]
+#[total]
+fn impossible_reporting_date_is_invalid() {
+    assert!(!is_regulatory_details(RegulatoryDetails { kind: None, date: Some(b"2023-02-29"), country: None, reporting_code: Some(b"1111111111"), amount: None, information: &[] }));
+}
+
+#[test]
+#[total]
+fn lowercase_reporting_country_is_invalid() {
+    assert!(!is_regulatory_details(RegulatoryDetails { kind: None, date: None, country: Some(b"gb"), reporting_code: Some(b"1111111111"), amount: None, information: &[] }));
+}
+
+#[test]
+#[total]
+fn reporting_amount_is_valid() {
+    assert!(is_regulatory_details(RegulatoryDetails { kind: None, date: None, country: None, reporting_code: Some(b"1111111111"), amount: Some((b"6284534.12", b"EUR")), information: &[] }));
+}
+
+#[test]
+#[total]
+fn negative_reporting_amount_is_invalid() {
+    assert!(!is_regulatory_details(RegulatoryDetails { kind: None, date: None, country: None, reporting_code: Some(b"1111111111"), amount: Some((b"-1", b"EUR")), information: &[] }));
+}
+
+#[test]
+#[total]
+fn bad_reporting_currency_is_invalid() {
+    assert!(!is_regulatory_details(RegulatoryDetails { kind: None, date: None, country: None, reporting_code: Some(b"1111111111"), amount: Some((b"1", b"EU")), information: &[] }));
+}
+
+#[test]
+#[total]
+fn indicator_cred_is_valid() {
+    assert!(is_regulatory_reporting(RegulatoryReporting { indicator: b"CRED", authority: None, details: &[] }));
+}
+
+#[test]
+#[total]
+fn indicator_debt_is_valid() {
+    assert!(is_regulatory_reporting(RegulatoryReporting { indicator: b"DEBT", authority: None, details: &[] }));
+}
+
+#[test]
+#[total]
+fn indicator_both_is_valid() {
+    assert!(is_regulatory_reporting(RegulatoryReporting { indicator: b"BOTH", authority: None, details: &[] }));
+}
+
+#[test]
+#[total]
+fn unknown_indicator_is_invalid() {
+    assert!(!is_regulatory_reporting(RegulatoryReporting { indicator: b"DEBX", authority: None, details: &[] }));
+}
+
+#[test]
+#[total]
+fn long_authority_name_is_invalid() {
+    assert!(!is_regulatory_reporting(RegulatoryReporting { indicator: b"DEBT", authority: Some(RegulatoryAuthority { name: Some(b"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"), country: None }), details: &[] }));
+}
+
+#[test]
+#[total]
+fn bad_authority_country_is_invalid() {
+    assert!(!is_regulatory_reporting(RegulatoryReporting { indicator: b"DEBT", authority: Some(RegulatoryAuthority { name: None, country: Some(b"G") }), details: &[] }));
+}
+
+#[test]
+#[total]
+fn reporting_details_are_each_checked() {
+    assert!(!is_regulatory_reporting(RegulatoryReporting { indicator: b"DEBT", authority: None, details: &[RegulatoryDetails { kind: None, date: None, country: None, reporting_code: Some(b"1111111111"), amount: None, information: &[] }, RegulatoryDetails { kind: None, date: None, country: None, reporting_code: None, amount: None, information: &[] }] }));
+}
+
+#[test]
+#[total]
+fn location_postal_address_is_checked() {
+    assert!(!is_location_data(RemittanceLocationData { method: b"POST", electronic_address: None, postal_address: Some(NameAndAddress { name: b"", address: address::no_address() }) }));
+}

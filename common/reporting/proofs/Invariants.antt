@@ -1,0 +1,36 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.reporting.crate.given use are_instructions_valid-given, has_chqb-given, are_location_data-given, are_locations_valid-given, are_regulatory_details-given, are_reportings_valid-given
+from Rattle.reporting.specs use instructions_ok, any_chqb, location_data_fold, location_fold, regulatory_details_fold, regulatory_fold
+from RattleGenerated.Prelude use Bool, true, false, ◌≡◌
+
+abbrev pub are_instructions_valid {𝓁} : are_instructions_valid-given {𝓁, _}
+are_instructions_valid = record {
+  loop-item = λ now. instructions_ok now.ok now.item-iterator ≡ instructions_ok true now.items.now;
+}
+
+abbrev pub has_chqb {𝓁} : has_chqb-given {𝓁, _}
+has_chqb = record {
+  loop-item = λ now. any_chqb now.found now.item-iterator ≡ any_chqb false now.items.now;
+}
+
+abbrev pub are_location_data {𝓁} : are_location_data-given {𝓁, _}
+are_location_data = record {
+  loop-item = λ now. location_data_fold now.ok now.item-iterator ≡ location_data_fold true now.items.now;
+}
+
+abbrev pub are_locations_valid {𝓁} : are_locations_valid-given {𝓁, _}
+are_locations_valid = record {
+  loop-item = λ now. location_fold now.ok now.item-iterator ≡ location_fold true now.items.now;
+}
+
+abbrev pub are_regulatory_details {𝓁} : are_regulatory_details-given {𝓁, _}
+are_regulatory_details = record {
+  loop-item = λ now. regulatory_details_fold now.ok now.item-iterator ≡ regulatory_details_fold true now.items.now;
+}
+
+abbrev pub are_reportings_valid {𝓁} : are_reportings_valid-given {𝓁, _}
+are_reportings_valid = record {
+  loop-item = λ now. regulatory_fold now.ok now.item-iterator ≡ regulatory_fold true now.items.now;
+}

@@ -4,7 +4,8 @@
 use elements::{child, text, currency, optional, required, choice, optional_choice, required_money, of_type, tagged, texts, below, Leaves, name_and_address, generic_id, optional_party, required_party, optional_agent, optional_account, tax_record, tax, Parts, mandate, is_boolean, Lists, tax_detail, typed_amount, adjustment, line_identification, document_line, referred_document, security, structured_remittance};
 use account::CodeOrProprietary;
 use party::OtherContact;
-use pain001::{AdviceType, Amount, Cheque, CreditTransfer, CreditorAgentInstruction, DebtorAgentInstruction, ExchangeRate, ExecutionDate, GroupHeader, InitiationSource, Message, PaymentInstruction, PaymentType, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting, RemittanceLocation, RemittanceLocationData};
+use pain001::{AdviceType, Amount, Cheque, CreditTransfer, DebtorAgentInstruction, ExchangeRate, ExecutionDate, GroupHeader, InitiationSource, Message, PaymentInstruction, PaymentType};
+use reporting::{CreditorAgentInstruction, RemittanceLocationData, RemittanceLocation, RegulatoryAuthority, RegulatoryDetails, RegulatoryReporting};
 use remittance::Structured;
 use tax::Tax;
 use xml::Document;
