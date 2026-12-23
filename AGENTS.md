@@ -160,9 +160,8 @@ the settlement method rules.
 
 The count and sum rules (`counted`, `summed`) are proved both ways: an accepted
 message's count and total are right, and a message that passes everything else
-with a right count and total is accepted. The second direction assumes the
-stated total fits `u128` in hundred-thousandths (`total_fits`), which any amount
-of 18 digits does; that step isn't proved.
+with a right count and total is accepted. A valid amount's total is proved to
+fit the `u128` it is added up in (`amount-fits`).
 
 Not checked: the guidelines, `SupplementaryData`, external code list
 membership.

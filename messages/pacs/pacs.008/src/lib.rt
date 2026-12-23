@@ -933,7 +933,7 @@ pub fn is_valid_message(value: Message<'_>) -> bool
             → (specs.valid_parts value ≡ true) × specs.counted value × specs.summed value
     }
     ensures complete {
-        specs.valid_parts value ≡ true → specs.total_fits value → specs.counted value
+        specs.valid_parts value ≡ true → specs.counted value
             → specs.summed value → result ≡ true
     }
 {
