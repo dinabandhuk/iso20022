@@ -250,8 +250,7 @@ fn charge_bearer_once(payment: Option<&[u8]>, transaction: Option<&[u8]>) -> boo
     }
 }
 
-/// The parts of `PaymentTypeInformation26` checked here. `InstructionPriority`'s wire values aren't
-/// in the dictionary, and `ServiceLevel` repeats, so neither is.
+/// `PaymentTypeInformation26`.
 #[derive(Clone, Copy)]
 pub struct PaymentType<'a> {
     /// `InstructionPriority`, a `Priority2Code`.
