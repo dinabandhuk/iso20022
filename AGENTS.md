@@ -124,6 +124,10 @@ one value at a time; run it after changing the binder or the table.
 `tools/check_limits.py` puts values just inside and outside each element's
 dictionary facets through the same checker; its differences should only be
 cross-field rules and `SeqNb`'s sign.
+`tools/fuzz_reader.py` compares each reader with Python's expat: rewrites that
+change nothing in XML must still be accepted (that every good document is
+accepted isn't proved), and a damaged document that is accepted must be well
+formed to expat.
 
 ### `messages/pain/pain.002`: `CustomerPaymentStatusReportV15`
 
