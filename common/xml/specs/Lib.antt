@@ -701,6 +701,22 @@ well_formed input =
     (names : List (List ℕ)) × (depths : List ℕ) × (texts : List (List ℕ))
         × (attributes : List Entry) × well_formed_tree input names depths texts attributes
 
+-- ---- A file read and checked against its element table
+
+-- `document` is the tree of `input`: its elements, their nesting, the text of each leaf and the
+-- attributes are the input's. `types` gives each element a type of the table, which its children
+-- and attributes satisfy.
+abbrev pub read_as
+    : List ℕ → List ContentType → List Field → Document → List ℕ → Type 0
+read_as input table fields document types =
+    (depths : List ℕ) × (texts : List (List ℕ))
+        × well_formed_tree input (node_names document.text document.nodes) depths texts
+            (listing document.text document.attributes)
+        × tree_shaped depths document.nodes × leaf_texts texts document
+        × (length types ≡ length document.nodes) × (get_elem? types 0 ≡ Some 0)
+        × satisfied_upto document table fields types (length document.nodes)
+        × attributes_allowed document table types × currencies_given document table types
+
 -- ---- The parser's stack, tying the open elements of the document to their names
 
 pub data Opened (document : Document) : List ℕ → List (List ℕ) → Type 0 where

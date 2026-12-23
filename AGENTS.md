@@ -63,7 +63,9 @@ named by the set's `trace` attribute.
 
 - `elements`: from a checked tree to the shared types (parties, agents,
   accounts, mandates, tax, remittance), and `document`, which parses a whole
-  file and checks it against a message's element table. Both readers use it.
+  file and checks it against a message's element table. Both readers use it. What it
+  returns is proved in one statement (`read_as`): the tree is the input's, and
+  satisfies the table.
 
 ### `messages/pain/pain.001`: `CustomerCreditTransferInitiationV13`
 

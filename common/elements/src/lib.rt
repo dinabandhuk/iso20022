@@ -17,7 +17,7 @@ use remittance::{
 use tax::{Money, Tax, TaxAmount, TaxAuthorisation, TaxDebtor, TaxDetail, TaxParty, TaxPeriod, TaxRecord};
 use xml::{Document, Field, Type};
 
-ghost { from Rattle.xml.specs use well_formed };
+ghost { from Rattle.xml.specs use well_formed, read_as };
 
 // ---- navigating the tree ----
 
@@ -827,6 +827,9 @@ pub fn document(
     fields: &[Field<'static>],
 ) -> Option<(Document, Vec<usize>)>
     ensures read { (pair : _) → result ≡ Some pair → well_formed input.now }
+    ensures checked {
+        (pair : _) → result ≡ Some pair → read_as input.now table.now fields.now pair.0 pair.1
+    }
 {
     let document = xml::parse(input)?;
     if !has_namespace(&document, namespace) {
