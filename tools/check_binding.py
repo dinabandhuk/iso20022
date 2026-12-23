@@ -6,7 +6,8 @@ value is looked at: two fields of one type could be swapped unnoticed. Here each
 and `let name = ...b"Tag"` must use the dictionary's name for the tag, in snake case, or be one of
 the shorter names below, each read and accepted by hand.
 
-It reads the text, so it doesn't follow a value through a variable to the field it is stored in.
+A `field: variable` must use a variable whose name ends in the field's. It reads the text, so tags
+read into a tuple or passed by position (the number it prints as unchecked) are left to review.
 
     python3 -I tools/check_binding.py
 """
@@ -145,10 +146,17 @@ def main():
     for element in tree.iter():
         if element.get('xmlTag') and element.get('name'):
             names.setdefault(element.get('xmlTag'), set()).add(snake(element.get('name')))
-    used, failures, checked = set(), 0, 0
+    used, failures, checked, tags = set(), 0, 0, 0
     for message in READERS:
         path = 'messages/%s/reader/src/bind.rt' % message
-        for name, tag in pairs(open(path).read()):
+        source = open(path).read()
+        tags += len(re.findall(r'b"[A-Z]\w*"', source))
+        for field, variable in re.findall(r'(?<![\w:])(\w+): ([a-z_]\w*)(?:\.\w+)?(?=\s*[,}\n])', source):
+            # `node: usize` is a parameter, not a field.
+            if field != 'node' and not variable.endswith(field):
+                failures += 1
+                print('%s: `%s` is filled from `%s`' % (path, field, variable))
+        for name, tag in pairs(source):
             checked += 1
             if name in names.get(tag, ()):
                 continue
@@ -161,7 +169,7 @@ def main():
     for name, tag in sorted(SHORTER - used):
         failures += 1
         print('unused entry: (%r, %r)' % (name, tag))
-    print('%d names checked, %d wrong' % (checked, failures))
+    print('%d names checked, %d wrong, %d tags unchecked' % (checked, failures, tags - checked))
     sys.exit(1 if failures else 0)
 
 
