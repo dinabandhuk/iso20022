@@ -1,24 +1,9 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pain002.crate.given use are_coded-given, are_structured-given, are_charges-given, are_records-given, are_reasons-given, are_without_information-given, are_counts-given, are_transactions-given, are_payments-given
-from Rattle.pain002.specs use all_coded, structured, charges, records, reasons, reasons_bare, counts, transactions, payments
+from Rattle.pain002.crate.given use are_transactions-given, are_payments-given
+from Rattle.pain002.specs use transactions, payments
 from RattleGenerated.Prelude use true, ◌≡◌
-
-abbrev pub are_reasons {𝓁} : are_reasons-given {𝓁, _}
-are_reasons = record {
-  loop-item = λ now. reasons now.ok now.item-iterator ≡ reasons true now.items.now;
-}
-
-abbrev pub are_without_information {𝓁} : are_without_information-given {𝓁, _}
-are_without_information = record {
-  loop-item = λ now. reasons_bare now.ok now.item-iterator ≡ reasons_bare true now.items.now;
-}
-
-abbrev pub are_counts {𝓁} : are_counts-given {𝓁, _}
-are_counts = record {
-  loop-item = λ now. counts now.ok now.item-iterator ≡ counts true now.items.now;
-}
 
 abbrev pub are_transactions {𝓁} : are_transactions-given {𝓁, _}
 are_transactions = record {
@@ -28,24 +13,4 @@ are_transactions = record {
 abbrev pub are_payments {𝓁} : are_payments-given {𝓁, _}
 are_payments = record {
   loop-item = λ now. payments now.above now.ok now.item-iterator ≡ payments now.above true now.items.now;
-}
-
-abbrev pub are_charges {𝓁} : are_charges-given {𝓁, _}
-are_charges = record {
-  loop-item = λ now. charges now.ok now.item-iterator ≡ charges true now.items.now;
-}
-
-abbrev pub are_records {𝓁} : are_records-given {𝓁, _}
-are_records = record {
-  loop-item = λ now. records now.ok now.item-iterator ≡ records true now.items.now;
-}
-
-abbrev pub are_structured {𝓁} : are_structured-given {𝓁, _}
-are_structured = record {
-  loop-item = λ now. structured now.ok now.item-iterator ≡ structured true now.items.now;
-}
-
-abbrev pub are_coded {𝓁} : are_coded-given {𝓁, _}
-are_coded = record {
-  loop-item = λ now. all_coded now.code now.ok now.item-iterator ≡ all_coded now.code true now.items.now;
 }

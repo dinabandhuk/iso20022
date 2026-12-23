@@ -14,6 +14,7 @@ rattle_library(
         "//common/settlement",
         "//common/tax",
         "//common/xml",
+        "//common/status",
         "//messages/pain/pain.002:pain002",
         "@rattle//library/std",
     ],

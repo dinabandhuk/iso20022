@@ -15,17 +15,22 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-READERS = ('pain/pain.001', 'pain/pain.002', 'pacs/pacs.008')
+READERS = ('pain/pain.001', 'pain/pain.002', 'pacs/pacs.002', 'pacs/pacs.008')
 
 # (name in Rust, tag) where the name isn't the dictionary's.
 SHORTER = {
+    ('amendment', 'AmdmntInfDtls'),
+    ('original_group', 'OrgnlGrpInf'),
+    ('effective_settlement_date', 'FctvIntrBkSttlmDt'),
     ('acceptance', 'AccptncDtTm'),
+    ('additional_dates', 'AddtlDtTm'),
     ('information', 'AddtlInf'),
     ('additional', 'AddtlRmtInf'),
     ('line', 'AdrLine'),
     ('value', 'Amt'),
     ('cls', 'CLSTm'),
     ('credit', 'CdtAdvc'),
+    ('credit', 'CdtDtTm'),
     ('m', 'CdtTrfMndt'),
     ('creditor_scheme', 'CdtrSchmeId'),
     ('from', 'ChqFr'),
@@ -36,6 +41,7 @@ SHORTER = {
     ('charges', 'ChrgsAmt'),
     ('debit', 'DbtAdvc'),
     ('indicator', 'DbtCdtRptgInd'),
+    ('debit', 'DbtDtTm'),
     ('control_sum', 'DtldCtrlSum'),
     ('count', 'DtldNbOfTxs'),
     ('status', 'DtldSts'),
@@ -90,6 +96,8 @@ SHORTER = {
     ('identification', 'PmtInfId'),
     ('status', 'PmtInfSts'),
     ('method', 'PmtMtd'),
+    ('signature', 'PmtSgntr'),
+    ('payment_type', 'PmtTpInf'),
     ('pooling_adjustment', 'PoolgAdjstmntDt'),
     ('rate', 'PreAgrdXchgRate'),
     ('previous_instructing_1', 'PrvsInstgAgt1'),
@@ -101,10 +109,11 @@ SHORTER = {
     ('reject', 'RjctTm'),
     ('identification', 'RmtId'),
     ('remittance', 'RmtInf'),
-    ('it', 'Sgntr'),
     ('source', 'SrcCcy'),
     ('account', 'SttlmAcct'),
     ('method', 'SttlmMtd'),
+    ('time_indication', 'SttlmTmIndctn'),
+    ('time_request', 'SttlmTmReq'),
     ('third_agent', 'ThrdRmbrsmntAgt'),
     ('third_agent_account', 'ThrdRmbrsmntAgtAcct'),
     ('till', 'TillTm'),

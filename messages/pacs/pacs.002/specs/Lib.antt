@@ -1,0 +1,92 @@
+from Prim.Native.Nat use ℕ
+from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
+from Rattle.party.types use Party
+from Rattle.remittance.types use Structured
+from Rattle.settlement.specs use optional_settlement, not
+from Rattle.mandate.specs use frequency, mandate, mandate_reason
+from Rattle.tax.types use Money
+from RattleOwnership.References use RefValue
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
+from native.List use get_or, length
+from Rattle.pacs002.types use BusinessQuery, GroupHeader, Message, OriginalGroupReference, TransactionStatus
+from Rattle.status.types use DateOrDateTime, OriginalGroup
+from Rattle.status.specs use text35, date_time, uetr_ok, status_code, given, reasons, charges, may_follow, optional_choice_date, optional_original, valid_original_group
+
+abbrev pub optional_query : Option BusinessQuery → Bool
+optional_query None = true
+optional_query (Some it) =
+    Rattle.text.specs.bounded 35 it.message_identification.now && text35 it.message_name_identification
+        && date_time it.creation_date_time
+
+abbrev pub optional_group_reference : Option OriginalGroupReference → Bool
+optional_group_reference None = true
+optional_group_reference (Some it) =
+    Rattle.text.specs.bounded 35 it.message_identification.now
+        && Rattle.text.specs.bounded 35 it.message_name_identification.now
+        && date_time it.creation_date_time
+
+-- SHA256SignatureText: ([0-9A-F][0-9A-F]){32}
+abbrev pub hex_character : ℕ → Bool
+hex_character c = leb 48 c && leb c 57 || leb 65 c && leb c 70
+
+abbrev pub hex_characters : Bool → List ℕ → Bool
+hex_characters ok [] = ok
+hex_characters ok (c ∷ rest) = hex_characters (cond (hex_character c) ok false) rest
+
+abbrev pub optional_key : Option (RefValue (List ℕ)) → Bool
+optional_key None = true
+optional_key (Some it) = eqb (length it.now) 64 && hex_characters true it.now
+
+abbrev pub valid_group_header : GroupHeader → Bool
+valid_group_header it =
+    Rattle.text.specs.bounded 35 it.message_identification.now
+        && Rattle.datetime.specs.valid it.creation_date_time.now
+        && Rattle.agent.specs.optional_agent it.instructing_agent
+        && Rattle.agent.specs.optional_agent it.instructed_agent
+        && optional_query it.original_business_query
+
+abbrev pub valid_transaction : TransactionStatus → Bool
+valid_transaction it =
+    text35 it.status_identification && optional_group_reference it.original_group
+        && text35 it.original_instruction_identification
+        && text35 it.original_end_to_end_identification
+        && text35 it.original_transaction_identification && uetr_ok it.original_uetr
+        && status_code it.status && reasons true it.reasons.now && charges true it.charges.now
+        && date_time it.acceptance_date_time && optional_choice_date it.processing_date
+        && optional_choice_date it.effective_settlement_date
+        && text35 it.account_servicer_reference && text35 it.clearing_system_reference
+        && optional_key it.credit_settlement_key
+        && Rattle.agent.specs.optional_agent it.instructing_agent
+        && Rattle.agent.specs.optional_agent it.instructed_agent
+        && optional_original it.original
+
+abbrev pub groups : Bool → List OriginalGroup → Bool
+groups ok [] = ok
+groups ok (it ∷ rest) = groups (cond (valid_original_group it) ok false) rest
+
+-- The four GroupStatus rules, for every group
+abbrev pub follows : Option (RefValue (List ℕ)) → Bool → List OriginalGroup → Bool
+follows status ok [] = ok
+follows status ok (group ∷ rest) = follows status (cond (may_follow group.status status) ok false) rest
+
+-- OriginalGroupInformation: absence, single presence and multiple presence
+abbrev pub given_group : Option OriginalGroupReference → Bool
+given_group None = false
+given_group (Some it) = true
+
+abbrev pub names_group : Bool → TransactionStatus → Bool
+names_group one it =
+    cond one (cond (given_group it.original_group) false true) (given_group it.original_group)
+
+abbrev pub transactions : List OriginalGroup → Bool → List TransactionStatus → Bool
+transactions above ok [] = ok
+transactions above ok (it ∷ rest) =
+    transactions above
+        (cond (valid_transaction it && follows it.status true above && names_group (eqb (length above) 1) it)
+            ok false)
+        rest
+
+abbrev pub valid_message : Message → Bool
+valid_message it =
+    valid_group_header it.header && groups true it.original_groups.now
+        && transactions it.original_groups.now true it.transactions.now

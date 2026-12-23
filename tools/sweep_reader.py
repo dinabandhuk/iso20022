@@ -6,6 +6,7 @@ confirms that the checker accepts each document and refuses it with any one valu
 
     bazel build //messages/pain/pain.001/check && python3 -I tools/sweep_reader.py
     bazel build //messages/pain/pain.002/check && MESSAGE=pain.002 python3 -I tools/sweep_reader.py
+    bazel build //messages/pacs/pacs.002/check && MESSAGE=pacs.002 python3 -I tools/sweep_reader.py
     bazel build //messages/pacs/pacs.008/check && MESSAGE=pacs.008 python3 -I tools/sweep_reader.py
 """
 import concurrent.futures
@@ -17,7 +18,7 @@ import sys
 MESSAGE = os.environ.get('MESSAGE', 'pain.001')
 ROOT = 'messages/%s/%s/' % (MESSAGE.split('.')[0], MESSAGE)
 VERSION = {'pain.001': 'pain.001.001.13', 'pain.002': 'pain.002.001.15',
-           'pacs.008': 'pacs.008.001.14'}[MESSAGE]
+           'pacs.002': 'pacs.002.001.16', 'pacs.008': 'pacs.008.001.14'}[MESSAGE]
 CHECK = os.environ.get('CHECK', 'bazel-bin/' + ROOT + 'check/check')
 schema = open(ROOT + 'reader/src/schema.rt').read()
 types = [(n, int(f), int(c), ch == 'true', cur == 'true') for n, f, c, ch, cur in re.findall(
@@ -58,7 +59,7 @@ def sample(name, method, path=''):
     if name == 'PaymentMethod3Code' or name == 'SettlementMethod1Code':
         return method
     # Every direct debit mandate here has amendment details, which only `true` allows.
-    if name == 'TrueFalseIndicator' and MESSAGE == 'pain.002':
+    if name == 'TrueFalseIndicator' and MESSAGE in ('pain.002', 'pacs.002'):
         return 'true'
     if name in SAMPLES:
         return SAMPLES[name]
@@ -78,7 +79,7 @@ HEADER = ['CdtTrfTxInf/InstgAgt', 'CdtTrfTxInf/InstdAgt', 'CdtTrfTxInf/PmtTpInf'
 TRANSACTION = ['GrpHdr/InstgAgt', 'GrpHdr/InstdAgt', 'GrpHdr/PmtTpInf', 'GrpHdr/IntrBkSttlmDt', 'GrpHdr/XpryDtTm',
                'GrpHdr/TtlIntrBkSttlmAmt']
 METHODS = {'pain.001': ('TRF', 'CHK'), 'pain.002': ('INDA', 'COVE', 'CLRG'),
-           'pacs.008': ('HEADER-INDA', 'EACH-COVE', 'EACH-CLRG')}[MESSAGE]
+           'pacs.002': ('INDA', 'COVE', 'CLRG'), 'pacs.008': ('HEADER-INDA', 'EACH-COVE', 'EACH-CLRG')}[MESSAGE]
 if MESSAGE == 'pacs.008':
     # An instructed amount in the settlement currency takes no exchange rate.
     EXCLUDED['HEADER-INDA'] = EXCLUDED['INDA'] + HEADER + ['CdtTrfTxInf/XchgRate']

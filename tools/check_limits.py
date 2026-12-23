@@ -47,6 +47,7 @@ def walk(elements, path):
 
 NAME = {'pain.001': 'CustomerCreditTransferInitiationV13',
         'pain.002': 'CustomerPaymentStatusReportV15',
+        'pacs.002': 'FIToFIPaymentStatusReportV16',
         'pacs.008': 'FIToFICustomerCreditTransferV14'}[sweep.MESSAGE]
 message = next(e for e in tree.iter() if e.get('name') == NAME and e.get('xmlTag'))
 walk(message.findall('messageBuildingBlock'), 'Document/' + message.get('xmlTag'))

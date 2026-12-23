@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.pacs002.crate.given use are_hex_characters-given, are_groups-given, follows_groups-given, are_transactions-given
+from Rattle.pacs002.specs use hex_characters, groups, follows, transactions
+from RattleGenerated.Prelude use true, ◌≡◌
+
+abbrev pub are_hex_characters {𝓁} : are_hex_characters-given {𝓁, _}
+are_hex_characters = record {
+  loop-c = λ now. hex_characters now.ok now.c-iterator ≡ hex_characters true now.s.now;
+}
+
+abbrev pub are_groups {𝓁} : are_groups-given {𝓁, _}
+are_groups = record {
+  loop-item = λ now. groups now.ok now.item-iterator ≡ groups true now.items.now;
+}
+
+abbrev pub follows_groups {𝓁} : follows_groups-given {𝓁, _}
+follows_groups = record {
+  loop-group = λ now. follows now.status now.ok now.group-iterator ≡ follows now.status true now.groups.now;
+}
+
+abbrev pub are_transactions {𝓁} : are_transactions-given {𝓁, _}
+are_transactions = record {
+  loop-item = λ now. transactions now.groups.now now.ok now.item-iterator ≡ transactions now.groups.now true now.items.now;
+}

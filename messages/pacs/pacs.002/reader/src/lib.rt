@@ -1,0 +1,67 @@
+//! Reads a `pacs.002.001.16` XML document and checks it.
+//!
+//! [`is_valid`] is true when the input is well-formed XML, has exactly the elements, order, counts
+//! and attributes of the dictionary's `FIToFIPaymentStatusReportV16` (`SupplementaryData`
+//! excepted: it is refused), and the values pass `pacs002::is_valid_message`. It is proved not to
+//! panic and to terminate, and that it is true only of well-formed XML
+//! (`Rattle.xml.specs`' `well_formed`). That each element reaches the field it names is tested,
+//! not proved.
+
+use xml::Document;
+
+ghost { from Rattle.xml.specs use well_formed };
+
+mod schema;
+
+pub const NAMESPACE: &[u8] = b"urn:iso:std:iso:20022:tech:xsd:pacs.002.001.16";
+
+/// The tree of a well-formed `pacs.002` document, with each element's type.
+#[total]
+pub fn document(input: &[u8]) -> Option<(Document, Vec<usize>)>
+    ensures read { (pair : _) → result ≡ Some pair → well_formed input.now }
+{
+    elements::document(input, NAMESPACE, schema::TYPES, schema::FIELDS)
+}
+
+mod bind;
+
+/// Whether the input is a `pacs.002` document that passes every check.
+#[total]
+pub fn is_valid(input: &[u8]) -> bool
+    ensures well_formed { result ≡ true → well_formed input.now }
+{
+    match document(input) {
+        None => false,
+        Some((document, types)) => bind::is_valid(&document, &types),
+    }
+}
+
+#[test]
+fn group_status_alone_is_valid() {
+    assert!(is_valid(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pacs.002.001.16\"><FIToFIPmtStsRpt><GrpHdr><MsgId>STS-1</MsgId><CreDtTm>2023-06-16T09:30:00</CreDtTm></GrpHdr><OrgnlGrpInfAndSts><OrgnlMsgId>MSG-1</OrgnlMsgId><OrgnlMsgNmId>pacs.008.001.14</OrgnlMsgNmId><GrpSts>ACTC</GrpSts></OrgnlGrpInfAndSts></FIToFIPmtStsRpt></Document>"));
+}
+
+#[test]
+fn report_with_a_transaction_is_valid() {
+    assert!(is_valid(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pacs.002.001.16\"><FIToFIPmtStsRpt><GrpHdr><MsgId>STS-1</MsgId><CreDtTm>2023-06-16T09:30:00</CreDtTm></GrpHdr><OrgnlGrpInfAndSts><OrgnlMsgId>MSG-1</OrgnlMsgId><OrgnlMsgNmId>pacs.008.001.14</OrgnlMsgNmId></OrgnlGrpInfAndSts><TxInfAndSts><OrgnlEndToEndId>E2E-1</OrgnlEndToEndId><TxSts>ACTC</TxSts><OrgnlTxRef><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><ReqdExctnDt><Dt>2023-06-16</Dt></ReqdExctnDt><PmtMtd>TRF</PmtMtd><Cdtr><Pty><Nm>Acme</Nm></Pty></Cdtr></OrgnlTxRef></TxInfAndSts></FIToFIPmtStsRpt></Document>"));
+}
+
+#[test]
+fn rejected_group_takes_no_accepted_transaction() {
+    assert!(!is_valid(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pacs.002.001.16\"><FIToFIPmtStsRpt><GrpHdr><MsgId>STS-1</MsgId><CreDtTm>2023-06-16T09:30:00</CreDtTm></GrpHdr><OrgnlGrpInfAndSts><OrgnlMsgId>MSG-1</OrgnlMsgId><OrgnlMsgNmId>pacs.008.001.14</OrgnlMsgNmId><GrpSts>RJCT</GrpSts></OrgnlGrpInfAndSts><TxInfAndSts><TxSts>ACTC</TxSts></TxInfAndSts></FIToFIPmtStsRpt></Document>"));
+}
+
+#[test]
+fn one_group_is_not_named_again() {
+    assert!(!is_valid(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pacs.002.001.16\"><FIToFIPmtStsRpt><GrpHdr><MsgId>STS-1</MsgId><CreDtTm>2023-06-16T09:30:00</CreDtTm></GrpHdr><OrgnlGrpInfAndSts><OrgnlMsgId>MSG-1</OrgnlMsgId><OrgnlMsgNmId>pacs.008.001.14</OrgnlMsgNmId></OrgnlGrpInfAndSts><TxInfAndSts><OrgnlGrpInf><OrgnlMsgId>MSG-1</OrgnlMsgId><OrgnlMsgNmId>pacs.008.001.14</OrgnlMsgNmId></OrgnlGrpInf></TxInfAndSts></FIToFIPmtStsRpt></Document>"));
+}
+
+#[test]
+fn transaction_without_a_group_names_it() {
+    assert!(is_valid(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pacs.002.001.16\"><FIToFIPmtStsRpt><GrpHdr><MsgId>STS-1</MsgId><CreDtTm>2023-06-16T09:30:00</CreDtTm></GrpHdr><TxInfAndSts><OrgnlGrpInf><OrgnlMsgId>MSG-1</OrgnlMsgId><OrgnlMsgNmId>pacs.008.001.14</OrgnlMsgNmId></OrgnlGrpInf></TxInfAndSts></FIToFIPmtStsRpt></Document>"));
+}
+
+#[test]
+fn unknown_payment_method_is_invalid() {
+    assert!(!is_valid(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pacs.002.001.16\"><FIToFIPmtStsRpt><GrpHdr><MsgId>STS-1</MsgId><CreDtTm>2023-06-16T09:30:00</CreDtTm></GrpHdr><OrgnlGrpInfAndSts><OrgnlMsgId>MSG-1</OrgnlMsgId><OrgnlMsgNmId>pacs.008.001.14</OrgnlMsgNmId></OrgnlGrpInfAndSts><TxInfAndSts><OrgnlTxRef><Amt><InstdAmt Ccy=\"EUR\">6284534.12</InstdAmt></Amt><ReqdExctnDt><Dt>2023-06-16</Dt></ReqdExctnDt><PmtMtd>XXX</PmtMtd><Cdtr><Pty><Nm>Acme</Nm></Pty></Cdtr></OrgnlTxRef></TxInfAndSts></FIToFIPmtStsRpt></Document>"));
+}

@@ -1,0 +1,351 @@
+//! `FIToFIPaymentStatusReportV16`, without `SupplementaryData`: the group header, the original
+//! groups' statuses, and each transaction's status.
+//!
+//! The four `GroupStatus` rules are read as written: every group status given constrains every
+//! transaction, whichever group the transaction names.
+
+use agent::Agent;
+use status::{Charge, DateOrDateTime, Original, OriginalGroup, StatusReason, are_charges, are_reasons, is_optional_choice_date, is_optional_datetime, is_optional_original, is_optional_status, is_optional_text35, is_optional_uetr, is_valid_original_group, may_follow};
+#[cfg(test)]
+use status::group_of;
+
+/// `OriginalBusinessQuery1`.
+#[derive(Clone, Copy)]
+pub struct BusinessQuery<'a> {
+    pub message_identification: &'a [u8],
+    pub message_name_identification: Option<&'a [u8]>,
+    pub creation_date_time: Option<&'a [u8]>,
+}
+
+/// `GroupHeader120`.
+#[derive(Clone, Copy)]
+pub struct GroupHeader<'a> {
+    pub message_identification: &'a [u8],
+    pub creation_date_time: &'a [u8],
+    pub instructing_agent: Option<Agent<'a>>,
+    pub instructed_agent: Option<Agent<'a>>,
+    pub original_business_query: Option<BusinessQuery<'a>>,
+}
+
+/// `OriginalGroupInformation33`.
+#[derive(Clone, Copy)]
+pub struct OriginalGroupReference<'a> {
+    pub message_identification: &'a [u8],
+    pub message_name_identification: &'a [u8],
+    pub creation_date_time: Option<&'a [u8]>,
+}
+
+/// `PaymentTransaction177`, without `SupplementaryData`.
+#[derive(Clone, Copy)]
+pub struct TransactionStatus<'a> {
+    pub status_identification: Option<&'a [u8]>,
+    pub original_group: Option<OriginalGroupReference<'a>>,
+    pub original_instruction_identification: Option<&'a [u8]>,
+    pub original_end_to_end_identification: Option<&'a [u8]>,
+    pub original_transaction_identification: Option<&'a [u8]>,
+    pub original_uetr: Option<&'a [u8]>,
+    pub status: Option<&'a [u8]>,
+    pub reasons: &'a [StatusReason<'a>],
+    pub charges: &'a [Charge<'a>],
+    pub acceptance_date_time: Option<&'a [u8]>,
+    pub processing_date: Option<DateOrDateTime<'a>>,
+    pub effective_settlement_date: Option<DateOrDateTime<'a>>,
+    pub account_servicer_reference: Option<&'a [u8]>,
+    pub clearing_system_reference: Option<&'a [u8]>,
+    pub credit_settlement_key: Option<&'a [u8]>,
+    pub instructing_agent: Option<Agent<'a>>,
+    pub instructed_agent: Option<Agent<'a>>,
+    pub original: Option<Original<'a>>,
+}
+
+/// `FIToFIPaymentStatusReportV16`.
+#[derive(Clone, Copy)]
+pub struct Message<'a> {
+    pub header: GroupHeader<'a>,
+    pub original_groups: &'a [OriginalGroup<'a>],
+    pub transactions: &'a [TransactionStatus<'a>],
+}
+
+#[total]
+pub fn no_transaction<'a>() -> TransactionStatus<'a>
+    ensures {
+        (result.status_identification ≡ None)
+            × (result.original_group ≡ None)
+            × (result.original_instruction_identification ≡ None)
+            × (result.original_end_to_end_identification ≡ None)
+            × (result.original_transaction_identification ≡ None)
+            × (result.original_uetr ≡ None)
+            × (result.status ≡ None)
+            × (result.reasons.now ≡ [])
+            × (result.charges.now ≡ [])
+            × (result.acceptance_date_time ≡ None)
+            × (result.processing_date ≡ None)
+            × (result.effective_settlement_date ≡ None)
+            × (result.account_servicer_reference ≡ None)
+            × (result.clearing_system_reference ≡ None)
+            × (result.credit_settlement_key ≡ None)
+            × (result.instructing_agent ≡ None)
+            × (result.instructed_agent ≡ None)
+            × (result.original ≡ None)
+    }
+{
+    TransactionStatus {
+        status_identification: None,
+        original_group: None,
+        original_instruction_identification: None,
+        original_end_to_end_identification: None,
+        original_transaction_identification: None,
+        original_uetr: None,
+        status: None,
+        reasons: &[],
+        charges: &[],
+        acceptance_date_time: None,
+        processing_date: None,
+        effective_settlement_date: None,
+        account_servicer_reference: None,
+        clearing_system_reference: None,
+        credit_settlement_key: None,
+        instructing_agent: None,
+        instructed_agent: None,
+        original: None,
+    }
+}
+
+#[total]
+pub fn header_of<'a>(message_identification: &'a [u8], creation_date_time: &'a [u8]) -> GroupHeader<'a>
+    ensures {
+        (result.message_identification ≡ message_identification)
+            × (result.creation_date_time ≡ creation_date_time)
+            × (result.instructing_agent ≡ None)
+            × (result.instructed_agent ≡ None)
+            × (result.original_business_query ≡ None)
+    }
+{
+    GroupHeader {
+        message_identification,
+        creation_date_time,
+        instructing_agent: None,
+        instructed_agent: None,
+        original_business_query: None,
+    }
+}
+
+#[total]
+fn is_optional_query(value: Option<BusinessQuery<'_>>) -> bool
+    ensures { result ≡ specs.optional_query value }
+{
+    match value {
+        None => true,
+        Some(it) => text::is_bounded(it.message_identification, 35)
+            && is_optional_text35(it.message_name_identification)
+            && is_optional_datetime(it.creation_date_time),
+    }
+}
+
+#[total]
+fn is_optional_group_reference(value: Option<OriginalGroupReference<'_>>) -> bool
+    ensures { result ≡ specs.optional_group_reference value }
+{
+    match value {
+        None => true,
+        Some(it) => text::is_bounded(it.message_identification, 35)
+            && text::is_bounded(it.message_name_identification, 35)
+            && is_optional_datetime(it.creation_date_time),
+    }
+}
+
+#[total]
+fn is_hex_character(c: u8) -> bool
+    ensures { result ≡ specs.hex_character c }
+{
+    (c >= b'0' && c <= b'9') || (c >= b'A' && c <= b'F')
+}
+
+#[total]
+fn are_hex_characters(s: &[u8]) -> bool
+    ensures { result ≡ specs.hex_characters true s.now }
+{
+    let mut ok = true;
+    for &c in s {
+        if !is_hex_character(c) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+/// `SHA256SignatureText`: 64 upper-case hexadecimal characters.
+#[total]
+fn is_optional_key(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_key value }
+{
+    match value {
+        None => true,
+        Some(it) => it.len() == 64 && are_hex_characters(it),
+    }
+}
+
+#[total]
+pub fn is_valid_group_header(value: GroupHeader<'_>) -> bool
+    ensures { result ≡ specs.valid_group_header value }
+{
+    text::is_bounded(value.message_identification, 35)
+        && datetime::is_valid(value.creation_date_time)
+        && agent::is_optional(value.instructing_agent)
+        && agent::is_optional(value.instructed_agent)
+        && is_optional_query(value.original_business_query)
+}
+
+#[total]
+pub fn is_valid_transaction(value: TransactionStatus<'_>) -> bool
+    ensures { result ≡ specs.valid_transaction value }
+{
+    is_optional_text35(value.status_identification)
+        && is_optional_group_reference(value.original_group)
+        && is_optional_text35(value.original_instruction_identification)
+        && is_optional_text35(value.original_end_to_end_identification)
+        && is_optional_text35(value.original_transaction_identification)
+        && is_optional_uetr(value.original_uetr)
+        && is_optional_status(value.status)
+        && are_reasons(value.reasons)
+        && are_charges(value.charges)
+        && is_optional_datetime(value.acceptance_date_time)
+        && is_optional_choice_date(value.processing_date)
+        && is_optional_choice_date(value.effective_settlement_date)
+        && is_optional_text35(value.account_servicer_reference)
+        && is_optional_text35(value.clearing_system_reference)
+        && is_optional_key(value.credit_settlement_key)
+        && agent::is_optional(value.instructing_agent)
+        && agent::is_optional(value.instructed_agent)
+        && is_optional_original(value.original)
+}
+
+#[total]
+fn are_groups(items: &[OriginalGroup<'_>]) -> bool
+    ensures { result ≡ specs.groups true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !is_valid_original_group(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+/// The `GroupStatus` rules: the transaction's status may follow every group's.
+#[total]
+fn follows_groups(status: Option<&[u8]>, groups: &[OriginalGroup<'_>]) -> bool
+    ensures { result ≡ specs.follows status true groups.now }
+{
+    let mut ok = true;
+    for &group in groups {
+        if !may_follow(group.status, status) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+/// The three `OriginalGroupInformation` rules: a transaction names its group exactly when the
+/// message doesn't have exactly one.
+#[total]
+fn names_group(one_group: bool, value: TransactionStatus<'_>) -> bool
+    ensures { result ≡ specs.names_group one_group value }
+{
+    if one_group { value.original_group.is_none() } else { value.original_group.is_some() }
+}
+
+#[total]
+fn are_transactions(groups: &[OriginalGroup<'_>], items: &[TransactionStatus<'_>]) -> bool
+    ensures { result ≡ specs.transactions groups.now true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !(is_valid_transaction(item) && follows_groups(item.status, groups) && names_group(groups.len() == 1, item)) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+pub fn is_valid_message(value: Message<'_>) -> bool
+    ensures { result ≡ specs.valid_message value }
+{
+    is_valid_group_header(value.header)
+        && are_groups(value.original_groups)
+        && are_transactions(value.original_groups, value.transactions)
+}
+
+#[test]
+#[total]
+fn report_with_one_group_is_valid() {
+    assert!(is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: None, ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: Some(b"ACTC"), ..no_transaction() }] }));
+    assert!(is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: Some(b"ACTC"), ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[] }));
+}
+
+#[test]
+#[total]
+fn accepted_group_takes_no_rejected_transaction() {
+    assert!(!is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: Some(b"ACTC"), ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: Some(b"RJCT"), ..no_transaction() }] }));
+    assert!(!is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: Some(b"PDNG"), ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: Some(b"RJCT"), ..no_transaction() }] }));
+}
+
+#[test]
+#[total]
+fn rejected_group_takes_only_rejected_transactions() {
+    assert!(is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: Some(b"RJCT"), ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: Some(b"RJCT"), ..no_transaction() }, TransactionStatus { status: None, ..no_transaction() }] }));
+    assert!(!is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: Some(b"RJCT"), ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: Some(b"ACTC"), ..no_transaction() }] }));
+}
+
+#[test]
+#[total]
+fn received_group_takes_no_transaction_status() {
+    assert!(is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: Some(b"RCVD"), ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: None, ..no_transaction() }] }));
+    assert!(!is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: Some(b"RCVD"), ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: Some(b"ACTC"), ..no_transaction() }] }));
+}
+
+#[test]
+#[total]
+fn every_group_status_counts() {
+    assert!(!is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: None, ..group_of(b"MSG-1", b"pacs.008.001.14") }, OriginalGroup { status: Some(b"ACTC"), ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: Some(b"RJCT"), original_group: Some(OriginalGroupReference { message_identification: b"MSG-1", message_name_identification: b"pacs.008.001.14", creation_date_time: None }), ..no_transaction() }] }));
+}
+
+#[test]
+#[total]
+fn group_information_follows_the_number_of_groups() {
+    assert!(is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[], transactions: &[TransactionStatus { status: None, original_group: Some(OriginalGroupReference { message_identification: b"MSG-1", message_name_identification: b"pacs.008.001.14", creation_date_time: None }), ..no_transaction() }] }));
+    assert!(!is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[], transactions: &[TransactionStatus { status: None, ..no_transaction() }] }));
+    assert!(!is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: None, ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: None, original_group: Some(OriginalGroupReference { message_identification: b"MSG-1", message_name_identification: b"pacs.008.001.14", creation_date_time: None }), ..no_transaction() }] }));
+    assert!(is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: None, ..group_of(b"MSG-1", b"pacs.008.001.14") }, OriginalGroup { status: None, ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: None, original_group: Some(OriginalGroupReference { message_identification: b"MSG-1", message_name_identification: b"pacs.008.001.14", creation_date_time: None }), ..no_transaction() }] }));
+    assert!(!is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: None, ..group_of(b"MSG-1", b"pacs.008.001.14") }, OriginalGroup { status: None, ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[TransactionStatus { status: None, ..no_transaction() }] }));
+}
+
+#[test]
+#[total]
+fn every_group_is_checked() {
+    assert!(!is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[OriginalGroup { status: None, ..group_of(b"MSG-1", b"pacs.008.001.14") }, OriginalGroup { status: Some(b"LONGER"), ..group_of(b"MSG-1", b"pacs.008.001.14") }], transactions: &[] }));
+}
+
+#[test]
+#[total]
+fn group_header_is_checked() {
+    assert!(!is_valid_group_header(header_of(b"STS-1", b"2023-06-16")));
+    let query = BusinessQuery { message_identification: b"", message_name_identification: None, creation_date_time: None };
+    assert!(!is_valid_group_header(GroupHeader { original_business_query: Some(query), ..header_of(b"STS-1", b"2023-06-16T09:30:00") }));
+}
+
+#[test]
+#[total]
+fn credit_settlement_key_is_64_hexadecimal_characters() {
+    assert!(is_optional_key(Some(b"9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08")));
+    assert!(!is_optional_key(Some(b"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08")));
+    assert!(!is_optional_key(Some(b"9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A0")));
+}
+
+#[test]
+#[total]
+fn transaction_key_is_checked() {
+    assert!(!is_valid_message(Message { header: header_of(b"STS-1", b"2023-06-16T09:30:00"), original_groups: &[group_of(b"MSG-1", b"pacs.008.001.14")], transactions: &[TransactionStatus { credit_settlement_key: Some(b"AB"), ..no_transaction() }] }));
+}

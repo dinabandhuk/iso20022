@@ -177,6 +177,24 @@ membership.
 `MESSAGE=pacs.008 python3 -I tools/sweep_reader.py` is the sweep, and
 `tools/check_limits.py` takes the same option.
 
+### Generated binders
+
+The `bind.rt` of `pacs.002` and `pacs.008` is written by
+`tools/gen_message.py bind <message>` from the structs' doc comments and field
+names; change the structs or the generator, not the file. `pain.001` and
+`pain.002`'s are handwritten. `common/status` holds what `pain.002` shares with
+`pacs.002`.
+
+### `messages/pacs/pacs.002`: `FIToFIPaymentStatusReportV16`
+
+Every field but `SupplementaryData`: the group header, any number of original
+groups' statuses, and each transaction's status. Rules checked: the four
+`GroupStatus` rules (every group status given constrains every transaction,
+whichever group it names: the text ties none to a group), the three
+`OriginalGroupInformation` presence rules, and the rules on the parts in
+`common/status`. `reader` and `check` are as `pain.001`'s, with a generated
+`bind.rt`.
+
 ## Toolchain
 
 Separate Bazel module depending on a sibling Rattle checkout via
