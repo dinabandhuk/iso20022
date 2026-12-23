@@ -11,6 +11,7 @@ rattle_library(
         "//common/mandate",
         "//common/party",
         "//common/remittance",
+        "//common/settlement",
         "//common/tax",
         "//common/xml",
         "//messages/pain/pain.002:pain002",

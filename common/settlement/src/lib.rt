@@ -1,0 +1,204 @@
+//! `SettlementInstruction15` and its nine rules.
+
+use account::{CashAccount, CodeOrProprietary};
+use agent::Agent;
+
+#[derive(Clone, Copy)]
+pub struct Settlement<'a> {
+    /// `SettlementMethod1Code`: `INDA`, `INGA`, `COVE` or `CLRG`.
+    pub method: &'a [u8],
+    pub account: Option<CashAccount<'a>>,
+    /// A code of 1 to 3 characters.
+    pub clearing_system: Option<CodeOrProprietary<'a>>,
+    pub instructing_agent: Option<Agent<'a>>,
+    pub instructing_agent_account: Option<CashAccount<'a>>,
+    pub instructed_agent: Option<Agent<'a>>,
+    pub instructed_agent_account: Option<CashAccount<'a>>,
+    pub third_agent: Option<Agent<'a>>,
+    pub third_agent_account: Option<CashAccount<'a>>,
+}
+
+#[total]
+fn is_word(s: &[u8], a: u8, b: u8, c: u8, d: u8) -> bool
+    ensures { result ≡ specs.word a b c d s.now }
+{
+    s.len() == 4 && s[0] == a && s[1] == b && s[2] == c && s[3] == d
+}
+
+#[total]
+fn is_optional_account(value: Option<CashAccount<'_>>) -> bool
+    ensures { result ≡ specs.optional_account value }
+{
+    match value {
+        None => true,
+        Some(it) => account::is_valid(&it),
+    }
+}
+
+/// A code of at most `code` characters, or free text of at most 35.
+#[total]
+fn is_coded(value: Option<CodeOrProprietary<'_>>, code: usize) -> bool
+    ensures { result ≡ specs.coded code value }
+{
+    match value {
+        None => true,
+        Some(CodeOrProprietary::Code(it)) => text::is_bounded(it, code),
+        Some(CodeOrProprietary::Proprietary(free)) => text::is_bounded(free, 35),
+    }
+}
+
+/// `INDA` or `INGA`.
+#[total]
+fn is_by_agent(method: &[u8]) -> bool
+    ensures { result ≡ specs.by_agent method.now }
+{
+    is_word(method, b'I', b'N', b'D', b'A') || is_word(method, b'I', b'N', b'G', b'A')
+}
+
+/// The nine rules of `SettlementInstruction15`, over which parts are present.
+#[total]
+fn settlement_rules(
+    method: &[u8],
+    account: bool,
+    clearing: bool,
+    instructing: bool,
+    instructing_account: bool,
+    instructed: bool,
+    instructed_account: bool,
+    third: bool,
+    third_account: bool,
+) -> bool
+    ensures {
+        result ≡ specs.settlement_rules method.now account clearing instructing instructing_account
+            instructed instructed_account third third_account
+    }
+{
+    let agents = instructing || instructed || third;
+    let cover = is_word(method, b'C', b'O', b'V', b'E');
+    (!third || (instructing && instructed))
+        && (!is_by_agent(method) || (!agents && !clearing))
+        && (!cover || (!account && !clearing))
+        && (!cover || instructing || instructed)
+        && (!is_word(method, b'C', b'L', b'R', b'G') || (!account && !agents))
+        && (!instructing_account || instructing)
+        && (!instructed_account || instructed)
+        && (!third_account || third)
+}
+
+#[total]
+pub fn is_valid(value: Settlement<'_>) -> bool
+    ensures { result ≡ specs.settlement value }
+{
+    (is_by_agent(value.method)
+        || is_word(value.method, b'C', b'O', b'V', b'E')
+        || is_word(value.method, b'C', b'L', b'R', b'G'))
+        && is_optional_account(value.account)
+        && is_coded(value.clearing_system, 3)
+        && agent::is_optional(value.instructing_agent)
+        && is_optional_account(value.instructing_agent_account)
+        && agent::is_optional(value.instructed_agent)
+        && is_optional_account(value.instructed_agent_account)
+        && agent::is_optional(value.third_agent)
+        && is_optional_account(value.third_agent_account)
+        && settlement_rules(
+            value.method,
+            value.account.is_some(),
+            value.clearing_system.is_some(),
+            value.instructing_agent.is_some(),
+            value.instructing_agent_account.is_some(),
+            value.instructed_agent.is_some(),
+            value.instructed_agent_account.is_some(),
+            value.third_agent.is_some(),
+            value.third_agent_account.is_some(),
+        )
+}
+
+#[total]
+pub fn is_optional(value: Option<Settlement<'_>>) -> bool
+    ensures { result ≡ specs.optional_settlement value }
+{
+    match value {
+        None => true,
+        Some(it) => is_valid(it),
+    }
+}
+
+#[test]
+#[total]
+fn a_known_method_is_valid() {
+    assert!(is_valid(Settlement {
+        method: b"INDA",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    }));
+}
+
+#[test]
+#[total]
+fn an_unknown_method_is_invalid() {
+    assert!(!is_valid(Settlement {
+        method: b"CHEQ",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    }));
+}
+
+#[test]
+#[total]
+fn cover_without_a_reimbursement_agent_is_invalid() {
+    assert!(!is_valid(Settlement {
+        method: b"COVE",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    }));
+}
+
+#[test]
+#[total]
+fn cover_with_a_reimbursement_agent_is_valid() {
+    assert!(is_valid(Settlement {
+        method: b"COVE",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: Some(agent::by_bic(b"DEUTDEFF")),
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    }));
+}
+
+#[test]
+#[total]
+fn by_agent_with_a_reimbursement_agent_is_invalid() {
+    assert!(!is_valid(Settlement {
+        method: b"INDA",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: Some(agent::by_bic(b"DEUTDEFF")),
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    }));
+}

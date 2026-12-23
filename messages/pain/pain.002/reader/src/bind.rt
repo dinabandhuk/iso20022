@@ -5,10 +5,11 @@ use account::CodeOrProprietary;
 use agent::Agent;
 use elements::{Leaves, Lists, Parts, before, below, child, choice, generic_id, is_boolean, mandate, of_type, optional, optional_account, optional_agent, optional_choice, optional_frequency, optional_money, optional_party, required, required_money, tagged, tax_record, text, texts};
 use mandate::Mandate;
+use settlement::Settlement;
 use pain002::{
     Amendment, Charge, ChargeType, CountPerStatus, CurrencyExchange, DateOrDateTime, DebitMandate,
     GroupHeader, MandateData, Message, Original, OriginalGroup, OriginalPayment, PartyOrAgent,
-    PaymentType, Remittance, Settlement, StatusReason, Tracker, TrackerRecord, TransactionAmount,
+    PaymentType, Remittance, StatusReason, Tracker, TrackerRecord, TransactionAmount,
     TransactionStatus,
 };
 use party::OtherContact;

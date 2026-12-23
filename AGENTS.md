@@ -36,6 +36,7 @@ encodings of 1 to N scalar values (`common/text/proofs/Utf8.antt`). External cod
 - `tax`: `TaxData1`. `ISOYear` is taken as four digits, and `SequenceNumber`
   as non-negative (its facets alone would admit a `-`).
 - `remittance`: `StructuredRemittanceInformation22`.
+- `settlement`: `SettlementInstruction15` and its nine rules.
 
 A code set restricted from a parent takes only its own codes, so list them
 from the restricted set's entries. The wire values are in the parent set,

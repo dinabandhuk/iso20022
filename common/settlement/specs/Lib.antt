@@ -1,0 +1,70 @@
+from Prim.Native.Nat use ℕ
+from Rattle.account.types use CashAccount, Code, CodeOrProprietary, Proprietary
+from Rattle.settlement.types use Settlement
+from RattleOwnership.References use RefValue
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ◌&&◌, ◌||◌, ◌∷◌, []
+from native.List use get_or, length
+
+abbrev pub word : ℕ → ℕ → ℕ → ℕ → List ℕ → Bool
+word a b c d s =
+    eqb (length s) 4 && eqb (get_or s 0 0) a && eqb (get_or s 1 0) b && eqb (get_or s 2 0) c
+        && eqb (get_or s 3 0) d
+
+abbrev pub given : {A : Type 0} → Option A → Bool
+given None = false
+given (Some _) = true
+
+abbrev pub optional_account : Option CashAccount → Bool
+optional_account None = true
+optional_account (Some it) = Rattle.account.specs.valid it
+
+abbrev pub coded : ℕ → Option CodeOrProprietary → Bool
+coded most None = true
+coded most (Some (Code code)) = Rattle.text.specs.bounded most code.now
+coded most (Some (Proprietary free)) = Rattle.text.specs.bounded 35 free.now
+
+-- INDA, INGA
+abbrev pub by_agent : List ℕ → Bool
+by_agent s = word 73 78 68 65 s || word 73 78 71 65 s
+
+abbrev pub cover : List ℕ → Bool
+cover s = word 67 79 86 69 s
+
+abbrev pub clearing : List ℕ → Bool
+clearing s = word 67 76 82 71 s
+
+abbrev pub not : Bool → Bool
+not b = cond b false true
+
+-- ThirdReimbursementAgentRule, SettlementMethodAgentRule, SettlementMethodCoverRule,
+-- SettlementMethodCoverAgentRule, SettlementMethodClearingRule and the three account rules.
+abbrev pub settlement_rules : List ℕ → Bool → Bool → Bool → Bool → Bool → Bool → Bool → Bool → Bool
+settlement_rules method account system instructing instructing_account instructed instructed_account
+    third third_account =
+    (not third || (instructing && instructed))
+        && (not (by_agent method) || (not (instructing || instructed || third) && not system))
+        && (not (cover method) || (not account && not system))
+        && (not (cover method) || instructing || instructed)
+        && (not (clearing method) || (not account && not (instructing || instructed || third)))
+        && (not instructing_account || instructing)
+        && (not instructed_account || instructed)
+        && (not third_account || third)
+
+abbrev pub settlement : Settlement → Bool
+settlement it =
+    (by_agent it.method.now || cover it.method.now || clearing it.method.now)
+        && optional_account it.account && coded 3 it.clearing_system
+        && Rattle.agent.specs.optional_agent it.instructing_agent
+        && optional_account it.instructing_agent_account
+        && Rattle.agent.specs.optional_agent it.instructed_agent
+        && optional_account it.instructed_agent_account
+        && Rattle.agent.specs.optional_agent it.third_agent
+        && optional_account it.third_agent_account
+        && settlement_rules it.method.now (given it.account) (given it.clearing_system)
+            (given it.instructing_agent) (given it.instructing_agent_account)
+            (given it.instructed_agent) (given it.instructed_agent_account) (given it.third_agent)
+            (given it.third_agent_account)
+
+abbrev pub optional_settlement : Option Settlement → Bool
+optional_settlement None = true
+optional_settlement (Some it) = settlement it

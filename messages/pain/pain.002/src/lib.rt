@@ -10,6 +10,7 @@ use agent::Agent;
 use mandate::{Frequency, Mandate};
 use party::Party;
 use remittance::Structured;
+use settlement::Settlement;
 use tax::Money;
 
 /// `StatusReasonInformation14`.
@@ -85,22 +86,6 @@ pub enum TransactionAmount<'a> {
     Instructed(Money<'a>),
     /// `EquivalentAmount2`.
     Equivalent { amount: Money<'a>, currency_of_transfer: &'a [u8] },
-}
-
-/// `SettlementInstruction15`.
-#[derive(Clone, Copy)]
-pub struct Settlement<'a> {
-    /// `SettlementMethod1Code`: `INDA`, `INGA`, `COVE` or `CLRG`.
-    pub method: &'a [u8],
-    pub account: Option<CashAccount<'a>>,
-    /// A code of 1 to 3 characters.
-    pub clearing_system: Option<CodeOrProprietary<'a>>,
-    pub instructing_agent: Option<Agent<'a>>,
-    pub instructing_agent_account: Option<CashAccount<'a>>,
-    pub instructed_agent: Option<Agent<'a>>,
-    pub instructed_agent_account: Option<CashAccount<'a>>,
-    pub third_agent: Option<Agent<'a>>,
-    pub third_agent_account: Option<CashAccount<'a>>,
 }
 
 /// `Party50Choice`.
@@ -851,82 +836,6 @@ fn is_coded(value: Option<CodeOrProprietary<'_>>, code: usize) -> bool
     }
 }
 
-/// `INDA` or `INGA`.
-#[total]
-fn is_by_agent(method: &[u8]) -> bool
-    ensures { result ≡ specs.by_agent method.now }
-{
-    is_word(method, b'I', b'N', b'D', b'A') || is_word(method, b'I', b'N', b'G', b'A')
-}
-
-/// The nine rules of `SettlementInstruction15`, over which parts are present.
-#[total]
-fn settlement_rules(
-    method: &[u8],
-    account: bool,
-    clearing: bool,
-    instructing: bool,
-    instructing_account: bool,
-    instructed: bool,
-    instructed_account: bool,
-    third: bool,
-    third_account: bool,
-) -> bool
-    ensures {
-        result ≡ specs.settlement_rules method.now account clearing instructing instructing_account
-            instructed instructed_account third third_account
-    }
-{
-    let agents = instructing || instructed || third;
-    let cover = is_word(method, b'C', b'O', b'V', b'E');
-    (!third || (instructing && instructed))
-        && (!is_by_agent(method) || (!agents && !clearing))
-        && (!cover || (!account && !clearing))
-        && (!cover || instructing || instructed)
-        && (!is_word(method, b'C', b'L', b'R', b'G') || (!account && !agents))
-        && (!instructing_account || instructing)
-        && (!instructed_account || instructed)
-        && (!third_account || third)
-}
-
-#[total]
-fn is_settlement(value: Settlement<'_>) -> bool
-    ensures { result ≡ specs.settlement value }
-{
-    (is_by_agent(value.method)
-        || is_word(value.method, b'C', b'O', b'V', b'E')
-        || is_word(value.method, b'C', b'L', b'R', b'G'))
-        && is_optional_account(value.account)
-        && is_coded(value.clearing_system, 3)
-        && agent::is_optional(value.instructing_agent)
-        && is_optional_account(value.instructing_agent_account)
-        && agent::is_optional(value.instructed_agent)
-        && is_optional_account(value.instructed_agent_account)
-        && agent::is_optional(value.third_agent)
-        && is_optional_account(value.third_agent_account)
-        && settlement_rules(
-            value.method,
-            value.account.is_some(),
-            value.clearing_system.is_some(),
-            value.instructing_agent.is_some(),
-            value.instructing_agent_account.is_some(),
-            value.instructed_agent.is_some(),
-            value.instructed_agent_account.is_some(),
-            value.third_agent.is_some(),
-            value.third_agent_account.is_some(),
-        )
-}
-
-#[total]
-fn is_optional_settlement(value: Option<Settlement<'_>>) -> bool
-    ensures { result ≡ specs.optional_settlement value }
-{
-    match value {
-        None => true,
-        Some(it) => is_settlement(it),
-    }
-}
-
 #[total]
 fn is_code3(s: &[u8], a: u8, b: u8, c: u8) -> bool
     ensures { result ≡ specs.method_word a b c s.now }
@@ -1168,7 +1077,7 @@ fn is_original(value: Original<'_>) -> bool
         && is_optional_date(value.collection_date)
         && is_optional_choice_date(value.execution_date)
         && is_optional_party(value.creditor_scheme)
-        && is_optional_settlement(value.settlement)
+        && settlement::is_optional(value.settlement)
         && is_optional_method(value.payment_method)
         && is_optional_remittance(value.remittance)
         && is_party_or_agent(value.ultimate_debtor)
