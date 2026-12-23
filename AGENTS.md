@@ -28,6 +28,10 @@ encodings of 1 to N scalar values (`common/text/proofs/Utf8.antt`). External cod
   offset within ±14:00, and `24:00:00` as the end of the day.
 - `text`: `Max35Text` and friends, and `are_bounded` for repeated text.
 - `identifiers`: `Max15NumericText`, `UUIDv4Identifier` and `UTIIdentifier`.
+- `interbank`: what the interbank messages share (payment identification and
+  type, settlement timing, agreed rate, signature, agent chains, and counting
+  and decimal totals with their overflow lemmas); `status`: what the status
+  reports share. Their tests are in `pacs.008` and `pain.002`.
 - `address`: `PostalAddress27`, at most seven `AddressLine`s.
 - `agent`: `BranchAndFinancialInstitutionIdentification8`, every
   identification optional including `BICFI`. `LEI` is a pattern check only.

@@ -15,6 +15,7 @@ rattle_library(
         "//common/settlement",
         "//common/tax",
         "//common/xml",
+        "//common/interbank",
         "//messages/pacs/pacs.008:pacs008",
         "@rattle//library/std",
     ],

@@ -7,7 +7,8 @@ use reporting::{CreditorAgentInstruction, RemittanceLocationData, RemittanceLoca
 use settlement::Settlement;
 use remittance::Structured;
 use tax::TaxRecord;
-use pacs008::{AdditionalDates, AgreedRate, Charge, ChargeType, CreditTransfer, GroupHeader, Link, Message, NextAgentInstruction, PaymentIdentification, PaymentType, Remittance, Signature, TimeIndication, TimeRequest};
+use interbank::{AgreedRate, Link, NextAgentInstruction, PaymentIdentification, Signature, TimeIndication, TimeRequest, TransferType};
+use pacs008::{AdditionalDates, Charge, ChargeType, CreditTransfer, GroupHeader, Message, Remittance};
 use xml::Document;
 use super::schema;
 
@@ -34,14 +35,14 @@ fn settlement<'a>(l: Leaves<'a>, node: usize) -> Option<Settlement<'a>> {
 }
 
 #[total]
-fn payment_type<'a>(
+fn transfer_type<'a>(
     l: Leaves<'a>,
     node: usize,
     services_nodes: &[usize],
     services: &'a [CodeOrProprietary<'a>],
-) -> Option<PaymentType<'a>> {
+) -> Option<TransferType<'a>> {
     let d = l.document;
-    Some(PaymentType {
+    Some(TransferType {
         instruction_priority: optional(d, node, b"InstrPrty"),
         clearing_channel: optional(d, node, b"ClrChanl"),
         service_levels: below(d, node, &services_nodes, &services),
@@ -73,7 +74,7 @@ fn group_header<'a>(
         settlement: settlement(l, node)?,
         payment_type: match child(d, node, b"PmtTpInf") {
             None => None,
-            Some(it) => Some(payment_type(l, it, &services_nodes, &services)?),
+            Some(it) => Some(transfer_type(l, it, &services_nodes, &services)?),
         },
         instructing_agent: optional_agent(l, node, b"InstgAgt"),
         instructed_agent: optional_agent(l, node, b"InstdAgt"),
@@ -257,7 +258,7 @@ fn credit_transfer<'a>(
         },
         payment_type: match child(d, node, b"PmtTpInf") {
             None => None,
-            Some(it) => Some(payment_type(l, it, &services_nodes, &services)?),
+            Some(it) => Some(transfer_type(l, it, &services_nodes, &services)?),
         },
         amount: required_money(d, node, b"IntrBkSttlmAmt"),
         settlement_date: optional(d, node, b"IntrBkSttlmDt"),

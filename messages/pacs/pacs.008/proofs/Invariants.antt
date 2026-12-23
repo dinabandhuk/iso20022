@@ -1,28 +1,13 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pacs008.crate.given use are_service_levels-given, are_charges-given, is_hex-given, are_next_instructions-given, are_structured-given, are_transfers-given, number-given, scaled-given, sum_matches-given
-from Rattle.pacs008.specs use service_levels, charges, hex, next_instructions, structured, transfers, written_by, in_units, sum, digits
+from Rattle.pacs008.crate.given use are_charges-given, are_structured-given, are_transfers-given, sum_matches-given
+from Rattle.pacs008.specs use charges, structured, transfers, sum
 from RattleGenerated.Prelude use Bool, true, false, ◌≡◌
-
-abbrev pub are_service_levels {𝓁} : are_service_levels-given {𝓁, _}
-are_service_levels = record {
-  loop-item = λ now. service_levels now.ok now.item-iterator ≡ service_levels true now.items.now;
-}
 
 abbrev pub are_charges {𝓁} : are_charges-given {𝓁, _}
 are_charges = record {
   loop-item = λ now. charges now.ok now.item-iterator ≡ charges true now.items.now;
-}
-
-abbrev pub is_hex {𝓁} : is_hex-given {𝓁, _}
-is_hex = record {
-  loop-c = λ now. hex now.small now.ok now.c-iterator ≡ hex now.small true now.s.now;
-}
-
-abbrev pub are_next_instructions {𝓁} : are_next_instructions-given {𝓁, _}
-are_next_instructions = record {
-  loop-item = λ now. next_instructions now.ok now.item-iterator ≡ next_instructions true now.items.now;
 }
 
 abbrev pub are_structured {𝓁} : are_structured-given {𝓁, _}
@@ -33,18 +18,6 @@ are_structured = record {
 abbrev pub are_transfers {𝓁} : are_transfers-given {𝓁, _}
 are_transfers = record {
   loop-item = λ now. transfers now.header now.ok now.item-iterator ≡ transfers now.header true now.items.now;
-}
-
-abbrev pub number {𝓁} : number-given {𝓁, _}
-number = record {
-  loop-c = λ now.
-      (written_by now.n now.c-iterator ≡ written_by 0 now.s.now)
-          × (digits now.s.now ≡ true → digits now.c-iterator ≡ true);
-}
-
-abbrev pub scaled {𝓁} : scaled-given {𝓁, _}
-scaled = record {
-  loop-c = λ now. in_units now.value now.point now.places now.c-iterator ≡ in_units 0 false 0 now.s.now;
 }
 
 abbrev pub sum_matches {𝓁} : sum_matches-given {𝓁, _}

@@ -1,0 +1,110 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, zero, suc
+from RattleGenerated.Prelude use Bool, List, true, false, cond, Option, Some, Lift, ◌≡◌, ◌∷◌, [], ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, eqb, leb, ⊤, None
+from RattleOwnership.References use RefValue
+from std.Logic use inl, inr
+from std.Path use refl, ap, sym, subst, ◌∙◌
+from Rattle.core.specs.Traits.Iterator use YieldsFirstRef
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.interbank.specs use digits, in_units, written_by
+from Rattle.interbank.specs.Lemmas use written-grows, units-grow, units-digit
+from Rattle.interbank.crate.needs use number-returns-then-c-gt57-clause-fits-goal, number-returns-in_err-checked_mul-clause-fits-goal, number-returns-in_err-n-clause-fits-goal, scaled-returns-in_err-checked_mul-clause-fits-goal, scaled-returns-in_err-value-clause-fits-goal
+
+pub ruleset default_tactic = (auto)
+
+pub step-some : (before after : List ℕ) (next : Option (RefValue ℕ)) (x : RefValue ℕ)
+    → next ≡ Some x → Lift {0, 𝓁} (YieldsFirstRef {A = ℕ} before next after)
+    → before ≡ x.now ∷ after
+step-some before after next x same got =
+    subst (λ (o : Option (RefValue ℕ)). YieldsFirstRef {A = ℕ} before o after) same got.lower
+
+-- ---- The loop's step
+
+-- ---- The goals
+
+pub number-returns-then-c-gt57-clause-fits : number-returns-then-c-gt57-clause-fits-goal {𝓁}
+number-returns-then-c-gt57-clause-fits known =
+    λ all small.
+        let c = known.in-Some.field-0
+        in let step_ = step-some known.loop-c.c-iterator known.borrow-next.new known.next.result c
+                known.in-Some.is known.next.ensures.value
+        in let here : digits (c.now ∷ known.borrow-next.new) ≡ true =
+                sym (ap digits step_) ∙ known.loop-c.invariant.1 all
+        in elim known.after-if-c-lt48-2.branch
+            [ inl low ↦ absurd (grind (here, low.if-c-lt48.is))
+            | inr high ↦ absurd (grind (here, high.if-c-gt57.is)) ]
+
+pub number-returns-in_err-checked_mul-clause-fits :
+    number-returns-in_err-checked_mul-clause-fits-goal {𝓁}
+number-returns-in_err-checked_mul-clause-fits known =
+    λ all small.
+        let c = known.in-Some.field-0
+        in let n = known.loop-c.n
+        in let step_ = step-some known.loop-c.c-iterator known.borrow-next.new known.next.result c
+                known.in-Some.is known.next.ensures.value
+        in let whole : written_by (n * 10 + (c.now - 48)) known.borrow-next.new
+                    ≡ written_by 0 known.args.s.now =
+                sym (ap (written_by n) step_) ∙ known.loop-c.invariant.0
+        in let later = written-grows (n * 10 + (c.now - 48)) known.borrow-next.new
+        in absurd (grind (later, whole, small, known.checked_mul.ensures.value,
+                known.in_err-checked_mul.is))
+
+pub number-returns-in_err-n-clause-fits : number-returns-in_err-n-clause-fits-goal {𝓁}
+number-returns-in_err-n-clause-fits known =
+    λ all small.
+        let c = known.in-Some.field-0
+        in let n = known.loop-c.n
+        in let step_ = step-some known.loop-c.c-iterator known.borrow-next.new known.next.result c
+                known.in-Some.is known.next.ensures.value
+        in let whole : written_by (n * 10 + (c.now - 48)) known.borrow-next.new
+                    ≡ written_by 0 known.args.s.now =
+                sym (ap (written_by n) step_) ∙ known.loop-c.invariant.0
+        in let later = written-grows (n * 10 + (c.now - 48)) known.borrow-next.new
+        in absurd (grind (later, whole, small, known.checked_mul.ensures.value,
+                known.in_ok-checked_mul.is, known.checked_add-n.ensures.value, known.in_err-n.is))
+
+pub scaled-returns-in_err-checked_mul-clause-fits :
+    scaled-returns-in_err-checked_mul-clause-fits-goal {𝓁}
+scaled-returns-in_err-checked_mul-clause-fits known =
+    λ small.
+        let c = known.in-Some.field-0
+        in let value = known.loop-c.value
+        in let point = known.loop-c.point
+        in let places = known.loop-c.places
+        in let step_ = step-some known.loop-c.c-iterator known.borrow-next.new known.next.result c
+                known.in-Some.is known.next.ensures.value
+        in let read = units-digit value point places c.now known.borrow-next.new
+                (grind (known.if-c-eq46.is))
+                (grind (known.if-c-ge48.is, known.if-c-le57.is, known.if-places-lt5.is))
+        in let whole : in_units (value * 10 + (c.now - 48)) point
+                        (cond point (places + 1) places) known.borrow-next.new
+                    ≡ in_units 0 false 0 known.args.s.now =
+                sym read ∙ sym (ap (in_units value point places) step_) ∙ known.loop-c.invariant
+        in let later = units-grow (value * 10 + (c.now - 48)) point
+                (cond point (places + 1) places) known.borrow-next.new
+        in absurd (grind (later, whole, small, known.checked_mul.ensures.value,
+                known.in_err-checked_mul.is))
+
+pub scaled-returns-in_err-value-clause-fits : scaled-returns-in_err-value-clause-fits-goal {𝓁}
+scaled-returns-in_err-value-clause-fits known =
+    λ small.
+        let c = known.in-Some.field-0
+        in let value = known.loop-c.value
+        in let point = known.loop-c.point
+        in let places = known.loop-c.places
+        in let step_ = step-some known.loop-c.c-iterator known.borrow-next.new known.next.result c
+                known.in-Some.is known.next.ensures.value
+        in let read = units-digit value point places c.now known.borrow-next.new
+                (grind (known.if-c-eq46.is))
+                (grind (known.if-c-ge48.is, known.if-c-le57.is, known.if-places-lt5.is))
+        in let whole : in_units (value * 10 + (c.now - 48)) point
+                        (cond point (places + 1) places) known.borrow-next.new
+                    ≡ in_units 0 false 0 known.args.s.now =
+                sym read ∙ sym (ap (in_units value point places) step_) ∙ known.loop-c.invariant
+        in let later = units-grow (value * 10 + (c.now - 48)) point
+                (cond point (places + 1) places) known.borrow-next.new
+        in absurd (grind (later, whole, small, known.checked_mul.ensures.value,
+                known.in_ok-checked_mul.is, known.checked_add-value.ensures.value,
+                known.in_err-value.is))

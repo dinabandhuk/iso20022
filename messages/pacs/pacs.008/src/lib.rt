@@ -4,50 +4,17 @@
 
 use account::{CashAccount, CodeOrProprietary};
 use agent::Agent;
+use interbank::{PaymentIdentification, TransferType, TimeIndication, TimeRequest, AgreedRate, Signature, NextAgentInstruction, Link, is_bearer_code, is_optional_settlement_priority, is_optional_text35, is_optional_datetime, is_optional_date, is_optional_sum, is_optional_rate, is_money, is_optional_money, is_optional_party, is_optional_account, is_identification, is_optional_payment_type, is_optional_time_indication, is_optional_time_request, is_optional_agreed_rate, is_optional_signature, are_next_instructions, is_link, is_chain, is_same_currency, rate_rule, charges_rule, number, count_matches, scaled};
+#[cfg(test)]
+use interbank::{is_signature};
 use mandate::Mandate;
+
+ghost { from Rattle.interbank.specs use digits, in_units };
 use party::Party;
 use remittance::Structured;
 use reporting::{CreditorAgentInstruction, RegulatoryReporting, RemittanceLocation};
 use settlement::Settlement;
 use tax::{Money, Tax};
-
-/// `PaymentIdentification13`.
-#[derive(Clone, Copy)]
-pub struct PaymentIdentification<'a> {
-    pub instruction: Option<&'a [u8]>,
-    pub end_to_end: &'a [u8],
-    pub transaction: Option<&'a [u8]>,
-    pub uetr: Option<&'a [u8]>,
-    pub clearing_system_reference: Option<&'a [u8]>,
-}
-
-/// `PaymentTypeInformation28`.
-#[derive(Clone, Copy)]
-pub struct PaymentType<'a> {
-    /// `Priority2Code`: `HIGH` or `NORM`.
-    pub instruction_priority: Option<&'a [u8]>,
-    /// `ClearingChannel2Code`: `RTGS`, `RTNS`, `MPNS` or `BOOK`.
-    pub clearing_channel: Option<&'a [u8]>,
-    pub service_levels: &'a [CodeOrProprietary<'a>],
-    pub local_instrument: Option<CodeOrProprietary<'a>>,
-    pub category_purpose: Option<CodeOrProprietary<'a>>,
-}
-
-/// `SettlementDateTimeIndication1`.
-#[derive(Clone, Copy)]
-pub struct TimeIndication<'a> {
-    pub debit: Option<&'a [u8]>,
-    pub credit: Option<&'a [u8]>,
-}
-
-/// `SettlementTimeRequest2`, each an `ISOTime`.
-#[derive(Clone, Copy)]
-pub struct TimeRequest<'a> {
-    pub cls: Option<&'a [u8]>,
-    pub till: Option<&'a [u8]>,
-    pub from: Option<&'a [u8]>,
-    pub reject: Option<&'a [u8]>,
-}
 
 /// `AdditionalDateTime1`.
 #[derive(Clone, Copy)]
@@ -55,18 +22,6 @@ pub struct AdditionalDates<'a> {
     pub acceptance: Option<&'a [u8]>,
     pub pooling_adjustment: Option<&'a [u8]>,
     pub expiry: Option<&'a [u8]>,
-}
-
-/// `CurrencyExchange26`.
-#[derive(Clone, Copy)]
-pub struct AgreedRate<'a> {
-    pub unit_currency: Option<&'a [u8]>,
-    pub quoted_currency: Option<&'a [u8]>,
-    /// `BaseOneRate`.
-    pub rate: &'a [u8],
-    pub quotation_date_time: Option<&'a [u8]>,
-    pub quote_identification: Option<&'a [u8]>,
-    pub agent: Option<Agent<'a>>,
 }
 
 /// `ChargeType3Choice`.
@@ -85,23 +40,6 @@ pub struct Charge<'a> {
     pub kind: Option<ChargeType<'a>>,
 }
 
-/// `CryptographicKey1Choice`.
-#[derive(Clone, Copy)]
-pub enum Signature<'a> {
-    /// `HexBinaryText`.
-    Ilpv4(&'a [u8]),
-    /// `SHA256SignatureText`: 64 hexadecimal digits, `A` to `F` in capitals.
-    Sha256(&'a [u8]),
-}
-
-/// `InstructionForNextAgent1`.
-#[derive(Clone, Copy)]
-pub struct NextAgentInstruction<'a> {
-    /// `Instruction4Code`: `PHOA` or `TELA`.
-    pub code: Option<&'a [u8]>,
-    pub information: Option<&'a [u8]>,
-}
-
 /// `RemittanceInformation26`.
 #[derive(Clone, Copy)]
 pub struct Remittance<'a> {
@@ -109,18 +47,11 @@ pub struct Remittance<'a> {
     pub structured: &'a [Structured<'a>],
 }
 
-/// An agent and its account, each optional.
-#[derive(Clone, Copy)]
-pub struct Link<'a> {
-    pub agent: Option<Agent<'a>>,
-    pub account: Option<CashAccount<'a>>,
-}
-
 /// `CreditTransferTransaction73`.
 #[derive(Clone, Copy)]
 pub struct CreditTransfer<'a> {
     pub identification: PaymentIdentification<'a>,
-    pub payment_type: Option<PaymentType<'a>>,
+    pub payment_type: Option<TransferType<'a>>,
     pub amount: Money<'a>,
     pub settlement_date: Option<&'a [u8]>,
     /// `Priority3Code`: `URGT`, `HIGH` or `NORM`.
@@ -176,7 +107,7 @@ pub struct GroupHeader<'a> {
     pub total_amount: Option<Money<'a>>,
     pub settlement_date: Option<&'a [u8]>,
     pub settlement: Settlement<'a>,
-    pub payment_type: Option<PaymentType<'a>>,
+    pub payment_type: Option<TransferType<'a>>,
     pub instructing_agent: Option<Agent<'a>>,
     pub instructed_agent: Option<Agent<'a>>,
 }
@@ -185,283 +116,6 @@ pub struct GroupHeader<'a> {
 pub struct Message<'a> {
     pub header: GroupHeader<'a>,
     pub transfers: &'a [CreditTransfer<'a>],
-}
-
-#[total]
-fn is_word(s: &[u8], a: u8, b: u8, c: u8, d: u8) -> bool
-    ensures { result ≡ specs.word a b c d s.now }
-{
-    s.len() == 4 && s[0] == a && s[1] == b && s[2] == c && s[3] == d
-}
-
-/// `Priority2Code`.
-#[total]
-fn is_priority_code(code: &[u8]) -> bool
-    ensures { result ≡ specs.priority_code code.now }
-{
-    is_word(code, b'H', b'I', b'G', b'H')
-        || is_word(code, b'N', b'O', b'R', b'M')
-}
-
-/// `Priority3Code`.
-#[total]
-fn is_settlement_priority_code(code: &[u8]) -> bool
-    ensures { result ≡ specs.settlement_priority_code code.now }
-{
-    is_word(code, b'U', b'R', b'G', b'T')
-        || is_word(code, b'H', b'I', b'G', b'H')
-        || is_word(code, b'N', b'O', b'R', b'M')
-}
-
-/// `ClearingChannel2Code`.
-#[total]
-fn is_channel_code(code: &[u8]) -> bool
-    ensures { result ≡ specs.channel_code code.now }
-{
-    is_word(code, b'R', b'T', b'G', b'S')
-        || is_word(code, b'R', b'T', b'N', b'S')
-        || is_word(code, b'M', b'P', b'N', b'S')
-        || is_word(code, b'B', b'O', b'O', b'K')
-}
-
-/// `ChargeBearerType1Code`.
-#[total]
-fn is_bearer_code(code: &[u8]) -> bool
-    ensures { result ≡ specs.bearer_code code.now }
-{
-    is_word(code, b'D', b'E', b'B', b'T')
-        || is_word(code, b'C', b'R', b'E', b'D')
-        || is_word(code, b'S', b'H', b'A', b'R')
-        || is_word(code, b'S', b'L', b'E', b'V')
-}
-
-/// `Instruction4Code`.
-#[total]
-fn is_next_code(code: &[u8]) -> bool
-    ensures { result ≡ specs.next_code code.now }
-{
-    is_word(code, b'P', b'H', b'O', b'A')
-        || is_word(code, b'T', b'E', b'L', b'A')
-}
-
-#[total]
-fn is_optional_priority(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_priority value }
-{
-    match value {
-        None => true,
-        Some(it) => is_priority_code(it),
-    }
-}
-
-#[total]
-fn is_optional_settlement_priority(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_settlement_priority value }
-{
-    match value {
-        None => true,
-        Some(it) => is_settlement_priority_code(it),
-    }
-}
-
-#[total]
-fn is_optional_channel(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_channel value }
-{
-    match value {
-        None => true,
-        Some(it) => is_channel_code(it),
-    }
-}
-
-#[total]
-fn is_optional_text35(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_text35 value }
-{
-    match value {
-        None => true,
-        Some(it) => text::is_valid(it),
-    }
-}
-
-#[total]
-fn is_optional_text140(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_text140 value }
-{
-    match value {
-        None => true,
-        Some(it) => text::is_bounded(it, 140),
-    }
-}
-
-#[total]
-fn is_optional_datetime(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_datetime value }
-{
-    match value {
-        None => true,
-        Some(it) => datetime::is_valid(it),
-    }
-}
-
-#[total]
-fn is_optional_date(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_date value }
-{
-    match value {
-        None => true,
-        Some(it) => date::is_valid(it),
-    }
-}
-
-#[total]
-fn is_optional_time(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_time value }
-{
-    match value {
-        None => true,
-        Some(it) => datetime::is_time(it),
-    }
-}
-
-#[total]
-fn is_optional_uetr(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_uetr value }
-{
-    match value {
-        None => true,
-        Some(it) => identifiers::is_uetr(it),
-    }
-}
-
-#[total]
-fn is_optional_currency(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_currency value }
-{
-    match value {
-        None => true,
-        Some(it) => currency::is_valid(it),
-    }
-}
-
-#[total]
-fn is_optional_sum(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_sum value }
-{
-    match value {
-        None => true,
-        Some(it) => decimal::is_valid(it, 18, 17),
-    }
-}
-
-#[total]
-fn is_optional_rate(value: Option<&[u8]>) -> bool
-    ensures { result ≡ specs.optional_rate value }
-{
-    match value {
-        None => true,
-        Some(it) => decimal::is_valid(it, 11, 10),
-    }
-}
-
-#[total]
-fn is_money(value: Money<'_>) -> bool
-    ensures { result ≡ specs.money value }
-{
-    amount::is_valid(value.number) && currency::is_valid(value.currency)
-}
-
-#[total]
-fn is_optional_money(value: Option<Money<'_>>) -> bool
-    ensures { result ≡ specs.optional_money value }
-{
-    match value {
-        None => true,
-        Some(it) => is_money(it),
-    }
-}
-
-#[total]
-fn is_optional_party(value: Option<Party<'_>>) -> bool
-    ensures { result ≡ specs.optional_party value }
-{
-    match value {
-        None => true,
-        Some(it) => party::is_valid(it),
-    }
-}
-
-#[total]
-fn is_optional_account(value: Option<CashAccount<'_>>) -> bool
-    ensures { result ≡ specs.optional_account value }
-{
-    match value {
-        None => true,
-        Some(it) => account::is_valid(&it),
-    }
-}
-
-#[total]
-fn is_identification(value: PaymentIdentification<'_>) -> bool
-    ensures { result ≡ specs.identification value }
-{
-    is_optional_text35(value.instruction)
-        && text::is_valid(value.end_to_end)
-        && is_optional_text35(value.transaction)
-        && is_optional_uetr(value.uetr)
-        && is_optional_text35(value.clearing_system_reference)
-        && (value.transaction.is_some() || value.uetr.is_some())
-}
-
-#[total]
-fn are_service_levels(items: &[CodeOrProprietary<'_>]) -> bool
-    ensures { result ≡ specs.service_levels true items.now }
-{
-    let mut ok = true;
-    for &item in items {
-        if !mandate::is_valid_choice(Some(item), 4) {
-            ok = false;
-        }
-    }
-    ok
-}
-
-#[total]
-fn is_payment_type(value: PaymentType<'_>) -> bool
-    ensures { result ≡ specs.payment_type value }
-{
-    is_optional_priority(value.instruction_priority)
-        && is_optional_channel(value.clearing_channel)
-        && are_service_levels(value.service_levels)
-        && mandate::is_valid_choice(value.local_instrument, 35)
-        && mandate::is_valid_choice(value.category_purpose, 4)
-}
-
-#[total]
-fn is_optional_payment_type(value: Option<PaymentType<'_>>) -> bool
-    ensures { result ≡ specs.optional_payment_type value }
-{
-    match value {
-        None => true,
-        Some(it) => is_payment_type(it),
-    }
-}
-
-#[total]
-fn is_time_indication(value: TimeIndication<'_>) -> bool
-    ensures { result ≡ specs.time_indication value }
-{
-    is_optional_datetime(value.debit) && is_optional_datetime(value.credit)
-}
-
-#[total]
-fn is_time_request(value: TimeRequest<'_>) -> bool
-    ensures { result ≡ specs.time_request value }
-{
-    is_optional_time(value.cls)
-        && is_optional_time(value.till)
-        && is_optional_time(value.from)
-        && is_optional_time(value.reject)
 }
 
 /// `AdditionalDateTimePresenceRule`: at least one of the three.
@@ -473,18 +127,6 @@ fn is_additional_dates(value: AdditionalDates<'_>) -> bool
         && is_optional_date(value.pooling_adjustment)
         && is_optional_datetime(value.expiry)
         && (value.acceptance.is_some() || value.pooling_adjustment.is_some() || value.expiry.is_some())
-}
-
-#[total]
-fn is_agreed_rate(value: AgreedRate<'_>) -> bool
-    ensures { result ≡ specs.agreed_rate value }
-{
-    is_optional_currency(value.unit_currency)
-        && is_optional_currency(value.quoted_currency)
-        && decimal::is_valid(value.rate, 11, 10)
-        && is_optional_datetime(value.quotation_date_time)
-        && is_optional_uetr(value.quote_identification)
-        && agent::is_optional(value.agent)
 }
 
 #[total]
@@ -513,57 +155,6 @@ fn are_charges(items: &[Charge<'_>]) -> bool
     ok
 }
 
-/// `0`-`9`, or `A`-`F`, or `a`-`f` when `small` is set.
-#[total]
-fn is_hex_digit(c: u8, small: bool) -> bool
-    ensures { result ≡ specs.hex_digit small c }
-{
-    (c >= b'0' && c <= b'9') || (c >= b'A' && c <= b'F') || (small && c >= b'a' && c <= b'f')
-}
-
-#[total]
-fn is_hex(s: &[u8], small: bool) -> bool
-    ensures { result ≡ specs.hex small true s.now }
-{
-    let mut ok = true;
-    for &c in s {
-        if !is_hex_digit(c, small) {
-            ok = false;
-        }
-    }
-    ok
-}
-
-#[total]
-fn is_signature(value: Signature<'_>) -> bool
-    ensures { result ≡ specs.signature value }
-{
-    match value {
-        Signature::Ilpv4(it) => it.len() >= 1 && is_hex(it, true),
-        Signature::Sha256(it) => it.len() == 64 && is_hex(it, false),
-    }
-}
-
-#[total]
-fn is_optional_time_indication(value: Option<TimeIndication<'_>>) -> bool
-    ensures { result ≡ specs.optional_time_indication value }
-{
-    match value {
-        None => true,
-        Some(it) => is_time_indication(it),
-    }
-}
-
-#[total]
-fn is_optional_time_request(value: Option<TimeRequest<'_>>) -> bool
-    ensures { result ≡ specs.optional_time_request value }
-{
-    match value {
-        None => true,
-        Some(it) => is_time_request(it),
-    }
-}
-
 #[total]
 fn is_optional_additional_dates(value: Option<AdditionalDates<'_>>) -> bool
     ensures { result ≡ specs.optional_additional_dates value }
@@ -572,43 +163,6 @@ fn is_optional_additional_dates(value: Option<AdditionalDates<'_>>) -> bool
         None => true,
         Some(it) => is_additional_dates(it),
     }
-}
-
-#[total]
-fn is_optional_agreed_rate(value: Option<AgreedRate<'_>>) -> bool
-    ensures { result ≡ specs.optional_agreed_rate value }
-{
-    match value {
-        None => true,
-        Some(it) => is_agreed_rate(it),
-    }
-}
-
-#[total]
-fn is_optional_signature(value: Option<Signature<'_>>) -> bool
-    ensures { result ≡ specs.optional_signature value }
-{
-    match value {
-        None => true,
-        Some(it) => is_signature(it),
-    }
-}
-
-#[total]
-fn are_next_instructions(items: &[NextAgentInstruction<'_>]) -> bool
-    ensures { result ≡ specs.next_instructions true items.now }
-{
-    let mut ok = true;
-    for &item in items {
-        let code_ok = match item.code {
-            None => true,
-            Some(it) => is_next_code(it),
-        };
-        if !(code_ok && is_optional_text140(item.information)) {
-            ok = false;
-        }
-    }
-    ok
 }
 
 #[total]
@@ -643,54 +197,6 @@ fn is_optional_tax(value: Option<Tax<'_>>) -> bool
         None => true,
         Some(it) => tax::is_valid(it),
     }
-}
-
-#[total]
-fn is_link(value: Link<'_>) -> bool
-    ensures { result ≡ specs.link value }
-{
-    agent::is_optional(value.agent) && is_optional_account(value.account)
-}
-
-/// An account needs its agent, and each agent of a chain the one before it.
-#[total]
-fn is_chain(first: Link<'_>, second: Link<'_>, third: Link<'_>) -> bool
-    ensures { result ≡ specs.chain first second third }
-{
-    (first.account.is_none() || first.agent.is_some())
-        && (second.account.is_none() || second.agent.is_some())
-        && (third.account.is_none() || third.agent.is_some())
-        && (second.agent.is_none() || first.agent.is_some())
-        && (third.agent.is_none() || second.agent.is_some())
-}
-
-#[total]
-fn is_same_currency(a: &[u8], b: &[u8]) -> bool
-    ensures { result ≡ specs.same a.now b.now }
-{
-    a.len() == 3 && b.len() == 3 && a[0] == b[0] && a[1] == b[1] && a[2] == b[2]
-}
-
-/// `InstructedAmountAndExchangeRate1Rule` to `3Rule`: a rate exactly when there is an instructed
-/// amount in another currency than the settlement amount's.
-#[total]
-fn rate_rule(amount: Money<'_>, instructed: Option<Money<'_>>, rate: bool) -> bool
-    ensures { result ≡ specs.rate_rule amount instructed rate }
-{
-    match instructed {
-        None => !rate,
-        Some(it) => {
-            if is_same_currency(it.currency, amount.currency) { !rate } else { rate }
-        }
-    }
-}
-
-/// `ChargesInformationAndInstructedAmountRule` and `ChargeBearerAndChargesInformationRule`.
-#[total]
-fn charges_rule(bearer: &[u8], charges: usize, instructed: bool) -> bool
-    ensures { result ≡ specs.charges_rule bearer.now charges instructed }
-{
-    (charges == 0 || instructed) && (!is_word(bearer, b'C', b'R', b'E', b'D') || charges > 0)
 }
 
 /// Whether the transaction passes every check that needs nothing outside it.
@@ -812,82 +318,15 @@ fn is_valid_parts(value: Message<'_>) -> bool
         && are_transfers(value.header, value.transfers)
 }
 
-/// The number that the digits of `s` write, if it fits.
-#[total]
-fn number(s: &[u8]) -> Option<u64>
-    ensures written { (n : ℕ) → result ≡ Some n → n ≡ specs.written_by 0 s.now }
-    ensures fits {
-        specs.digits s.now ≡ true → specs.written_by 0 s.now < 18446744073709551616
-            → (n : ℕ) × result ≡ Some n
-    }
-{
-    let mut n: u64 = 0;
-    for &c in s {
-        if c < b'0' || c > b'9' {
-            return None;
-        }
-        n = n.checked_mul(10)?.checked_add((c - b'0') as u64)?;
-    }
-    Some(n)
-}
-
-/// `NumberOfTransactionsAndCreditTransfersRule`.
-#[total]
-fn count_matches(stated: &[u8], count: usize) -> bool
-    ensures sound { result ≡ true → specs.written_by 0 stated.now ≡ count }
-    ensures complete {
-        specs.digits stated.now ≡ true → specs.written_by 0 stated.now ≡ count → result ≡ true
-    }
-{
-    match number(stated) {
-        None => false,
-        Some(n) => n == count as u64,
-    }
-}
-
-/// An amount in hundred-thousandths, if it fits. Digits past the fifth after the point are left
-/// out: a valid amount has only zeros there.
-#[total]
-fn scaled(s: &[u8]) -> Option<u128>
-    ensures units { (n : ℕ) → result ≡ Some n → n ≡ specs.in_units 0 false 0 s.now }
-    ensures fits {
-        specs.in_units 0 false 0 s.now < 340282366920938463463374607431768211456
-            → (n : ℕ) × result ≡ Some n
-    }
-{
-    let mut value: u128 = 0;
-    let mut point = false;
-    let mut places: u8 = 0;
-    for &c in s {
-        if c == b'.' {
-            point = true;
-        } else if c >= b'0' && c <= b'9' && places < 5 {
-            value = value.checked_mul(10)?.checked_add((c - b'0') as u128)?;
-            if point {
-                places += 1;
-            }
-        }
-    }
-    let factor: u128 = match places {
-        0 => 100000,
-        1 => 10000,
-        2 => 1000,
-        3 => 100,
-        4 => 10,
-        _ => 1,
-    };
-    value.checked_mul(factor)
-}
-
 /// `TotalInterbankSettlementAmountAndSumRule`.
 #[total]
 fn sum_matches(total: &[u8], items: &[CreditTransfer<'_>]) -> bool
     ensures sound {
-        result ≡ true → specs.sum 0 items.now ≡ specs.in_units 0 false 0 total.now
+        result ≡ true → specs.sum 0 items.now ≡ in_units 0 false 0 total.now
     }
     ensures complete {
-        specs.in_units 0 false 0 total.now < 340282366920938463463374607431768211456
-            → specs.sum 0 items.now ≡ specs.in_units 0 false 0 total.now → result ≡ true
+        in_units 0 false 0 total.now < 340282366920938463463374607431768211456
+            → specs.sum 0 items.now ≡ in_units 0 false 0 total.now → result ≡ true
     }
 {
     let mut running: u128 = 0;
@@ -914,7 +353,7 @@ fn totals_match(value: Message<'_>) -> bool
             → specs.counted value × specs.summed value
     }
     ensures complete {
-        specs.digits value.header.number_of_transactions.now ≡ true → specs.total_fits value
+        digits value.header.number_of_transactions.now ≡ true → specs.total_fits value
             → specs.counted value → specs.summed value → result ≡ true
     }
 {
@@ -1223,7 +662,7 @@ fn signatures_are_hexadecimal() {
 
 #[test]
 fn payment_type_and_total_stand_at_the_right_level() {
-    let kind = Some(PaymentType {
+    let kind = Some(TransferType {
         instruction_priority: Some(b"HIGH"),
         clearing_channel: None,
         service_levels: &[],

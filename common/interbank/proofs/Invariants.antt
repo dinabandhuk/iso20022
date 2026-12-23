@@ -1,0 +1,33 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.interbank.crate.given use are_service_levels-given, is_hex-given, are_next_instructions-given, number-given, scaled-given
+from Rattle.interbank.specs use service_levels, hex, next_instructions, written_by, digits, in_units
+from RattleGenerated.Prelude use Bool, true, false, ◌≡◌
+
+abbrev pub are_service_levels {𝓁} : are_service_levels-given {𝓁, _}
+are_service_levels = record {
+  loop-item = λ now. service_levels now.ok now.item-iterator ≡ service_levels true now.items.now;
+}
+
+abbrev pub is_hex {𝓁} : is_hex-given {𝓁, _}
+is_hex = record {
+  loop-c = λ now. hex now.small now.ok now.c-iterator ≡ hex now.small true now.s.now;
+}
+
+abbrev pub are_next_instructions {𝓁} : are_next_instructions-given {𝓁, _}
+are_next_instructions = record {
+  loop-item = λ now. next_instructions now.ok now.item-iterator ≡ next_instructions true now.items.now;
+}
+
+abbrev pub number {𝓁} : number-given {𝓁, _}
+number = record {
+  loop-c = λ now.
+      (written_by now.n now.c-iterator ≡ written_by 0 now.s.now)
+          × (digits now.s.now ≡ true → digits now.c-iterator ≡ true);
+}
+
+abbrev pub scaled {𝓁} : scaled-given {𝓁, _}
+scaled = record {
+  loop-c = λ now. in_units now.value now.point now.places now.c-iterator ≡ in_units 0 false 0 now.s.now;
+}

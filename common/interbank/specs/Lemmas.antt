@@ -1,0 +1,362 @@
+from Prim.Native.Nat use ℕ, zero, suc
+from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ⊤, Option, None, Some, Lift, ◌≡◌, ◌≢◌, ◌<◌, ◌≤◌, ◌+◌, ◌*◌, ◌-◌, ◌&&◌, ◌||◌, ◌∷◌, []
+from RattleOwnership.References use RefValue
+from std.Logic use inl, inr
+from std.Path use refl, ap, sym, subst, ◌∙◌
+from Rattle.core.specs.Traits.Iterator use YieldsFirstRef
+from Rattle.tax.types use Money
+from Rattle.interbank.specs use written_by, digits, factor, in_units, fits, optional_money
+from Rattle.identifiers.specs use is_digit, step, fold
+from Rattle.decimal.specs use finish
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+
+-- ---- The loop's step
+
+pub written-grows : (n : ℕ) (rest : List ℕ) → n ≤ written_by n rest
+written-grows n [] = grind
+written-grows n (c ∷ rest) =
+    let later = written-grows (n * 10 + (c - 48)) rest
+    in grind (later)
+
+pub factor-positive : (places : ℕ) → 1 ≤ factor places
+factor-positive zero = grind
+factor-positive (suc zero) = grind
+factor-positive (suc (suc zero)) = grind
+factor-positive (suc (suc (suc zero))) = grind
+factor-positive (suc (suc (suc (suc zero)))) = grind
+factor-positive (suc (suc (suc (suc (suc places))))) = grind
+
+pub times-factor : (value places : ℕ) → value ≤ value * factor places
+times-factor value places = grind (factor-positive places)
+
+pub units-grow : (value : ℕ) (point : Bool) (places : ℕ) (rest : List ℕ)
+    → value ≤ in_units value point places rest
+units-grow value point places [] = times-factor value places
+units-grow value point places (c ∷ rest) =
+    units-step value point places c rest
+        (units-grow value true places rest)
+        (units-grow (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+        (units-grow value point places rest)
+  where
+    units-step : (value : ℕ) (point : Bool) (places c : ℕ) (rest : List ℕ)
+        → value ≤ in_units value true places rest
+        → value * 10 + (c - 48)
+            ≤ in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest
+        → value ≤ in_units value point places rest
+        → value ≤ in_units value point places (c ∷ rest)
+    units-step value point places c rest after-point digit skipped = by-point (eqb c 46) refl
+      where
+        by-digit : (b : Bool) → (leb 48 c && leb c 57 && leb (places + 1) 5) ≡ b
+            → value ≤ cond b
+                (in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+                (in_units value point places rest)
+        by-digit true _ = grind (digit)
+        by-digit false _ = skipped
+        by-point : (b : Bool) → eqb c 46 ≡ b
+            → value ≤ cond b (in_units value true places rest)
+                (cond (leb 48 c && leb c 57 && leb (places + 1) 5)
+                    (in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+                    (in_units value point places rest))
+        by-point true _ = after-point
+        by-point false _ = by-digit (leb 48 c && leb c 57 && leb (places + 1) 5) refl
+
+-- One digit with room after the point.
+pub units-digit : (value : ℕ) (point : Bool) (places c : ℕ) (rest : List ℕ)
+    → eqb c 46 ≡ false → (leb 48 c && leb c 57 && leb (places + 1) 5) ≡ true
+    → in_units value point places (c ∷ rest)
+        ≡ in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest
+units-digit value point places c rest other digit =
+    ap (λ b. cond b (in_units value true places rest)
+            (cond (leb 48 c && leb c 57 && leb (places + 1) 5)
+                (in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+                (in_units value point places rest))) other
+        ∙ ap (λ b. cond b
+                (in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+                (in_units value point places rest)) digit
+
+pub fold-false : (s : List ℕ) → fold false s ≡ false
+fold-false [] = refl
+fold-false (c ∷ rest) = fold-false rest
+
+pub digit-first : (c : ℕ) (rest : List ℕ)
+    → (fold true rest ≡ true → digits rest ≡ true) → fold true (c ∷ rest) ≡ true
+    → digits (c ∷ rest) ≡ true
+digit-first c rest later ok = choose (is_digit c) refl
+  where
+    choose : (b : Bool) → is_digit c ≡ b → digits (c ∷ rest) ≡ true
+    choose true is-one =
+        let tail : fold true rest ≡ true = sym (ap (λ b. fold b rest) is-one) ∙ ok
+        in let after = later tail
+        in grind (is-one, after)
+    choose false is-not =
+        let bad : false ≡ true = sym (fold-false rest) ∙ sym (ap (λ b. fold b rest) is-not) ∙ ok
+        in absurd (grind (bad))
+
+pub all-digits : (s : List ℕ) → fold true s ≡ true → digits s ≡ true
+all-digits [] _ = refl
+all-digits (c ∷ rest) ok = digit-first c rest (all-digits rest) ok
+
+-- ---- A valid amount fits
+-- At most 18 digits, so below 10^23 hundred-thousandths.
+
+abbrev pub decimals : (Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool) → List ℕ
+    → (Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool)
+decimals st rest = Rattle.decimal.specs.fold st rest
+
+pub ten : ℕ → ℕ
+ten zero = 1
+ten (suc n) = 10 * ten n
+
+pub ten-positive : (n : ℕ) → 1 ≤ ten n
+unfolding ten
+ten-positive zero = grind
+ten-positive (suc n) =
+    let smaller = ten-positive n
+    in grind (smaller)
+
+pub ten-suc : (n : ℕ) → ten (n + 1) ≡ 10 * ten n
+unfolding ten
+ten-suc n = grind
+
+pub ten-mono : (a b : ℕ) → a ≤ b → ten a ≤ ten b
+unfolding ten
+ten-mono zero b _ = ten-positive b
+ten-mono (suc a) zero le = absurd (grind (le))
+ten-mono (suc a) (suc b) le =
+    let smaller = ten-mono a b (grind (le))
+    in grind (smaller)
+
+abbrev pub whole-of : (Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool) → ℕ
+whole-of (_, _, _, whole, _, _, _) = whole
+
+pub finish-whole : (st : Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool) → finish 18 5 st ≡ true
+    → whole-of st ≤ 18
+finish-whole (_, _, digit, whole, part, _, ok) holds = grind (holds)
+
+-- Once past the point, the number of digits before it stays.
+pub whole-stays : (first digit ok : Bool) (whole part trailing : ℕ) (rest : List ℕ)
+    → whole-of (decimals (first, true, digit, whole, part, trailing, ok) rest) ≡ whole
+whole-stays first digit ok whole part trailing [] = refl
+whole-stays first digit ok whole part trailing (c ∷ rest) =
+    stays-step first digit ok whole part trailing c rest
+        (λ f d o p z. whole-stays f d o whole p z rest)
+  where
+    stays-step : (first digit ok : Bool) (whole part trailing c : ℕ) (rest : List ℕ)
+        → ((f d o : Bool) (p z : ℕ) → whole-of (decimals (f, true, d, whole, p, z, o) rest) ≡ whole)
+        → whole-of (decimals (first, true, digit, whole, part, trailing, ok) (c ∷ rest)) ≡ whole
+    stays-step first digit ok whole part trailing c rest later =
+        signed (first && (eqb c 43 || eqb c 45)) refl
+      where
+        goal : (Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool) → Type 0
+        goal st = whole-of (decimals st rest) ≡ whole
+        zero-or : (b : Bool)
+            → goal (cond b (false, true, true, whole, part, trailing + 1, ok)
+                           (false, true, true, whole, part + trailing + 1, 0, ok))
+        zero-or true = later false true ok part (trailing + 1)
+        zero-or false = later false true ok (part + trailing + 1) 0
+        digit-or : (b : Bool)
+            → goal (cond b (cond (eqb c 48)
+                                (false, true, true, whole, part, trailing + 1, ok)
+                                (false, true, true, whole, part + trailing + 1, 0, ok))
+                           (false, true, digit, whole, part, trailing, false))
+        digit-or true = zero-or (eqb c 48)
+        digit-or false = later false digit false part trailing
+        point-or : (b : Bool)
+            → goal (cond b (false, true, digit, whole, part, trailing, false)
+                        (cond (is_digit c)
+                            (cond (eqb c 48)
+                                (false, true, true, whole, part, trailing + 1, ok)
+                                (false, true, true, whole, part + trailing + 1, 0, ok))
+                            (false, true, digit, whole, part, trailing, false)))
+        point-or true = later false digit false part trailing
+        point-or false = digit-or (is_digit c)
+        signed : (b : Bool) → (first && (eqb c 43 || eqb c 45)) ≡ b
+            → goal (cond b (false, true, digit, whole, part, trailing, ok)
+                        (cond (eqb c 46) (false, true, digit, whole, part, trailing, false)
+                            (cond (is_digit c)
+                                (cond (eqb c 48)
+                                    (false, true, true, whole, part, trailing + 1, ok)
+                                    (false, true, true, whole, part + trailing + 1, 0, ok))
+                                (false, true, digit, whole, part, trailing, false))))
+        signed true _ = later false digit ok part trailing
+        signed false _ = point-or (eqb c 46)
+
+pub digit-scale : (value d places : ℕ) → d ≤ 9 → places + 1 ≤ 5
+    → (value * 10 + d + 1) * factor (places + 1) ≤ (value + 1) * factor places
+digit-scale value d zero small _ = grind (small)
+digit-scale value d (suc zero) small _ = grind (small)
+digit-scale value d (suc (suc zero)) small _ = grind (small)
+digit-scale value d (suc (suc (suc zero))) small _ = grind (small)
+digit-scale value d (suc (suc (suc (suc zero)))) small _ = grind (small)
+digit-scale value d (suc (suc (suc (suc (suc places))))) _ room = absurd (grind (room))
+
+-- What follows the point adds less than one.
+pub after-point : (value places : ℕ) (rest : List ℕ)
+    → in_units value true places rest + 1 ≤ (value + 1) * factor places
+after-point value places [] = last-place value (factor places) (factor-positive places)
+  where
+    last-place : (value scale : ℕ) → 1 ≤ scale → value * scale + 1 ≤ (value + 1) * scale
+    last-place value scale positive = grind (positive)
+after-point value places (c ∷ rest) =
+    after-step value places c rest
+        (after-point value places rest)
+        (after-point (value * 10 + (c - 48)) (places + 1) rest)
+  where
+    after-step : (value places c : ℕ) (rest : List ℕ)
+        → in_units value true places rest + 1 ≤ (value + 1) * factor places
+        → in_units (value * 10 + (c - 48)) true (places + 1) rest + 1
+            ≤ (value * 10 + (c - 48) + 1) * factor (places + 1)
+        → in_units value true places (c ∷ rest) + 1 ≤ (value + 1) * factor places
+    after-step value places c rest skipped taken = point-or (eqb c 46)
+      where
+        digit-or : (b : Bool) → (leb 48 c && leb c 57 && leb (places + 1) 5) ≡ b
+            → cond b (in_units (value * 10 + (c - 48)) true (places + 1) rest)
+                     (in_units value true places rest) + 1
+                ≤ (value + 1) * factor places
+        digit-or true is-digit-here =
+            let small : c - 48 ≤ 9 = grind (is-digit-here)
+            in let room : places + 1 ≤ 5 = grind (is-digit-here)
+            in grind (taken, digit-scale value (c - 48) places small room)
+        digit-or false _ = skipped
+        point-or : (b : Bool)
+            → cond b (in_units value true places rest)
+                (cond (leb 48 c && leb c 57 && leb (places + 1) 5)
+                    (in_units (value * 10 + (c - 48)) true (places + 1) rest)
+                    (in_units value true places rest)) + 1
+              ≤ (value + 1) * factor places
+        point-or true = skipped
+        point-or false = digit-or (leb 48 c && leb c 57 && leb (places + 1) 5) refl
+
+-- What has been read is below the power of ten its digits allow, and so is the whole amount.
+pub Below : Bool → Bool → Bool → ℕ → ℕ → ℕ → ℕ → List ℕ → Type 0
+Below first digit ok whole part trailing value rest =
+    value + 1 ≤ ten whole
+        → in_units value false 0 rest + 1
+            ≤ ten (whole-of (decimals (first, false, digit, whole, part, trailing, ok) rest)) * 100000
+
+pub before-point : (first digit ok : Bool) (whole part trailing value : ℕ) (rest : List ℕ)
+    → Below first digit ok whole part trailing value rest
+unfolding Below ten
+before-point first digit ok whole part trailing value [] =
+    last-place value (ten whole)
+  where
+    last-place : (value scale : ℕ) → value + 1 ≤ scale → value * 100000 + 1 ≤ scale * 100000
+    last-place value scale small = grind (small)
+before-point first digit ok whole part trailing value (c ∷ rest) =
+    before-step first digit ok whole part trailing value c rest
+        (λ f d o w p z v. before-point f d o w p z v rest)
+  where
+    before-step : (first digit ok : Bool) (whole part trailing value c : ℕ) (rest : List ℕ)
+        → ((f d o : Bool) (w p z v : ℕ) → Below f d o w p z v rest)
+        → Below first digit ok whole part trailing value (c ∷ rest)
+    before-step first digit ok whole part trailing value c rest later small =
+        signed (first && (eqb c 43 || eqb c 45)) refl
+      where
+        next : (Bool × Bool × Bool × ℕ × ℕ × ℕ × Bool) → ℕ → Type 0
+        next st units = units + 1 ≤ ten (whole-of (decimals st rest)) * 100000
+        kept : (value : ℕ) → in_units value false 0 (c ∷ rest) ≡ in_units value false 0 rest
+            → Type 0
+        kept value same = ⊤
+        -- Past a point, the digits before it are all there are.
+        pointed : (d o : Bool) (p z : ℕ)
+            → next (false, true, d, whole, p, z, o) (in_units value true 0 rest)
+        pointed d o p z =
+            let under = after-point value 0 rest
+            in let same = whole-stays false d o whole p z rest
+            in let scaled : (value + 1) * 100000 ≤ ten whole * 100000 = grind (small)
+            in subst (λ w. in_units value true 0 rest + 1 ≤ ten w * 100000) (sym same)
+                (grind (under, scaled))
+        taken : (b : Bool) → (leb 1 whole || cond (eqb c 48) false true) ≡ b → is_digit c ≡ true
+            → next (cond b (false, false, true, whole + 1, part, trailing, ok)
+                           (false, false, true, whole, part, trailing, ok))
+                   (in_units (value * 10 + (c - 48)) false 0 rest)
+        taken true _ is-one =
+            let nine : c - 48 ≤ 9 = grind (is-one)
+            in let grown : value * 10 + (c - 48) + 1 ≤ ten (whole + 1) =
+                    grind (small, nine, ten-suc whole)
+            in later false true ok (whole + 1) part trailing (value * 10 + (c - 48)) grown
+        taken false leading is-one =
+            let none : whole ≡ 0 = grind (leading)
+            in let zero-digit : c - 48 ≡ 0 = grind (leading)
+            in let nothing : value ≡ 0 = grind (small, ap ten none)
+            in let still : value * 10 + (c - 48) + 1 ≤ ten whole =
+                    grind (small, nothing, zero-digit)
+            in later false true ok whole part trailing (value * 10 + (c - 48)) still
+        other : (b : Bool) → is_digit c ≡ b
+            → next (cond b (cond (leb 1 whole || cond (eqb c 48) false true)
+                                (false, false, true, whole + 1, part, trailing, ok)
+                                (false, false, true, whole, part, trailing, ok))
+                           (false, false, digit, whole, part, trailing, false))
+                   (cond (leb 48 c && leb c 57 && leb 1 5)
+                        (in_units (value * 10 + (c - 48)) false 0 rest)
+                        (in_units value false 0 rest))
+        other true is-one =
+            subst (λ b. next (cond (leb 1 whole || cond (eqb c 48) false true)
+                                  (false, false, true, whole + 1, part, trailing, ok)
+                                  (false, false, true, whole, part, trailing, ok))
+                             (cond (b && leb 1 5)
+                                  (in_units (value * 10 + (c - 48)) false 0 rest)
+                                  (in_units value false 0 rest)))
+                (sym is-one)
+                (taken (leb 1 whole || cond (eqb c 48) false true) refl is-one)
+        other false is-not =
+            subst (λ b. next (false, false, digit, whole, part, trailing, false)
+                             (cond (b && leb 1 5)
+                                  (in_units (value * 10 + (c - 48)) false 0 rest)
+                                  (in_units value false 0 rest)))
+                (sym is-not)
+                (later false digit false whole part trailing value small)
+        point-or : (b : Bool) → eqb c 46 ≡ b
+            → next (cond b (false, true, digit, whole, part, trailing, ok)
+                        (cond (is_digit c)
+                            (cond (leb 1 whole || cond (eqb c 48) false true)
+                                (false, false, true, whole + 1, part, trailing, ok)
+                                (false, false, true, whole, part, trailing, ok))
+                            (false, false, digit, whole, part, trailing, false)))
+                   (cond b (in_units value true 0 rest)
+                        (cond (leb 48 c && leb c 57 && leb 1 5)
+                            (in_units (value * 10 + (c - 48)) false 0 rest)
+                            (in_units value false 0 rest)))
+        point-or true _ = pointed digit ok part trailing
+        point-or false _ = other (is_digit c) refl
+        signed : (b : Bool) → (first && (eqb c 43 || eqb c 45)) ≡ b
+            → next (cond b (false, false, digit, whole, part, trailing, ok)
+                        (cond (eqb c 46) (false, true, digit, whole, part, trailing, ok)
+                            (cond (is_digit c)
+                                (cond (leb 1 whole || cond (eqb c 48) false true)
+                                    (false, false, true, whole + 1, part, trailing, ok)
+                                    (false, false, true, whole, part, trailing, ok))
+                                (false, false, digit, whole, part, trailing, false))))
+                   (cond (eqb c 46) (in_units value true 0 rest)
+                        (cond (leb 48 c && leb c 57 && leb 1 5)
+                            (in_units (value * 10 + (c - 48)) false 0 rest)
+                            (in_units value false 0 rest)))
+        signed true sign =
+            let not-point : eqb c 46 ≡ false = grind (sign)
+            in let not-digit : (leb 48 c && leb c 57) ≡ false = grind (sign)
+            in subst (λ b. next (false, false, digit, whole, part, trailing, ok)
+                                (cond b (in_units value true 0 rest)
+                                    (cond (leb 48 c && leb c 57 && leb 1 5)
+                                        (in_units (value * 10 + (c - 48)) false 0 rest)
+                                        (in_units value false 0 rest))))
+                (sym not-point)
+                (grind (not-digit, later false digit ok whole part trailing value small))
+        signed false _ = point-or (eqb c 46) refl
+
+-- A valid amount is small enough to add up to.
+pub amount-fits : (text : List ℕ) → Rattle.decimal.specs.valid 18 5 text ≡ true
+    → in_units 0 false 0 text < 340282366920938463463374607431768211456
+unfolding Below ten
+amount-fits text ok =
+    let final = decimals (true, false, false, 0, 0, 0, true) text
+    in let few = finish-whole final ok
+    in let under = before-point true false true 0 0 0 0 text (grind)
+    in let bounded = ten-mono (whole-of final) 18 few
+    in grind (under, bounded)
+
+pub header-fits : (total : Option Money) → optional_money total ≡ true → fits total
+header-fits None _ = record { }
+header-fits (Some total) ok =
+    amount-fits total.number.now (grind (ok))

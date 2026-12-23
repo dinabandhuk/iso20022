@@ -24,7 +24,7 @@ MESSAGES = {
     'pacs.002': 'FIToFIPaymentStatusReportV16',
 }
 # Crates under `common/` whose structs a message's own hold.
-SHARED = {'pacs.002': ['status']}
+SHARED = {'pacs.002': ['status'], 'pacs.008': ['interbank']}
 # Choice variants that aren't named after their element.
 VARIANTS = {
     ('DateOrDateTime', 'OnDate'): 'Dt', ('DateOrDateTime', 'AtDateTime'): 'DtTm',
