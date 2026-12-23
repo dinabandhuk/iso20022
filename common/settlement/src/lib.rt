@@ -202,3 +202,95 @@ fn by_agent_with_a_reimbursement_agent_is_invalid() {
         third_agent_account: None,
     }));
 }
+
+#[cfg(test)]
+const BARE: Settlement<'static> = Settlement {
+    method: b"INGA",
+    account: None,
+    clearing_system: None,
+    instructing_agent: None,
+    instructing_agent_account: None,
+    instructed_agent: None,
+    instructed_agent_account: None,
+    third_agent: None,
+    third_agent_account: None,
+};
+
+// `ThirdReimbursementAgentRule`: it needs both of the others.
+#[test]
+#[total]
+fn a_third_agent_needs_the_other_two() {
+    let bank = Some(agent::by_bic(b"DEUTDEFF"));
+    let cover = Settlement { method: b"COVE", third_agent: bank, ..BARE };
+    assert!(is_valid(Settlement { instructing_agent: bank, instructed_agent: bank, ..cover }));
+    assert!(!is_valid(Settlement { instructing_agent: bank, ..cover }));
+    assert!(!is_valid(Settlement { instructed_agent: bank, ..cover }));
+}
+
+// `SettlementMethodAgentRule`: `INDA` and `INGA` take no clearing system.
+#[test]
+#[total]
+fn by_agent_takes_no_clearing_system() {
+    assert!(is_valid(BARE));
+    assert!(!is_valid(Settlement { clearing_system: Some(CodeOrProprietary::Code(b"TGT")), ..BARE }));
+}
+
+// `SettlementMethodCoverRule`: `COVE` takes neither a settlement account nor a clearing system.
+#[test]
+#[total]
+fn cover_takes_no_account_or_clearing_system() {
+    let account = Some(CashAccount {
+        id: Some(account::AccountId::Iban(b"DE89370400440532013000")),
+        kind: None,
+        currency: None,
+        name: None,
+        proxy: None,
+    });
+    let cover = Settlement { method: b"COVE", instructed_agent: Some(agent::by_bic(b"DEUTDEFF")), ..BARE };
+    assert!(is_valid(cover));
+    assert!(!is_valid(Settlement { account, ..cover }));
+    assert!(!is_valid(Settlement { clearing_system: Some(CodeOrProprietary::Code(b"TGT")), ..cover }));
+}
+
+// `SettlementMethodClearingRule`: `CLRG` takes no settlement account and no reimbursement agent.
+#[test]
+#[total]
+fn clearing_takes_no_account_or_agent() {
+    let account = Some(CashAccount {
+        id: Some(account::AccountId::Iban(b"DE89370400440532013000")),
+        kind: None,
+        currency: None,
+        name: None,
+        proxy: None,
+    });
+    let clearing = Settlement { method: b"CLRG", clearing_system: Some(CodeOrProprietary::Code(b"TGT")), ..BARE };
+    assert!(is_valid(clearing));
+    assert!(!is_valid(Settlement { account, ..clearing }));
+    assert!(!is_valid(Settlement { instructing_agent: Some(agent::by_bic(b"DEUTDEFF")), ..clearing }));
+}
+
+// The three reimbursement agent account rules: an account needs its agent.
+#[test]
+#[total]
+fn a_reimbursement_account_needs_its_agent() {
+    let account = Some(CashAccount {
+        id: Some(account::AccountId::Iban(b"DE89370400440532013000")),
+        kind: None,
+        currency: None,
+        name: None,
+        proxy: None,
+    });
+    let bank = Some(agent::by_bic(b"DEUTDEFF"));
+    let cover = Settlement { method: b"COVE", instructing_agent: bank, instructed_agent: bank, ..BARE };
+    assert!(is_valid(Settlement {
+        instructing_agent_account: account,
+        instructed_agent_account: account,
+        third_agent: bank,
+        third_agent_account: account,
+        ..cover
+    }));
+    let one = Settlement { method: b"COVE", ..BARE };
+    assert!(!is_valid(Settlement { instructed_agent: bank, instructing_agent_account: account, ..one }));
+    assert!(!is_valid(Settlement { instructing_agent: bank, instructed_agent_account: account, ..one }));
+    assert!(!is_valid(Settlement { third_agent_account: account, ..cover }));
+}
