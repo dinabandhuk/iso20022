@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.pacs008.crate.given use are_service_levels-given, are_charges-given, is_hex-given, are_next_instructions-given, are_structured-given, are_transfers-given, number-given, scaled-given, sum_matches-given
-from Rattle.pacs008.specs use service_levels, charges, hex, next_instructions, structured, transfers, written_by, in_units, sum
+from Rattle.pacs008.specs use service_levels, charges, hex, next_instructions, structured, transfers, written_by, in_units, sum, digits
 from RattleGenerated.Prelude use Bool, true, false, ◌≡◌
 
 abbrev pub are_service_levels {𝓁} : are_service_levels-given {𝓁, _}
@@ -37,7 +37,9 @@ are_transfers = record {
 
 abbrev pub number {𝓁} : number-given {𝓁, _}
 number = record {
-  loop-c = λ now. written_by now.n now.c-iterator ≡ written_by 0 now.s.now;
+  loop-c = λ now.
+      (written_by now.n now.c-iterator ≡ written_by 0 now.s.now)
+          × (digits now.s.now ≡ true → digits now.c-iterator ≡ true);
 }
 
 abbrev pub scaled {𝓁} : scaled-given {𝓁, _}

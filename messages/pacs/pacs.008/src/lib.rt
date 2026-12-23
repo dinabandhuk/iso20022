@@ -816,6 +816,10 @@ fn is_valid_parts(value: Message<'_>) -> bool
 #[total]
 fn number(s: &[u8]) -> Option<u64>
     ensures written { (n : ℕ) → result ≡ Some n → n ≡ specs.written_by 0 s.now }
+    ensures fits {
+        specs.digits s.now ≡ true → specs.written_by 0 s.now < 18446744073709551616
+            → (n : ℕ) × result ≡ Some n
+    }
 {
     let mut n: u64 = 0;
     for &c in s {
@@ -831,6 +835,9 @@ fn number(s: &[u8]) -> Option<u64>
 #[total]
 fn count_matches(stated: &[u8], count: usize) -> bool
     ensures sound { result ≡ true → specs.written_by 0 stated.now ≡ count }
+    ensures complete {
+        specs.digits stated.now ≡ true → specs.written_by 0 stated.now ≡ count → result ≡ true
+    }
 {
     match number(stated) {
         None => false,
@@ -843,6 +850,10 @@ fn count_matches(stated: &[u8], count: usize) -> bool
 #[total]
 fn scaled(s: &[u8]) -> Option<u128>
     ensures units { (n : ℕ) → result ≡ Some n → n ≡ specs.in_units 0 false 0 s.now }
+    ensures fits {
+        specs.in_units 0 false 0 s.now < 340282366920938463463374607431768211456
+            → (n : ℕ) × result ≡ Some n
+    }
 {
     let mut value: u128 = 0;
     let mut point = false;
@@ -874,6 +885,10 @@ fn sum_matches(total: &[u8], items: &[CreditTransfer<'_>]) -> bool
     ensures sound {
         result ≡ true → specs.sum 0 items.now ≡ specs.in_units 0 false 0 total.now
     }
+    ensures complete {
+        specs.in_units 0 false 0 total.now < 340282366920938463463374607431768211456
+            → specs.sum 0 items.now ≡ specs.in_units 0 false 0 total.now → result ≡ true
+    }
 {
     let mut running: u128 = 0;
     for &item in items {
@@ -898,6 +913,10 @@ fn totals_match(value: Message<'_>) -> bool
         result ≡ true
             → specs.counted value × specs.summed value
     }
+    ensures complete {
+        specs.digits value.header.number_of_transactions.now ≡ true → specs.total_fits value
+            → specs.counted value → specs.summed value → result ≡ true
+    }
 {
     count_matches(value.header.number_of_transactions, value.transfers.len())
         && match value.header.total_amount {
@@ -912,6 +931,10 @@ pub fn is_valid_message(value: Message<'_>) -> bool
     ensures sound {
         result ≡ true
             → (specs.valid_parts value ≡ true) × specs.counted value × specs.summed value
+    }
+    ensures complete {
+        specs.valid_parts value ≡ true → specs.total_fits value → specs.counted value
+            → specs.summed value → result ≡ true
     }
 {
     is_valid_parts(value) && totals_match(value)

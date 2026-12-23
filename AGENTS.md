@@ -158,9 +158,11 @@ intermediary and previous instructing agent rules,
 `TransactionIdentificationPresenceRule`, `AdditionalDateTimePresenceRule` and
 the settlement method rules.
 
-The count and sum rules are proved one way only: an accepted message's count and
-total are right (`counted`, `summed`). That every right one is accepted rests on
-the tests.
+The count and sum rules (`counted`, `summed`) are proved both ways: an accepted
+message's count and total are right, and a message that passes everything else
+with a right count and total is accepted. The second direction assumes the
+stated total fits `u128` in hundred-thousandths (`total_fits`), which any amount
+of 18 digits does; that step isn't proved.
 
 Not checked: the guidelines, `SupplementaryData`, external code list
 membership.

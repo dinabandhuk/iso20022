@@ -1,6 +1,267 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 
+from Prim.Native.Nat use ℕ, zero, suc
+from RattleGenerated.Prelude use Bool, List, true, false, eqb, leb, cond, ⊤, Option, None, Some, Lift, ◌≡◌, ◌≢◌, ◌<◌, ◌≤◌, ◌+◌, ◌*◌, ◌-◌, ◌&&◌, ◌∷◌, []
+from RattleOwnership.References use RefValue
+from std.Logic use inl, inr
+from std.Path use refl, ap, sym, subst, ◌∙◌
+from Rattle.core.specs.Traits.Iterator use YieldsFirstRef
+from Rattle.pacs008.types use CreditTransfer
+from Rattle.pacs008.specs use written_by, digits, factor, in_units, sum
+from Rattle.identifiers.specs use is_digit, step, fold
 from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.pacs008.crate.needs use number-returns-then-c-gt57-clause-fits-goal, number-returns-in_err-checked_mul-clause-fits-goal, number-returns-in_err-n-clause-fits-goal, scaled-returns-in_err-checked_mul-clause-fits-goal, scaled-returns-in_err-value-clause-fits-goal, sum_matches-returns-in-None-clause-complete-goal, sum_matches-returns-in-None-2-clause-complete-goal, is_valid_message-returns-clause-complete-goal
 
 pub ruleset default_tactic = (auto)
+
+-- ---- The loop's step
+
+pub step-some : (before after : List ℕ) (next : Option (RefValue ℕ)) (x : RefValue ℕ)
+    → next ≡ Some x → Lift {0, 𝓁} (YieldsFirstRef {A = ℕ} before next after)
+    → before ≡ x.now ∷ after
+step-some before after next x same got =
+    subst (λ (o : Option (RefValue ℕ)). YieldsFirstRef {A = ℕ} before o after) same got.lower
+
+pub item-some : (before after : List CreditTransfer) (next : Option (RefValue CreditTransfer))
+    (x : RefValue CreditTransfer)
+    → next ≡ Some x → Lift {0, 𝓁} (YieldsFirstRef {A = CreditTransfer} before next after)
+    → before ≡ x.now ∷ after
+item-some before after next x same got =
+    subst (λ (o : Option (RefValue CreditTransfer)). YieldsFirstRef {A = CreditTransfer} before o after)
+        same got.lower
+
+-- ---- What is read only grows
+
+pub written-grows : (n : ℕ) (rest : List ℕ) → n ≤ written_by n rest
+written-grows n [] = grind
+written-grows n (c ∷ rest) =
+    let later = written-grows (n * 10 + (c - 48)) rest
+    in grind (later)
+
+pub factor-positive : (places : ℕ) → 1 ≤ factor places
+factor-positive zero = grind
+factor-positive (suc zero) = grind
+factor-positive (suc (suc zero)) = grind
+factor-positive (suc (suc (suc zero))) = grind
+factor-positive (suc (suc (suc (suc zero)))) = grind
+factor-positive (suc (suc (suc (suc (suc places))))) = grind
+
+pub times-factor : (value places : ℕ) → value ≤ value * factor places
+times-factor value places = grind (factor-positive places)
+
+pub units-grow : (value : ℕ) (point : Bool) (places : ℕ) (rest : List ℕ)
+    → value ≤ in_units value point places rest
+units-grow value point places [] = times-factor value places
+units-grow value point places (c ∷ rest) =
+    units-step value point places c rest
+        (units-grow value true places rest)
+        (units-grow (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+        (units-grow value point places rest)
+  where
+    units-step : (value : ℕ) (point : Bool) (places c : ℕ) (rest : List ℕ)
+        → value ≤ in_units value true places rest
+        → value * 10 + (c - 48)
+            ≤ in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest
+        → value ≤ in_units value point places rest
+        → value ≤ in_units value point places (c ∷ rest)
+    units-step value point places c rest after-point digit skipped = by-point (eqb c 46) refl
+      where
+        by-digit : (b : Bool) → (leb 48 c && leb c 57 && leb (places + 1) 5) ≡ b
+            → value ≤ cond b
+                (in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+                (in_units value point places rest)
+        by-digit true _ = grind (digit)
+        by-digit false _ = skipped
+        by-point : (b : Bool) → eqb c 46 ≡ b
+            → value ≤ cond b (in_units value true places rest)
+                (cond (leb 48 c && leb c 57 && leb (places + 1) 5)
+                    (in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+                    (in_units value point places rest))
+        by-point true _ = after-point
+        by-point false _ = by-digit (leb 48 c && leb c 57 && leb (places + 1) 5) refl
+
+-- One digit with room after the point.
+pub units-digit : (value : ℕ) (point : Bool) (places c : ℕ) (rest : List ℕ)
+    → eqb c 46 ≡ false → (leb 48 c && leb c 57 && leb (places + 1) 5) ≡ true
+    → in_units value point places (c ∷ rest)
+        ≡ in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest
+units-digit value point places c rest other digit =
+    ap (λ b. cond b (in_units value true places rest)
+            (cond (leb 48 c && leb c 57 && leb (places + 1) 5)
+                (in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+                (in_units value point places rest))) other
+        ∙ ap (λ b. cond b
+                (in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+                (in_units value point places rest)) digit
+
+pub sum-grows : (total : ℕ) (items : List CreditTransfer) → total ≤ sum total items
+sum-grows total [] = grind
+sum-grows total (it ∷ rest) =
+    let later = sum-grows (total + in_units 0 false 0 it.amount.number.now) rest
+    in grind (later)
+
+-- ---- A numeric text is all digits
+
+pub fold-false : (s : List ℕ) → fold false s ≡ false
+fold-false [] = refl
+fold-false (c ∷ rest) = fold-false rest
+
+pub digit-first : (c : ℕ) (rest : List ℕ)
+    → (fold true rest ≡ true → digits rest ≡ true) → fold true (c ∷ rest) ≡ true
+    → digits (c ∷ rest) ≡ true
+digit-first c rest later ok = choose (is_digit c) refl
+  where
+    choose : (b : Bool) → is_digit c ≡ b → digits (c ∷ rest) ≡ true
+    choose true is-one =
+        let tail : fold true rest ≡ true = sym (ap (λ b. fold b rest) is-one) ∙ ok
+        in let after = later tail
+        in grind (is-one, after)
+    choose false is-not =
+        let bad : false ≡ true = sym (fold-false rest) ∙ sym (ap (λ b. fold b rest) is-not) ∙ ok
+        in absurd (grind (bad))
+
+pub all-digits : (s : List ℕ) → fold true s ≡ true → digits s ≡ true
+all-digits [] _ = refl
+all-digits (c ∷ rest) ok = digit-first c rest (all-digits rest) ok
+
+-- ---- The goals
+
+pub number-returns-then-c-gt57-clause-fits : number-returns-then-c-gt57-clause-fits-goal {𝓁}
+number-returns-then-c-gt57-clause-fits known =
+    λ all small.
+        let c = known.in-Some.field-0
+        in let step_ = step-some known.loop-c.c-iterator known.borrow-next.new known.next.result c
+                known.in-Some.is known.next.ensures.value
+        in let here : digits (c.now ∷ known.borrow-next.new) ≡ true =
+                sym (ap digits step_) ∙ known.loop-c.invariant.1 all
+        in elim known.after-if-c-lt48-2.branch
+            [ inl low ↦ absurd (grind (here, low.if-c-lt48.is))
+            | inr high ↦ absurd (grind (here, high.if-c-gt57.is)) ]
+
+pub number-returns-in_err-checked_mul-clause-fits :
+    number-returns-in_err-checked_mul-clause-fits-goal {𝓁}
+number-returns-in_err-checked_mul-clause-fits known =
+    λ all small.
+        let c = known.in-Some.field-0
+        in let n = known.loop-c.n
+        in let step_ = step-some known.loop-c.c-iterator known.borrow-next.new known.next.result c
+                known.in-Some.is known.next.ensures.value
+        in let whole : written_by (n * 10 + (c.now - 48)) known.borrow-next.new
+                    ≡ written_by 0 known.args.s.now =
+                sym (ap (written_by n) step_) ∙ known.loop-c.invariant.0
+        in let later = written-grows (n * 10 + (c.now - 48)) known.borrow-next.new
+        in absurd (grind (later, whole, small, known.checked_mul.ensures.value,
+                known.in_err-checked_mul.is))
+
+pub number-returns-in_err-n-clause-fits : number-returns-in_err-n-clause-fits-goal {𝓁}
+number-returns-in_err-n-clause-fits known =
+    λ all small.
+        let c = known.in-Some.field-0
+        in let n = known.loop-c.n
+        in let step_ = step-some known.loop-c.c-iterator known.borrow-next.new known.next.result c
+                known.in-Some.is known.next.ensures.value
+        in let whole : written_by (n * 10 + (c.now - 48)) known.borrow-next.new
+                    ≡ written_by 0 known.args.s.now =
+                sym (ap (written_by n) step_) ∙ known.loop-c.invariant.0
+        in let later = written-grows (n * 10 + (c.now - 48)) known.borrow-next.new
+        in absurd (grind (later, whole, small, known.checked_mul.ensures.value,
+                known.in_ok-checked_mul.is, known.checked_add-n.ensures.value, known.in_err-n.is))
+
+pub scaled-returns-in_err-checked_mul-clause-fits :
+    scaled-returns-in_err-checked_mul-clause-fits-goal {𝓁}
+scaled-returns-in_err-checked_mul-clause-fits known =
+    λ small.
+        let c = known.in-Some.field-0
+        in let value = known.loop-c.value
+        in let point = known.loop-c.point
+        in let places = known.loop-c.places
+        in let step_ = step-some known.loop-c.c-iterator known.borrow-next.new known.next.result c
+                known.in-Some.is known.next.ensures.value
+        in let read = units-digit value point places c.now known.borrow-next.new
+                (grind (known.if-c-eq46.is))
+                (grind (known.if-c-ge48.is, known.if-c-le57.is, known.if-places-lt5.is))
+        in let whole : in_units (value * 10 + (c.now - 48)) point
+                        (cond point (places + 1) places) known.borrow-next.new
+                    ≡ in_units 0 false 0 known.args.s.now =
+                sym read ∙ sym (ap (in_units value point places) step_) ∙ known.loop-c.invariant
+        in let later = units-grow (value * 10 + (c.now - 48)) point
+                (cond point (places + 1) places) known.borrow-next.new
+        in absurd (grind (later, whole, small, known.checked_mul.ensures.value,
+                known.in_err-checked_mul.is))
+
+pub scaled-returns-in_err-value-clause-fits : scaled-returns-in_err-value-clause-fits-goal {𝓁}
+scaled-returns-in_err-value-clause-fits known =
+    λ small.
+        let c = known.in-Some.field-0
+        in let value = known.loop-c.value
+        in let point = known.loop-c.point
+        in let places = known.loop-c.places
+        in let step_ = step-some known.loop-c.c-iterator known.borrow-next.new known.next.result c
+                known.in-Some.is known.next.ensures.value
+        in let read = units-digit value point places c.now known.borrow-next.new
+                (grind (known.if-c-eq46.is))
+                (grind (known.if-c-ge48.is, known.if-c-le57.is, known.if-places-lt5.is))
+        in let whole : in_units (value * 10 + (c.now - 48)) point
+                        (cond point (places + 1) places) known.borrow-next.new
+                    ≡ in_units 0 false 0 known.args.s.now =
+                sym read ∙ sym (ap (in_units value point places) step_) ∙ known.loop-c.invariant
+        in let later = units-grow (value * 10 + (c.now - 48)) point
+                (cond point (places + 1) places) known.borrow-next.new
+        in absurd (grind (later, whole, small, known.checked_mul.ensures.value,
+                known.in_ok-checked_mul.is, known.checked_add-value.ensures.value,
+                known.in_err-value.is))
+
+pub sum_matches-returns-in-None-clause-complete :
+    sum_matches-returns-in-None-clause-complete-goal {𝓁}
+sum_matches-returns-in-None-clause-complete known =
+    λ small equal.
+        let item = known.in-Some.field-0
+        in let running = known.loop-item.running
+        in let step_ = item-some known.loop-item.item-iterator known.borrow-next.new
+                known.next.result item known.in-Some.is known.next.ensures.value
+        in let part = in_units 0 false 0 item.now.amount.number.now
+        in let whole : sum (running + part) known.borrow-next.new
+                    ≡ sum 0 known.args.items.now =
+                sym (ap (sum running) step_) ∙ known.loop-item.invariant
+        in let later = sum-grows (running + part) known.borrow-next.new
+        in let fits : part < 340282366920938463463374607431768211456 =
+                grind (later, whole, small, equal)
+        in let some = known.scaled.ensures.fits fits
+        in absurd (grind (some.1, known.in-None.is))
+
+pub sum_matches-returns-in-None-2-clause-complete :
+    sum_matches-returns-in-None-2-clause-complete-goal {𝓁}
+sum_matches-returns-in-None-2-clause-complete known =
+    λ small equal.
+        let item = known.in-Some.field-0
+        in let running = known.loop-item.running
+        in let step_ = item-some known.loop-item.item-iterator known.borrow-next.new
+                known.next.result item known.in-Some.is known.next.ensures.value
+        in let part = in_units 0 false 0 item.now.amount.number.now
+        in let whole : sum (running + part) known.borrow-next.new
+                    ≡ sum 0 known.args.items.now =
+                sym (ap (sum running) step_) ∙ known.loop-item.invariant
+        in let later = sum-grows (running + part) known.borrow-next.new
+        in let same = known.scaled.ensures.units known.in-Some-scaled.field-0 known.in-Some-scaled.is
+        in absurd (grind (later, whole, small, equal, same, known.checked_add.ensures.value,
+                known.in-None-checked_add.is))
+
+pub is_valid_message-returns-clause-complete : is_valid_message-returns-clause-complete-goal {𝓁}
+is_valid_message-returns-clause-complete known =
+    λ parts fits counted summed.
+        let called : known.is_valid_parts.result ≡ true =
+                known.is_valid_parts.ensures.value ∙ parts
+        in elim known.after-if-is_valid_parts.branch
+            [ inl won ↦ won.value-is
+            | inr lost ↦
+                elim lost.not-then-is_valid_parts.branch
+                    [ inl unreadable ↦ absurd (grind (unreadable.if-is_valid_parts.is, called))
+                    | inr unmatched ↦
+                        let numeric : digits known.args.value.header.number_of_transactions.now
+                                    ≡ true =
+                                all-digits known.args.value.header.number_of_transactions.now
+                                    (grind (parts))
+                        in let held = unmatched.totals_match.ensures.complete numeric fits counted
+                                summed
+                        in absurd (grind (held, unmatched.if-totals_match.is)) ] ]

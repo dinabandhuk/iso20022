@@ -6,7 +6,7 @@ from Rattle.tax.types use Money, Tax
 from Rattle.remittance.types use Structured
 from Rattle.pacs008.types use AdditionalDates, AgreedRate, Charge, ChargeType, Code, Proprietary, CreditTransfer, GroupHeader, Link, Message, NextAgentInstruction, PaymentIdentification, PaymentType, Remittance, Signature, Ilpv4, Sha256, TimeIndication, TimeRequest
 from RattleOwnership.References use RefValue
-from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ⊤, ◌≡◌, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌*◌, ◌∷◌, []
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ⊤, ◌<◌, ◌≡◌, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌*◌, ◌∷◌, []
 from native.List use get_or, length
 
 abbrev pub word : ℕ → ℕ → ℕ → ℕ → List ℕ → Bool
@@ -394,3 +394,17 @@ total_is (Some total) items = sum 0 items ≡ in_units 0 false 0 total.number.no
 
 abbrev pub summed : Message → Type 0
 summed it = total_is it.header.total_amount it.transfers.now
+
+-- Every character is a digit.
+abbrev pub digits : List ℕ → Bool
+digits [] = true
+digits (c ∷ rest) = leb 48 c && leb c 57 && digits rest
+
+-- The stated total is small enough to add up to in 128 bits. Every amount of 18 digits is.
+abbrev pub fits : Option Money → Type 0
+fits None = ⊤
+fits (Some total) =
+    in_units 0 false 0 total.number.now < 340282366920938463463374607431768211456
+
+abbrev pub total_fits : Message → Type 0
+total_fits it = fits it.header.total_amount
