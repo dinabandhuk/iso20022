@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "check",
+    proved = False,
+    deps = [
+        "//messages/pacs/pacs.008/reader:pacs008_reader",
+        "@rattle//library/std",
+    ],
+)

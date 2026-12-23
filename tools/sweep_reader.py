@@ -6,6 +6,7 @@ confirms that the checker accepts each document and refuses it with any one valu
 
     bazel build //messages/pain/pain.001/check && python3 -I tools/sweep_reader.py
     bazel build //messages/pain/pain.002/check && MESSAGE=pain.002 python3 -I tools/sweep_reader.py
+    bazel build //messages/pacs/pacs.008/check && MESSAGE=pacs.008 python3 -I tools/sweep_reader.py
 """
 import concurrent.futures
 import os
@@ -14,8 +15,9 @@ import subprocess
 import sys
 
 MESSAGE = os.environ.get('MESSAGE', 'pain.001')
-ROOT = 'messages/pain/%s/' % MESSAGE
-VERSION = {'pain.001': 'pain.001.001.13', 'pain.002': 'pain.002.001.15'}[MESSAGE]
+ROOT = 'messages/%s/%s/' % (MESSAGE.split('.')[0], MESSAGE)
+VERSION = {'pain.001': 'pain.001.001.13', 'pain.002': 'pain.002.001.15',
+           'pacs.008': 'pacs.008.001.14'}[MESSAGE]
 CHECK = os.environ.get('CHECK', 'bazel-bin/' + ROOT + 'check/check')
 schema = open(ROOT + 'reader/src/schema.rt').read()
 types = [(n, int(f), int(c), ch == 'true', cur == 'true') for n, f, c, ch, cur in re.findall(
@@ -39,10 +41,20 @@ SAMPLES = {
     'RemittanceLocationMethod2Code': 'POST', 'AddressType2Code': 'HOME', 'CreditDebitCode': 'CRDT',
     'NamePrefix2Code': 'DOCT', 'PreferredContactMethod2Code': 'MAIL', 'ExchangeRateType1Code': 'SPOT',
     'TaxRecordPeriod1Code': 'MM01',
+    'ISOTime': '09:30:00', 'HexBinaryText': '0aF9', 'SHA256SignatureText': 'AB12' * 16,
+    'Priority3Code': 'URGT', 'Instruction4Code': 'PHOA',
     'ClearingChannel2Code': 'RTGS', 'SequenceType3Code': 'RCUR', 'PaymentMethod4Code': 'TRF',
 }
 
-def sample(name, method):
+def sample(name, method, path=''):
+    if MESSAGE == 'pacs.008':
+        if name == 'SettlementMethod1Code':
+            return method.split('-')[1]
+        # Two transactions of 1 each.
+        if path.endswith('GrpHdr/NbOfTxs'):
+            return '2'
+        if path.endswith('GrpHdr/TtlIntrBkSttlmAmt'):
+            return '2'
     if name == 'PaymentMethod3Code' or name == 'SettlementMethod1Code':
         return method
     # Every direct debit mandate here has amendment details, which only `true` allows.
@@ -60,7 +72,18 @@ EXCLUDED = {
     'COVE': ['SttlmInf/ClrSys', 'SttlmInf/SttlmAcct', 'OrgnlGrpInfAndSts/StsRsnInf/AddtlInf'],
     'CLRG': ['SttlmInf/SttlmAcct', 'OrgnlGrpInfAndSts/GrpSts'] + REIMBURSEMENT,
 }
-METHODS = ('INDA', 'COVE', 'CLRG') if MESSAGE == 'pain.002' else ('TRF', 'CHK')
+# pacs.008 puts some things at one level only: in the header (HEADER) or in each transaction.
+HEADER = ['CdtTrfTxInf/InstgAgt', 'CdtTrfTxInf/InstdAgt', 'CdtTrfTxInf/PmtTpInf', 'CdtTrfTxInf/IntrBkSttlmDt',
+          'AddtlDtTm/XpryDtTm']
+TRANSACTION = ['GrpHdr/InstgAgt', 'GrpHdr/InstdAgt', 'GrpHdr/PmtTpInf', 'GrpHdr/IntrBkSttlmDt', 'GrpHdr/XpryDtTm',
+               'GrpHdr/TtlIntrBkSttlmAmt']
+METHODS = {'pain.001': ('TRF', 'CHK'), 'pain.002': ('INDA', 'COVE', 'CLRG'),
+           'pacs.008': ('HEADER-INDA', 'EACH-COVE', 'EACH-CLRG')}[MESSAGE]
+if MESSAGE == 'pacs.008':
+    # An instructed amount in the settlement currency takes no exchange rate.
+    EXCLUDED['HEADER-INDA'] = EXCLUDED['INDA'] + HEADER + ['CdtTrfTxInf/XchgRate']
+    EXCLUDED['EACH-COVE'] = EXCLUDED['COVE'] + TRANSACTION
+    EXCLUDED['EACH-CLRG'] = EXCLUDED['CLRG'] + TRANSACTION
 EXCLUDED.update({
     'TRF': ['CdtTrfTxInf/PmtTpInf', 'CdtTrfTxInf/UltmtDbtr', 'CdtTrfTxInf/InstrForDbtrAgt', 'CdtTrfTxInf/ChrgBr',
             'ChqInstr'],
@@ -72,7 +95,11 @@ def build(of, path, variant, method):
     name, first, count, choice, currency = types[of]
     tag = path.rsplit('/', 1)[-1]
     if count == 0:
-        return [tag, sample(name, method), 'EUR' if currency else None, []]
+        code = 'EUR'
+        # Another currency than the settlement amount's, so that a rate is called for.
+        if MESSAGE == 'pacs.008' and path.endswith('CdtTrfTxInf/InstdAmt') and not method.startswith('HEADER'):
+            code = 'USD'
+        return [tag, sample(name, method, path), code if currency else None, []]
     own = fields[first:first + count]
     if choice:
         own = [own[variant % count]]

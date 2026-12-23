@@ -7,6 +7,7 @@ rule between fields, so read each one.
 
     bazel build //messages/pain/pain.001/check && python3 -I tools/check_limits.py
     bazel build //messages/pain/pain.002/check && MESSAGE=pain.002 python3 -I tools/check_limits.py
+    bazel build //messages/pacs/pacs.008/check && MESSAGE=pacs.008 python3 -I tools/check_limits.py
 """
 import concurrent.futures
 import importlib.util
@@ -45,7 +46,8 @@ def walk(elements, path):
             simple[inner] = t
 
 NAME = {'pain.001': 'CustomerCreditTransferInitiationV13',
-        'pain.002': 'CustomerPaymentStatusReportV15'}[sweep.MESSAGE]
+        'pain.002': 'CustomerPaymentStatusReportV15',
+        'pacs.008': 'FIToFICustomerCreditTransferV14'}[sweep.MESSAGE]
 message = next(e for e in tree.iter() if e.get('name') == NAME and e.get('xmlTag'))
 walk(message.findall('messageBuildingBlock'), 'Document/' + message.get('xmlTag'))
 
@@ -85,7 +87,7 @@ def cases(t, sample):
             yield v, False
         yield 'ZZZZ', False
         yield wire[0].lower(), False
-    elif k in ('Date', 'DateTime', 'Year', 'Indicator', 'Binary', 'Boolean'):
+    elif k in ('Date', 'DateTime', 'Time', 'Year', 'Indicator', 'Binary', 'Boolean'):
         yield 'x', False
     else:
         pattern = t.get('pattern')

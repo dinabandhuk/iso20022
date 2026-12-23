@@ -163,7 +163,11 @@ total are right (`counted`, `summed`). That every right one is accepted rests on
 the tests.
 
 Not checked: the guidelines, `SupplementaryData`, external code list
-membership. There is no XML reader yet.
+membership.
+
+`reader` and `check` are as `pain.001`'s, with the same proofs and limits.
+`MESSAGE=pacs.008 python3 -I tools/sweep_reader.py` is the field-placement
+test, and `tools/check_limits.py` takes the same option.
 
 ## Toolchain
 

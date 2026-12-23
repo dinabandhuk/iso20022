@@ -1,0 +1,26 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "pacs008_reader",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//common/account",
+        "//common/address",
+        "//common/agent",
+        "//common/elements",
+        "//common/mandate",
+        "//common/party",
+        "//common/remittance",
+        "//common/reporting",
+        "//common/settlement",
+        "//common/tax",
+        "//common/xml",
+        "//messages/pacs/pacs.008:pacs008",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "pacs008_reader_test",
+    crate = ":pacs008_reader",
+)
