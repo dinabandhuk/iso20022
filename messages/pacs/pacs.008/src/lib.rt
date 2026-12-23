@@ -1220,3 +1220,69 @@ fn signatures_are_hexadecimal() {
     assert!(is_signature(Signature::Sha256(b"9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08")));
     assert!(!is_signature(Signature::Sha256(b"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08")));
 }
+
+#[test]
+fn payment_type_and_total_stand_at_the_right_level() {
+    let kind = Some(PaymentType {
+        instruction_priority: Some(b"HIGH"),
+        clearing_channel: None,
+        service_levels: &[],
+        local_instrument: None,
+        category_purpose: None,
+    });
+    let one = sample(b"1", b"EUR");
+    let header = sample_header(b"1");
+    let typed = GroupHeader { payment_type: kind, ..header };
+    assert!(is_fitting(typed, one));
+    assert!(is_fitting(header, CreditTransfer { payment_type: kind, ..one }));
+    assert!(!is_fitting(typed, CreditTransfer { payment_type: kind, ..one }));
+    // `TotalInterbankSettlementAmountAndDateRule`.
+    let total = Some(Money { number: b"1", currency: b"EUR" });
+    assert!(!is_valid_header(GroupHeader { total_amount: total, ..header }));
+    assert!(is_valid_header(GroupHeader { total_amount: total, settlement_date: Some(b"2023-06-15"), ..header }));
+}
+
+#[test]
+fn additional_date_times_are_not_empty() {
+    let none = AdditionalDates { acceptance: None, pooling_adjustment: None, expiry: None };
+    let pooled = AdditionalDates { pooling_adjustment: Some(b"2023-06-15"), ..none };
+    let one = sample(b"1", b"EUR");
+    assert!(!is_valid_transfer(CreditTransfer { additional_dates: Some(none), ..one }));
+    assert!(is_valid_transfer(CreditTransfer { additional_dates: Some(pooled), ..one }));
+}
+
+#[test]
+fn an_intermediary_account_needs_its_agent() {
+    let account = Some(CashAccount {
+        id: Some(account::AccountId::Iban(b"DE89370400440532013000")),
+        kind: None,
+        currency: None,
+        name: None,
+        proxy: None,
+    });
+    let one = sample(b"1", b"EUR");
+    let agent = Some(agent::by_bic(b"DEUTDEFF"));
+    let bank = Link { agent, account: None };
+    let both = Link { agent, account };
+    let alone = Link { agent: None, account };
+    assert!(is_valid_transfer(CreditTransfer { intermediary_1: both, intermediary_2: both, intermediary_3: both, ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { intermediary_1: alone, ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { intermediary_1: bank, intermediary_2: alone, ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { intermediary_1: bank, intermediary_2: bank, intermediary_3: alone, ..one }));
+}
+
+#[test]
+fn a_cheque_instruction_forbids_the_creditor_account() {
+    let account = Some(CashAccount {
+        id: Some(account::AccountId::Iban(b"DE89370400440532013000")),
+        kind: None,
+        currency: None,
+        name: None,
+        proxy: None,
+    });
+    let cheque = [CreditorAgentInstruction { code: Some(b"CHQB"), information: None }];
+    let one = sample(b"1", b"EUR");
+    assert!(is_valid_transfer(CreditTransfer { creditor_account: account, ..one }));
+    assert!(is_valid_transfer(CreditTransfer { creditor_agent_instructions: &cheque, ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { creditor_agent_instructions: &cheque, creditor_account: account, ..one }));
+}
