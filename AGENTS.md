@@ -118,9 +118,12 @@ and that the only attributes are the required `Ccy`s and the root's namespace
 declarations, and that the input is well formed (see `xml` above). Not proved:
 that every valid file is accepted, that the table matches the dictionary, or
 that each element reaches the field it names.
-The last is tested by
-`tools/sweep_reader.py`, which builds documents with every element and empties
-one value at a time; run it after changing the binder or the table.
+`tools/check_binding.py` compares each name in `bind.rt` with the dictionary's
+name for the tag it reads (it reads the text, and doesn't follow variables).
+`tools/sweep_reader.py` builds documents with every element and empties one
+value at a time, which shows every value is looked at, not which field it
+reaches: swapping two fields of one type passes it. Run both after changing the
+binder or the table.
 `tools/check_limits.py` puts values just inside and outside each element's
 dictionary facets through the same checker; its differences should only be
 cross-field rules and `SeqNb`'s sign.
@@ -145,7 +148,7 @@ Mandate types shared with `pain.001` are in `common/mandate`.
 
 `reader` and `check` are as `pain.001`'s, with the same proofs and the same
 limits on what is proved. `MESSAGE=pain.002 python3 -I tools/sweep_reader.py`
-is the field-placement test.
+is the sweep, and `tools/check_binding.py` covers all the readers.
 
 ### `messages/pacs/pacs.008`: `FIToFICustomerCreditTransferV14`
 
@@ -171,8 +174,8 @@ Not checked: the guidelines, `SupplementaryData`, external code list
 membership.
 
 `reader` and `check` are as `pain.001`'s, with the same proofs and limits.
-`MESSAGE=pacs.008 python3 -I tools/sweep_reader.py` is the field-placement
-test, and `tools/check_limits.py` takes the same option.
+`MESSAGE=pacs.008 python3 -I tools/sweep_reader.py` is the sweep, and
+`tools/check_limits.py` takes the same option.
 
 ## Toolchain
 
