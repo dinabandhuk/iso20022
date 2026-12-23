@@ -36,6 +36,8 @@ encodings of 1 to N scalar values (`common/text/proofs/Utf8.antt`). External cod
 - `tax`: `TaxData1`. `ISOYear` is taken as four digits, and `SequenceNumber`
   as non-negative (its facets alone would admit a `-`).
 - `remittance`: `StructuredRemittanceInformation22`.
+- `reporting`: `InstructionForCreditorAgent3`, `RemittanceLocation8` and
+  `RegulatoryReporting10`.
 - `settlement`: `SettlementInstruction15` and its nine rules.
 
 A code set restricted from a parent takes only its own codes, so list them
@@ -140,6 +142,28 @@ Mandate types shared with `pain.001` are in `common/mandate`.
 `reader` and `check` are as `pain.001`'s, with the same proofs and the same
 limits on what is proved. `MESSAGE=pain.002 python3 -I tools/sweep_reader.py`
 is the field-placement test.
+
+### `messages/pacs/pacs.008`: `FIToFICustomerCreditTransferV14`
+
+Every field but `SupplementaryData`: a `GroupHeader` and at least one
+`CreditTransfer`. `is_valid_header`, `is_valid_transfer` and `is_fitting` (the
+rules between a transaction and the header) are proved equal to their specs.
+
+Rules checked: the instructing and instructed agent, settlement date, payment
+type and expiry date-time level rules, `TotalInterbankSettlementAmountRule`,
+`...AndSumRule` and `...AndDateRule`,
+`NumberOfTransactionsAndCreditTransfersRule`, the three exchange rate rules,
+the two charges rules, `InstructionForCreditorAgentRule` (`CHQB`), the
+intermediary and previous instructing agent rules,
+`TransactionIdentificationPresenceRule`, `AdditionalDateTimePresenceRule` and
+the settlement method rules.
+
+The count and sum rules are proved one way only: an accepted message's count and
+total are right (`counted`, `summed`). That every right one is accepted rests on
+the tests.
+
+Not checked: the guidelines, `SupplementaryData`, external code list
+membership. There is no XML reader yet.
 
 ## Toolchain
 

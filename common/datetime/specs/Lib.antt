@@ -68,3 +68,18 @@ valid s =
             let end_of_day = eqb hour 24 && eqb minute 0 && eqb second 0 in
             (end_of_day || (leb hour 23 && leb minute 59 && leb second 59))
                 && tail end_of_day (between s 19 (length s)))
+
+abbrev pub time : List ℕ → Bool
+time s =
+    leb 8 (length s)
+        && is_digit (get_or s 0 0) && is_digit (get_or s 1 0)
+        && eqb (get_or s 2 0) 58
+        && is_digit (get_or s 3 0) && is_digit (get_or s 4 0)
+        && eqb (get_or s 5 0) 58
+        && is_digit (get_or s 6 0) && is_digit (get_or s 7 0)
+        && (let hour = digit_value (get_or s 0 0) * 10 + digit_value (get_or s 1 0) in
+            let minute = digit_value (get_or s 3 0) * 10 + digit_value (get_or s 4 0) in
+            let second = digit_value (get_or s 6 0) * 10 + digit_value (get_or s 7 0) in
+            let end_of_day = eqb hour 24 && eqb minute 0 && eqb second 0 in
+            (end_of_day || (leb hour 23 && leb minute 59 && leb second 59))
+                && tail end_of_day (between s 8 (length s)))

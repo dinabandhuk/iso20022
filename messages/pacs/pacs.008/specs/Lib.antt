@@ -1,0 +1,396 @@
+from Prim.Native.Nat use ℕ, suc, zero
+from Rattle.account.types use CashAccount, CodeOrProprietary
+from Rattle.agent.types use Agent
+from Rattle.party.types use Party
+from Rattle.tax.types use Money, Tax
+from Rattle.remittance.types use Structured
+from Rattle.pacs008.types use AdditionalDates, AgreedRate, Charge, ChargeType, Code, Proprietary, CreditTransfer, GroupHeader, Link, Message, NextAgentInstruction, PaymentIdentification, PaymentType, Remittance, Signature, Ilpv4, Sha256, TimeIndication, TimeRequest
+from RattleOwnership.References use RefValue
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, true, false, eqb, leb, cond, ⊤, ◌≡◌, ◌&&◌, ◌||◌, ◌+◌, ◌-◌, ◌*◌, ◌∷◌, []
+from native.List use get_or, length
+
+abbrev pub word : ℕ → ℕ → ℕ → ℕ → List ℕ → Bool
+word a b c d s =
+    eqb (length s) 4 && eqb (get_or s 0 0) a && eqb (get_or s 1 0) b && eqb (get_or s 2 0) c
+        && eqb (get_or s 3 0) d
+
+abbrev pub not : Bool → Bool
+not b = cond b false true
+
+abbrev pub given : {A : Type 0} → Option A → Bool
+given None = false
+given (Some _) = true
+
+abbrev pub priority_code : List ℕ → Bool
+priority_code s =
+    word 72 73 71 72 s
+        || word 78 79 82 77 s
+
+abbrev pub settlement_priority_code : List ℕ → Bool
+settlement_priority_code s =
+    word 85 82 71 84 s
+        || word 72 73 71 72 s
+        || word 78 79 82 77 s
+
+abbrev pub channel_code : List ℕ → Bool
+channel_code s =
+    word 82 84 71 83 s
+        || word 82 84 78 83 s
+        || word 77 80 78 83 s
+        || word 66 79 79 75 s
+
+abbrev pub bearer_code : List ℕ → Bool
+bearer_code s =
+    word 68 69 66 84 s
+        || word 67 82 69 68 s
+        || word 83 72 65 82 s
+        || word 83 76 69 86 s
+
+abbrev pub next_code : List ℕ → Bool
+next_code s =
+    word 80 72 79 65 s
+        || word 84 69 76 65 s
+
+abbrev pub optional_priority : Option (RefValue (List ℕ)) → Bool
+optional_priority None = true
+optional_priority (Some it) = priority_code it.now
+
+abbrev pub optional_settlement_priority : Option (RefValue (List ℕ)) → Bool
+optional_settlement_priority None = true
+optional_settlement_priority (Some it) = settlement_priority_code it.now
+
+abbrev pub optional_channel : Option (RefValue (List ℕ)) → Bool
+optional_channel None = true
+optional_channel (Some it) = channel_code it.now
+
+abbrev pub optional_text35 : Option (RefValue (List ℕ)) → Bool
+optional_text35 None = true
+optional_text35 (Some it) = Rattle.text.specs.bounded 35 it.now
+
+abbrev pub optional_text140 : Option (RefValue (List ℕ)) → Bool
+optional_text140 None = true
+optional_text140 (Some it) = Rattle.text.specs.bounded 140 it.now
+
+abbrev pub optional_datetime : Option (RefValue (List ℕ)) → Bool
+optional_datetime None = true
+optional_datetime (Some it) = Rattle.datetime.specs.valid it.now
+
+abbrev pub optional_date : Option (RefValue (List ℕ)) → Bool
+optional_date None = true
+optional_date (Some it) = Rattle.date.specs.valid it.now
+
+abbrev pub optional_time : Option (RefValue (List ℕ)) → Bool
+optional_time None = true
+optional_time (Some it) = Rattle.datetime.specs.time it.now
+
+abbrev pub optional_uetr : Option (RefValue (List ℕ)) → Bool
+optional_uetr None = true
+optional_uetr (Some it) = Rattle.identifiers.specs.uetr it.now
+
+abbrev pub optional_currency : Option (RefValue (List ℕ)) → Bool
+optional_currency None = true
+optional_currency (Some it) = Rattle.currency.specs.valid it.now
+
+abbrev pub optional_sum : Option (RefValue (List ℕ)) → Bool
+optional_sum None = true
+optional_sum (Some it) = Rattle.decimal.specs.valid 18 17 it.now
+
+abbrev pub optional_rate : Option (RefValue (List ℕ)) → Bool
+optional_rate None = true
+optional_rate (Some it) = Rattle.decimal.specs.valid 11 10 it.now
+
+abbrev pub money : Money → Bool
+money it =
+    Rattle.amount.specs.valid it.number.now && Rattle.currency.specs.valid it.currency.now
+
+abbrev pub optional_money : Option Money → Bool
+optional_money None = true
+optional_money (Some it) = money it
+
+abbrev pub optional_party : Option Party → Bool
+optional_party None = true
+optional_party (Some it) = Rattle.party.specs.valid it
+
+abbrev pub optional_account : Option CashAccount → Bool
+optional_account None = true
+optional_account (Some it) = Rattle.account.specs.valid it
+
+abbrev pub identification : PaymentIdentification → Bool
+identification it =
+    optional_text35 it.instruction
+        && Rattle.text.specs.bounded 35 it.end_to_end.now
+        && optional_text35 it.transaction
+        && optional_uetr it.uetr
+        && optional_text35 it.clearing_system_reference
+        && (given it.transaction || given it.uetr)
+
+abbrev pub service_levels : Bool → List CodeOrProprietary → Bool
+service_levels ok [] = ok
+service_levels ok (it ∷ rest) = service_levels (cond (Rattle.mandate.specs.valid_choice 4 (Some it)) ok false) rest
+
+abbrev pub payment_type : PaymentType → Bool
+payment_type it =
+    optional_priority it.instruction_priority
+        && optional_channel it.clearing_channel
+        && service_levels true it.service_levels.now
+        && Rattle.mandate.specs.valid_choice 35 it.local_instrument
+        && Rattle.mandate.specs.valid_choice 4 it.category_purpose
+
+abbrev pub optional_payment_type : Option PaymentType → Bool
+optional_payment_type None = true
+optional_payment_type (Some it) = payment_type it
+
+abbrev pub time_indication : TimeIndication → Bool
+time_indication it =
+    optional_datetime it.debit
+        && optional_datetime it.credit
+
+abbrev pub time_request : TimeRequest → Bool
+time_request it =
+    optional_time it.cls
+        && optional_time it.till
+        && optional_time it.from
+        && optional_time it.reject
+
+abbrev pub additional_dates : AdditionalDates → Bool
+additional_dates it =
+    optional_datetime it.acceptance
+        && optional_date it.pooling_adjustment
+        && optional_datetime it.expiry
+        && (given it.acceptance || given it.pooling_adjustment || given it.expiry)
+
+abbrev pub agreed_rate : AgreedRate → Bool
+agreed_rate it =
+    optional_currency it.unit_currency
+        && optional_currency it.quoted_currency
+        && Rattle.decimal.specs.valid 11 10 it.rate.now
+        && optional_datetime it.quotation_date_time
+        && optional_uetr it.quote_identification
+        && Rattle.agent.specs.optional_agent it.agent
+
+abbrev pub charge_type : Option ChargeType → Bool
+charge_type None = true
+charge_type (Some (Code it)) = Rattle.text.specs.bounded 4 it.now
+charge_type (Some (Proprietary identification issuer)) =
+    Rattle.text.specs.bounded 35 identification.now && optional_text35 issuer
+
+abbrev pub charges : Bool → List Charge → Bool
+charges ok [] = ok
+charges ok (it ∷ rest) = charges (cond (money it.amount && Rattle.agent.specs.valid it.agent && charge_type it.kind) ok false) rest
+
+-- 0-9, A-F, and a-f when `small` is set.
+abbrev pub hex_digit : Bool → ℕ → Bool
+hex_digit small c =
+    (leb 48 c && leb c 57) || (leb 65 c && leb c 70) || (small && leb 97 c && leb c 102)
+
+abbrev pub hex : Bool → Bool → List ℕ → Bool
+hex small ok [] = ok
+hex small ok (c ∷ rest) = hex small (cond (hex_digit small c) ok false) rest
+
+abbrev pub signature : Signature → Bool
+signature (Ilpv4 it) = leb 1 (length it.now) && hex true true it.now
+signature (Sha256 it) = eqb (length it.now) 64 && hex false true it.now
+
+abbrev pub optional_time_indication : Option TimeIndication → Bool
+optional_time_indication None = true
+optional_time_indication (Some it) = time_indication it
+
+abbrev pub optional_time_request : Option TimeRequest → Bool
+optional_time_request None = true
+optional_time_request (Some it) = time_request it
+
+abbrev pub optional_additional_dates : Option AdditionalDates → Bool
+optional_additional_dates None = true
+optional_additional_dates (Some it) = additional_dates it
+
+abbrev pub optional_agreed_rate : Option AgreedRate → Bool
+optional_agreed_rate None = true
+optional_agreed_rate (Some it) = agreed_rate it
+
+abbrev pub optional_signature : Option Signature → Bool
+optional_signature None = true
+optional_signature (Some it) = signature it
+
+abbrev pub optional_next_code : Option (RefValue (List ℕ)) → Bool
+optional_next_code None = true
+optional_next_code (Some it) = next_code it.now
+
+abbrev pub next_instructions : Bool → List NextAgentInstruction → Bool
+next_instructions ok [] = ok
+next_instructions ok (it ∷ rest) = next_instructions (cond (optional_next_code it.code && optional_text140 it.information) ok false) rest
+
+abbrev pub structured : Bool → List Structured → Bool
+structured ok [] = ok
+structured ok (it ∷ rest) = structured (cond (Rattle.remittance.specs.valid it) ok false) rest
+
+abbrev pub optional_remittance : Option Remittance → Bool
+optional_remittance None = true
+optional_remittance (Some it) = Rattle.text.specs.all_bounded (length it.unstructured.now) 140 it.unstructured.now
+        && structured true it.structured.now
+
+abbrev pub optional_tax : Option Tax → Bool
+optional_tax None = true
+optional_tax (Some it) = Rattle.tax.specs.valid it
+
+abbrev pub link : Link → Bool
+link it =
+    Rattle.agent.specs.optional_agent it.agent
+        && optional_account it.account
+
+abbrev pub chain : Link → Link → Link → Bool
+chain first second third =
+    (not (given first.account) || given first.agent)
+        && (not (given second.account) || given second.agent)
+        && (not (given third.account) || given third.agent)
+        && (not (given second.agent) || given first.agent)
+        && (not (given third.agent) || given second.agent)
+
+-- Two currency codes, three letters each, that are the same.
+abbrev pub same : List ℕ → List ℕ → Bool
+same a b =
+    eqb (length a) 3 && eqb (length b) 3 && eqb (get_or a 0 0) (get_or b 0 0)
+        && eqb (get_or a 1 0) (get_or b 1 0) && eqb (get_or a 2 0) (get_or b 2 0)
+
+-- InstructedAmountAndExchangeRate1Rule to 3Rule.
+abbrev pub rate_rule : Money → Option Money → Bool → Bool
+rate_rule amount None rate = not rate
+rate_rule amount (Some it) rate = cond (same it.currency.now amount.currency.now) (not rate) rate
+
+-- ChargesInformationAndInstructedAmountRule and ChargeBearerAndChargesInformationRule.
+abbrev pub charges_rule : List ℕ → ℕ → Bool → Bool
+charges_rule bearer count instructed =
+    (eqb count 0 || instructed) && (not (word 67 82 69 68 bearer) || leb 1 count)
+
+abbrev pub valid_transfer : CreditTransfer → Bool
+valid_transfer it =
+    identification it.identification
+        && optional_payment_type it.payment_type
+        && money it.amount
+        && optional_date it.settlement_date
+        && optional_settlement_priority it.settlement_priority
+        && optional_time_indication it.time_indication
+        && optional_time_request it.time_request
+        && optional_additional_dates it.additional_dates
+        && optional_money it.instructed_amount
+        && optional_rate it.exchange_rate
+        && optional_agreed_rate it.agreed_rate
+        && bearer_code it.charge_bearer.now
+        && charges true it.charges.now
+        && Rattle.mandate.specs.mandate it.mandate
+        && optional_signature it.signature
+        && link it.previous_instructing_1
+        && link it.previous_instructing_2
+        && link it.previous_instructing_3
+        && Rattle.agent.specs.optional_agent it.instructing_agent
+        && Rattle.agent.specs.optional_agent it.instructed_agent
+        && link it.intermediary_1
+        && link it.intermediary_2
+        && link it.intermediary_3
+        && optional_party it.ultimate_debtor
+        && optional_party it.initiating_party
+        && Rattle.party.specs.valid it.debtor
+        && optional_account it.debtor_account
+        && Rattle.agent.specs.valid it.debtor_agent
+        && optional_account it.debtor_agent_account
+        && Rattle.agent.specs.valid it.creditor_agent
+        && optional_account it.creditor_agent_account
+        && Rattle.party.specs.valid it.creditor
+        && optional_account it.creditor_account
+        && optional_party it.ultimate_creditor
+        && Rattle.reporting.specs.instructions_ok true it.creditor_agent_instructions.now
+        && next_instructions true it.next_agent_instructions.now
+        && Rattle.mandate.specs.valid_choice 4 it.purpose
+        && Rattle.reporting.specs.regulatories it.regulatory.now
+        && optional_tax it.tax
+        && Rattle.reporting.specs.locations it.related_remittance.now
+        && optional_remittance it.remittance
+        && chain it.previous_instructing_1 it.previous_instructing_2 it.previous_instructing_3
+        && chain it.intermediary_1 it.intermediary_2 it.intermediary_3
+        && rate_rule it.amount it.instructed_amount (given it.exchange_rate)
+        && charges_rule it.charge_bearer.now (length it.charges.now) (given it.instructed_amount)
+        && (not (Rattle.reporting.specs.any_chqb false it.creditor_agent_instructions.now)
+            || not (given it.creditor_account))
+
+-- A settlement date is at one level or the other.
+abbrev pub date_once : Option (RefValue (List ℕ)) → Option (RefValue (List ℕ)) → Bool
+date_once None transaction = given transaction
+date_once (Some _) transaction = not (given transaction)
+
+abbrev pub total_currency : Option Money → Money → Bool
+total_currency None amount = true
+total_currency (Some total) amount = same total.currency.now amount.currency.now
+
+abbrev pub no_expiry : Option AdditionalDates → Bool
+no_expiry None = true
+no_expiry (Some dates) = not (given dates.expiry)
+
+abbrev pub fitting : GroupHeader → CreditTransfer → Bool
+fitting header it =
+    (not (given header.instructed_agent) || not (given it.instructed_agent))
+        && (not (given header.instructing_agent) || not (given it.instructing_agent))
+        && (not (given header.payment_type) || not (given it.payment_type))
+        && date_once header.settlement_date it.settlement_date
+        && total_currency header.total_amount it.amount
+        && (not (given header.expiry_date_time) || no_expiry it.additional_dates)
+
+abbrev pub valid_header : GroupHeader → Bool
+valid_header it =
+    Rattle.text.specs.bounded 35 it.message_identification.now
+        && Rattle.datetime.specs.valid it.creation_date_time.now
+        && optional_datetime it.expiry_date_time
+        && Rattle.identifiers.specs.numeric15 it.number_of_transactions.now
+        && optional_sum it.control_sum
+        && optional_money it.total_amount
+        && optional_date it.settlement_date
+        && Rattle.settlement.specs.settlement it.settlement
+        && optional_payment_type it.payment_type
+        && Rattle.agent.specs.optional_agent it.instructing_agent
+        && Rattle.agent.specs.optional_agent it.instructed_agent
+        && (not (given it.total_amount) || given it.settlement_date)
+
+abbrev pub transfers : GroupHeader → Bool → List CreditTransfer → Bool
+transfers header ok [] = ok
+transfers header ok (it ∷ rest) = transfers header (cond (valid_transfer it && fitting header it) ok false) rest
+
+abbrev pub valid_parts : Message → Bool
+valid_parts it =
+    valid_header it.header
+        && leb 1 (length it.transfers.now)
+        && transfers it.header true it.transfers.now
+
+-- The number that the digits write.
+abbrev pub written_by : ℕ → List ℕ → ℕ
+written_by n [] = n
+written_by n (c ∷ rest) = written_by (n * 10 + (c - 48)) rest
+
+abbrev pub factor : ℕ → ℕ
+factor places =
+    cond (eqb places 0) 100000 (cond (eqb places 1) 10000 (cond (eqb places 2) 1000
+        (cond (eqb places 3) 100 (cond (eqb places 4) 10 1))))
+
+-- An amount in hundred-thousandths, from what is left of its text: the value of the digits so
+-- far, whether the point has been passed, and how many places after it.
+abbrev pub in_units : ℕ → Bool → ℕ → List ℕ → ℕ
+in_units value point places [] = value * factor places
+in_units value point places (c ∷ rest) =
+    cond (eqb c 46)
+        (in_units value true places rest)
+        (cond (leb 48 c && leb c 57 && leb (places + 1) 5)
+            (in_units (value * 10 + (c - 48)) point (cond point (places + 1) places) rest)
+            (in_units value point places rest))
+
+abbrev pub sum : ℕ → List CreditTransfer → ℕ
+sum total [] = total
+sum total (it ∷ rest) = sum (total + in_units 0 false 0 it.amount.number.now) rest
+
+-- NumberOfTransactionsAndCreditTransfersRule.
+abbrev pub counted : Message → Type 0
+counted it = written_by 0 it.header.number_of_transactions.now ≡ length it.transfers.now
+
+-- TotalInterbankSettlementAmountAndSumRule.
+abbrev pub total_is : Option Money → List CreditTransfer → Type 0
+total_is None items = ⊤
+total_is (Some total) items = sum 0 items ≡ in_units 0 false 0 total.number.now
+
+abbrev pub summed : Message → Type 0
+summed it = total_is it.header.total_amount it.transfers.now

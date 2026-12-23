@@ -1,0 +1,1199 @@
+//! `FIToFICustomerCreditTransferV14` (`pacs.008.001.14`), without `SupplementaryData`: a group
+//! header and at least one credit transfer, one struct per dictionary component. `AGENTS.md`
+//! lists what is checked and what isn't.
+
+use account::{CashAccount, CodeOrProprietary};
+use agent::Agent;
+use mandate::Mandate;
+use party::Party;
+use remittance::Structured;
+use reporting::{CreditorAgentInstruction, RegulatoryReporting, RemittanceLocation};
+use settlement::Settlement;
+use tax::{Money, Tax};
+
+/// `PaymentIdentification13`.
+#[derive(Clone, Copy)]
+pub struct PaymentIdentification<'a> {
+    pub instruction: Option<&'a [u8]>,
+    pub end_to_end: &'a [u8],
+    pub transaction: Option<&'a [u8]>,
+    pub uetr: Option<&'a [u8]>,
+    pub clearing_system_reference: Option<&'a [u8]>,
+}
+
+/// `PaymentTypeInformation28`.
+#[derive(Clone, Copy)]
+pub struct PaymentType<'a> {
+    /// `Priority2Code`: `HIGH` or `NORM`.
+    pub instruction_priority: Option<&'a [u8]>,
+    /// `ClearingChannel2Code`: `RTGS`, `RTNS`, `MPNS` or `BOOK`.
+    pub clearing_channel: Option<&'a [u8]>,
+    pub service_levels: &'a [CodeOrProprietary<'a>],
+    pub local_instrument: Option<CodeOrProprietary<'a>>,
+    pub category_purpose: Option<CodeOrProprietary<'a>>,
+}
+
+/// `SettlementDateTimeIndication1`.
+#[derive(Clone, Copy)]
+pub struct TimeIndication<'a> {
+    pub debit: Option<&'a [u8]>,
+    pub credit: Option<&'a [u8]>,
+}
+
+/// `SettlementTimeRequest2`, each an `ISOTime`.
+#[derive(Clone, Copy)]
+pub struct TimeRequest<'a> {
+    pub cls: Option<&'a [u8]>,
+    pub till: Option<&'a [u8]>,
+    pub from: Option<&'a [u8]>,
+    pub reject: Option<&'a [u8]>,
+}
+
+/// `AdditionalDateTime1`.
+#[derive(Clone, Copy)]
+pub struct AdditionalDates<'a> {
+    pub acceptance: Option<&'a [u8]>,
+    pub pooling_adjustment: Option<&'a [u8]>,
+    pub expiry: Option<&'a [u8]>,
+}
+
+/// `CurrencyExchange26`.
+#[derive(Clone, Copy)]
+pub struct AgreedRate<'a> {
+    pub unit_currency: Option<&'a [u8]>,
+    pub quoted_currency: Option<&'a [u8]>,
+    /// `BaseOneRate`.
+    pub rate: &'a [u8],
+    pub quotation_date_time: Option<&'a [u8]>,
+    pub quote_identification: Option<&'a [u8]>,
+    pub agent: Option<Agent<'a>>,
+}
+
+/// `ChargeType3Choice`.
+#[derive(Clone, Copy)]
+pub enum ChargeType<'a> {
+    Code(&'a [u8]),
+    /// `GenericIdentification3`.
+    Proprietary { identification: &'a [u8], issuer: Option<&'a [u8]> },
+}
+
+/// `Charges16`.
+#[derive(Clone, Copy)]
+pub struct Charge<'a> {
+    pub amount: Money<'a>,
+    pub agent: Agent<'a>,
+    pub kind: Option<ChargeType<'a>>,
+}
+
+/// `CryptographicKey1Choice`.
+#[derive(Clone, Copy)]
+pub enum Signature<'a> {
+    /// `HexBinaryText`.
+    Ilpv4(&'a [u8]),
+    /// `SHA256SignatureText`: 64 hexadecimal digits, `A` to `F` in capitals.
+    Sha256(&'a [u8]),
+}
+
+/// `InstructionForNextAgent1`.
+#[derive(Clone, Copy)]
+pub struct NextAgentInstruction<'a> {
+    /// `Instruction4Code`: `PHOA` or `TELA`.
+    pub code: Option<&'a [u8]>,
+    pub information: Option<&'a [u8]>,
+}
+
+/// `RemittanceInformation26`.
+#[derive(Clone, Copy)]
+pub struct Remittance<'a> {
+    pub unstructured: &'a [&'a [u8]],
+    pub structured: &'a [Structured<'a>],
+}
+
+/// An agent and its account, each optional.
+#[derive(Clone, Copy)]
+pub struct Link<'a> {
+    pub agent: Option<Agent<'a>>,
+    pub account: Option<CashAccount<'a>>,
+}
+
+/// `CreditTransferTransaction73`.
+#[derive(Clone, Copy)]
+pub struct CreditTransfer<'a> {
+    pub identification: PaymentIdentification<'a>,
+    pub payment_type: Option<PaymentType<'a>>,
+    pub amount: Money<'a>,
+    pub settlement_date: Option<&'a [u8]>,
+    /// `Priority3Code`: `URGT`, `HIGH` or `NORM`.
+    pub settlement_priority: Option<&'a [u8]>,
+    pub time_indication: Option<TimeIndication<'a>>,
+    pub time_request: Option<TimeRequest<'a>>,
+    pub additional_dates: Option<AdditionalDates<'a>>,
+    pub instructed_amount: Option<Money<'a>>,
+    pub exchange_rate: Option<&'a [u8]>,
+    pub agreed_rate: Option<AgreedRate<'a>>,
+    /// `ChargeBearerType1Code`: `DEBT`, `CRED`, `SHAR` or `SLEV`.
+    pub charge_bearer: &'a [u8],
+    pub charges: &'a [Charge<'a>],
+    pub mandate: Option<Mandate<'a>>,
+    pub signature: Option<Signature<'a>>,
+    pub previous_instructing_1: Link<'a>,
+    pub previous_instructing_2: Link<'a>,
+    pub previous_instructing_3: Link<'a>,
+    pub instructing_agent: Option<Agent<'a>>,
+    pub instructed_agent: Option<Agent<'a>>,
+    pub intermediary_1: Link<'a>,
+    pub intermediary_2: Link<'a>,
+    pub intermediary_3: Link<'a>,
+    pub ultimate_debtor: Option<Party<'a>>,
+    pub initiating_party: Option<Party<'a>>,
+    pub debtor: Party<'a>,
+    pub debtor_account: Option<CashAccount<'a>>,
+    pub debtor_agent: Agent<'a>,
+    pub debtor_agent_account: Option<CashAccount<'a>>,
+    pub creditor_agent: Agent<'a>,
+    pub creditor_agent_account: Option<CashAccount<'a>>,
+    pub creditor: Party<'a>,
+    pub creditor_account: Option<CashAccount<'a>>,
+    pub ultimate_creditor: Option<Party<'a>>,
+    pub creditor_agent_instructions: &'a [CreditorAgentInstruction<'a>],
+    pub next_agent_instructions: &'a [NextAgentInstruction<'a>],
+    pub purpose: Option<CodeOrProprietary<'a>>,
+    pub regulatory: &'a [RegulatoryReporting<'a>],
+    pub tax: Option<Tax<'a>>,
+    pub related_remittance: &'a [RemittanceLocation<'a>],
+    pub remittance: Option<Remittance<'a>>,
+}
+
+/// `GroupHeader131`.
+#[derive(Clone, Copy)]
+pub struct GroupHeader<'a> {
+    pub message_identification: &'a [u8],
+    pub creation_date_time: &'a [u8],
+    pub expiry_date_time: Option<&'a [u8]>,
+    pub batch_booking: Option<bool>,
+    pub number_of_transactions: &'a [u8],
+    pub control_sum: Option<&'a [u8]>,
+    pub total_amount: Option<Money<'a>>,
+    pub settlement_date: Option<&'a [u8]>,
+    pub settlement: Settlement<'a>,
+    pub payment_type: Option<PaymentType<'a>>,
+    pub instructing_agent: Option<Agent<'a>>,
+    pub instructed_agent: Option<Agent<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Message<'a> {
+    pub header: GroupHeader<'a>,
+    pub transfers: &'a [CreditTransfer<'a>],
+}
+
+#[total]
+fn is_word(s: &[u8], a: u8, b: u8, c: u8, d: u8) -> bool
+    ensures { result ≡ specs.word a b c d s.now }
+{
+    s.len() == 4 && s[0] == a && s[1] == b && s[2] == c && s[3] == d
+}
+
+/// `Priority2Code`.
+#[total]
+fn is_priority_code(code: &[u8]) -> bool
+    ensures { result ≡ specs.priority_code code.now }
+{
+    is_word(code, b'H', b'I', b'G', b'H')
+        || is_word(code, b'N', b'O', b'R', b'M')
+}
+
+/// `Priority3Code`.
+#[total]
+fn is_settlement_priority_code(code: &[u8]) -> bool
+    ensures { result ≡ specs.settlement_priority_code code.now }
+{
+    is_word(code, b'U', b'R', b'G', b'T')
+        || is_word(code, b'H', b'I', b'G', b'H')
+        || is_word(code, b'N', b'O', b'R', b'M')
+}
+
+/// `ClearingChannel2Code`.
+#[total]
+fn is_channel_code(code: &[u8]) -> bool
+    ensures { result ≡ specs.channel_code code.now }
+{
+    is_word(code, b'R', b'T', b'G', b'S')
+        || is_word(code, b'R', b'T', b'N', b'S')
+        || is_word(code, b'M', b'P', b'N', b'S')
+        || is_word(code, b'B', b'O', b'O', b'K')
+}
+
+/// `ChargeBearerType1Code`.
+#[total]
+fn is_bearer_code(code: &[u8]) -> bool
+    ensures { result ≡ specs.bearer_code code.now }
+{
+    is_word(code, b'D', b'E', b'B', b'T')
+        || is_word(code, b'C', b'R', b'E', b'D')
+        || is_word(code, b'S', b'H', b'A', b'R')
+        || is_word(code, b'S', b'L', b'E', b'V')
+}
+
+/// `Instruction4Code`.
+#[total]
+fn is_next_code(code: &[u8]) -> bool
+    ensures { result ≡ specs.next_code code.now }
+{
+    is_word(code, b'P', b'H', b'O', b'A')
+        || is_word(code, b'T', b'E', b'L', b'A')
+}
+
+#[total]
+fn is_optional_priority(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_priority value }
+{
+    match value {
+        None => true,
+        Some(it) => is_priority_code(it),
+    }
+}
+
+#[total]
+fn is_optional_settlement_priority(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_settlement_priority value }
+{
+    match value {
+        None => true,
+        Some(it) => is_settlement_priority_code(it),
+    }
+}
+
+#[total]
+fn is_optional_channel(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_channel value }
+{
+    match value {
+        None => true,
+        Some(it) => is_channel_code(it),
+    }
+}
+
+#[total]
+fn is_optional_text35(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_text35 value }
+{
+    match value {
+        None => true,
+        Some(it) => text::is_valid(it),
+    }
+}
+
+#[total]
+fn is_optional_text140(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_text140 value }
+{
+    match value {
+        None => true,
+        Some(it) => text::is_bounded(it, 140),
+    }
+}
+
+#[total]
+fn is_optional_datetime(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_datetime value }
+{
+    match value {
+        None => true,
+        Some(it) => datetime::is_valid(it),
+    }
+}
+
+#[total]
+fn is_optional_date(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_date value }
+{
+    match value {
+        None => true,
+        Some(it) => date::is_valid(it),
+    }
+}
+
+#[total]
+fn is_optional_time(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_time value }
+{
+    match value {
+        None => true,
+        Some(it) => datetime::is_time(it),
+    }
+}
+
+#[total]
+fn is_optional_uetr(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_uetr value }
+{
+    match value {
+        None => true,
+        Some(it) => identifiers::is_uetr(it),
+    }
+}
+
+#[total]
+fn is_optional_currency(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_currency value }
+{
+    match value {
+        None => true,
+        Some(it) => currency::is_valid(it),
+    }
+}
+
+#[total]
+fn is_optional_sum(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_sum value }
+{
+    match value {
+        None => true,
+        Some(it) => decimal::is_valid(it, 18, 17),
+    }
+}
+
+#[total]
+fn is_optional_rate(value: Option<&[u8]>) -> bool
+    ensures { result ≡ specs.optional_rate value }
+{
+    match value {
+        None => true,
+        Some(it) => decimal::is_valid(it, 11, 10),
+    }
+}
+
+#[total]
+fn is_money(value: Money<'_>) -> bool
+    ensures { result ≡ specs.money value }
+{
+    amount::is_valid(value.number) && currency::is_valid(value.currency)
+}
+
+#[total]
+fn is_optional_money(value: Option<Money<'_>>) -> bool
+    ensures { result ≡ specs.optional_money value }
+{
+    match value {
+        None => true,
+        Some(it) => is_money(it),
+    }
+}
+
+#[total]
+fn is_optional_party(value: Option<Party<'_>>) -> bool
+    ensures { result ≡ specs.optional_party value }
+{
+    match value {
+        None => true,
+        Some(it) => party::is_valid(it),
+    }
+}
+
+#[total]
+fn is_optional_account(value: Option<CashAccount<'_>>) -> bool
+    ensures { result ≡ specs.optional_account value }
+{
+    match value {
+        None => true,
+        Some(it) => account::is_valid(&it),
+    }
+}
+
+#[total]
+fn is_identification(value: PaymentIdentification<'_>) -> bool
+    ensures { result ≡ specs.identification value }
+{
+    is_optional_text35(value.instruction)
+        && text::is_valid(value.end_to_end)
+        && is_optional_text35(value.transaction)
+        && is_optional_uetr(value.uetr)
+        && is_optional_text35(value.clearing_system_reference)
+        && (value.transaction.is_some() || value.uetr.is_some())
+}
+
+#[total]
+fn are_service_levels(items: &[CodeOrProprietary<'_>]) -> bool
+    ensures { result ≡ specs.service_levels true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !mandate::is_valid_choice(Some(item), 4) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_payment_type(value: PaymentType<'_>) -> bool
+    ensures { result ≡ specs.payment_type value }
+{
+    is_optional_priority(value.instruction_priority)
+        && is_optional_channel(value.clearing_channel)
+        && are_service_levels(value.service_levels)
+        && mandate::is_valid_choice(value.local_instrument, 35)
+        && mandate::is_valid_choice(value.category_purpose, 4)
+}
+
+#[total]
+fn is_optional_payment_type(value: Option<PaymentType<'_>>) -> bool
+    ensures { result ≡ specs.optional_payment_type value }
+{
+    match value {
+        None => true,
+        Some(it) => is_payment_type(it),
+    }
+}
+
+#[total]
+fn is_time_indication(value: TimeIndication<'_>) -> bool
+    ensures { result ≡ specs.time_indication value }
+{
+    is_optional_datetime(value.debit) && is_optional_datetime(value.credit)
+}
+
+#[total]
+fn is_time_request(value: TimeRequest<'_>) -> bool
+    ensures { result ≡ specs.time_request value }
+{
+    is_optional_time(value.cls)
+        && is_optional_time(value.till)
+        && is_optional_time(value.from)
+        && is_optional_time(value.reject)
+}
+
+/// `AdditionalDateTimePresenceRule`: at least one of the three.
+#[total]
+fn is_additional_dates(value: AdditionalDates<'_>) -> bool
+    ensures { result ≡ specs.additional_dates value }
+{
+    is_optional_datetime(value.acceptance)
+        && is_optional_date(value.pooling_adjustment)
+        && is_optional_datetime(value.expiry)
+        && (value.acceptance.is_some() || value.pooling_adjustment.is_some() || value.expiry.is_some())
+}
+
+#[total]
+fn is_agreed_rate(value: AgreedRate<'_>) -> bool
+    ensures { result ≡ specs.agreed_rate value }
+{
+    is_optional_currency(value.unit_currency)
+        && is_optional_currency(value.quoted_currency)
+        && decimal::is_valid(value.rate, 11, 10)
+        && is_optional_datetime(value.quotation_date_time)
+        && is_optional_uetr(value.quote_identification)
+        && agent::is_optional(value.agent)
+}
+
+#[total]
+fn is_charge_type(value: Option<ChargeType<'_>>) -> bool
+    ensures { result ≡ specs.charge_type value }
+{
+    match value {
+        None => true,
+        Some(ChargeType::Code(it)) => text::is_bounded(it, 4),
+        Some(ChargeType::Proprietary { identification, issuer }) => {
+            text::is_valid(identification) && is_optional_text35(issuer)
+        }
+    }
+}
+
+#[total]
+fn are_charges(items: &[Charge<'_>]) -> bool
+    ensures { result ≡ specs.charges true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !(is_money(item.amount) && agent::is_valid(item.agent) && is_charge_type(item.kind)) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+/// `0`-`9`, or `A`-`F`, or `a`-`f` when `small` is set.
+#[total]
+fn is_hex_digit(c: u8, small: bool) -> bool
+    ensures { result ≡ specs.hex_digit small c }
+{
+    (c >= b'0' && c <= b'9') || (c >= b'A' && c <= b'F') || (small && c >= b'a' && c <= b'f')
+}
+
+#[total]
+fn is_hex(s: &[u8], small: bool) -> bool
+    ensures { result ≡ specs.hex small true s.now }
+{
+    let mut ok = true;
+    for &c in s {
+        if !is_hex_digit(c, small) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_signature(value: Signature<'_>) -> bool
+    ensures { result ≡ specs.signature value }
+{
+    match value {
+        Signature::Ilpv4(it) => it.len() >= 1 && is_hex(it, true),
+        Signature::Sha256(it) => it.len() == 64 && is_hex(it, false),
+    }
+}
+
+#[total]
+fn is_optional_time_indication(value: Option<TimeIndication<'_>>) -> bool
+    ensures { result ≡ specs.optional_time_indication value }
+{
+    match value {
+        None => true,
+        Some(it) => is_time_indication(it),
+    }
+}
+
+#[total]
+fn is_optional_time_request(value: Option<TimeRequest<'_>>) -> bool
+    ensures { result ≡ specs.optional_time_request value }
+{
+    match value {
+        None => true,
+        Some(it) => is_time_request(it),
+    }
+}
+
+#[total]
+fn is_optional_additional_dates(value: Option<AdditionalDates<'_>>) -> bool
+    ensures { result ≡ specs.optional_additional_dates value }
+{
+    match value {
+        None => true,
+        Some(it) => is_additional_dates(it),
+    }
+}
+
+#[total]
+fn is_optional_agreed_rate(value: Option<AgreedRate<'_>>) -> bool
+    ensures { result ≡ specs.optional_agreed_rate value }
+{
+    match value {
+        None => true,
+        Some(it) => is_agreed_rate(it),
+    }
+}
+
+#[total]
+fn is_optional_signature(value: Option<Signature<'_>>) -> bool
+    ensures { result ≡ specs.optional_signature value }
+{
+    match value {
+        None => true,
+        Some(it) => is_signature(it),
+    }
+}
+
+#[total]
+fn are_next_instructions(items: &[NextAgentInstruction<'_>]) -> bool
+    ensures { result ≡ specs.next_instructions true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        let code_ok = match item.code {
+            None => true,
+            Some(it) => is_next_code(it),
+        };
+        if !(code_ok && is_optional_text140(item.information)) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn are_structured(items: &[Structured<'_>]) -> bool
+    ensures { result ≡ specs.structured true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !remittance::is_valid(item) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[total]
+fn is_optional_remittance(value: Option<Remittance<'_>>) -> bool
+    ensures { result ≡ specs.optional_remittance value }
+{
+    match value {
+        None => true,
+        Some(it) => text::are_bounded(it.unstructured, 140, it.unstructured.len())
+            && are_structured(it.structured),
+    }
+}
+
+#[total]
+fn is_optional_tax(value: Option<Tax<'_>>) -> bool
+    ensures { result ≡ specs.optional_tax value }
+{
+    match value {
+        None => true,
+        Some(it) => tax::is_valid(it),
+    }
+}
+
+#[total]
+fn is_link(value: Link<'_>) -> bool
+    ensures { result ≡ specs.link value }
+{
+    agent::is_optional(value.agent) && is_optional_account(value.account)
+}
+
+/// An account needs its agent, and each agent of a chain the one before it.
+#[total]
+fn is_chain(first: Link<'_>, second: Link<'_>, third: Link<'_>) -> bool
+    ensures { result ≡ specs.chain first second third }
+{
+    (first.account.is_none() || first.agent.is_some())
+        && (second.account.is_none() || second.agent.is_some())
+        && (third.account.is_none() || third.agent.is_some())
+        && (second.agent.is_none() || first.agent.is_some())
+        && (third.agent.is_none() || second.agent.is_some())
+}
+
+#[total]
+fn is_same_currency(a: &[u8], b: &[u8]) -> bool
+    ensures { result ≡ specs.same a.now b.now }
+{
+    a.len() == 3 && b.len() == 3 && a[0] == b[0] && a[1] == b[1] && a[2] == b[2]
+}
+
+/// `InstructedAmountAndExchangeRate1Rule` to `3Rule`: a rate exactly when there is an instructed
+/// amount in another currency than the settlement amount's.
+#[total]
+fn rate_rule(amount: Money<'_>, instructed: Option<Money<'_>>, rate: bool) -> bool
+    ensures { result ≡ specs.rate_rule amount instructed rate }
+{
+    match instructed {
+        None => !rate,
+        Some(it) => {
+            if is_same_currency(it.currency, amount.currency) { !rate } else { rate }
+        }
+    }
+}
+
+/// `ChargesInformationAndInstructedAmountRule` and `ChargeBearerAndChargesInformationRule`.
+#[total]
+fn charges_rule(bearer: &[u8], charges: usize, instructed: bool) -> bool
+    ensures { result ≡ specs.charges_rule bearer.now charges instructed }
+{
+    (charges == 0 || instructed) && (!is_word(bearer, b'C', b'R', b'E', b'D') || charges > 0)
+}
+
+/// Whether the transaction passes every check that needs nothing outside it.
+#[total]
+pub fn is_valid_transfer(value: CreditTransfer<'_>) -> bool
+    ensures { result ≡ specs.valid_transfer value }
+{
+    is_identification(value.identification)
+        && is_optional_payment_type(value.payment_type)
+        && is_money(value.amount)
+        && is_optional_date(value.settlement_date)
+        && is_optional_settlement_priority(value.settlement_priority)
+        && is_optional_time_indication(value.time_indication)
+        && is_optional_time_request(value.time_request)
+        && is_optional_additional_dates(value.additional_dates)
+        && is_optional_money(value.instructed_amount)
+        && is_optional_rate(value.exchange_rate)
+        && is_optional_agreed_rate(value.agreed_rate)
+        && is_bearer_code(value.charge_bearer)
+        && are_charges(value.charges)
+        && mandate::is_mandate(value.mandate)
+        && is_optional_signature(value.signature)
+        && is_link(value.previous_instructing_1)
+        && is_link(value.previous_instructing_2)
+        && is_link(value.previous_instructing_3)
+        && agent::is_optional(value.instructing_agent)
+        && agent::is_optional(value.instructed_agent)
+        && is_link(value.intermediary_1)
+        && is_link(value.intermediary_2)
+        && is_link(value.intermediary_3)
+        && is_optional_party(value.ultimate_debtor)
+        && is_optional_party(value.initiating_party)
+        && party::is_valid(value.debtor)
+        && is_optional_account(value.debtor_account)
+        && agent::is_valid(value.debtor_agent)
+        && is_optional_account(value.debtor_agent_account)
+        && agent::is_valid(value.creditor_agent)
+        && is_optional_account(value.creditor_agent_account)
+        && party::is_valid(value.creditor)
+        && is_optional_account(value.creditor_account)
+        && is_optional_party(value.ultimate_creditor)
+        && reporting::are_instructions_valid(value.creditor_agent_instructions)
+        && are_next_instructions(value.next_agent_instructions)
+        && mandate::is_valid_choice(value.purpose, 4)
+        && reporting::are_reportings_valid(value.regulatory)
+        && is_optional_tax(value.tax)
+        && reporting::are_locations_valid(value.related_remittance)
+        && is_optional_remittance(value.remittance)
+        && is_chain(value.previous_instructing_1, value.previous_instructing_2, value.previous_instructing_3)
+        && is_chain(value.intermediary_1, value.intermediary_2, value.intermediary_3)
+        && rate_rule(value.amount, value.instructed_amount, value.exchange_rate.is_some())
+        && charges_rule(value.charge_bearer, value.charges.len(), value.instructed_amount.is_some())
+        && (!reporting::has_chqb(value.creditor_agent_instructions) || value.creditor_account.is_none())
+}
+
+/// The rules between a transaction and the group header.
+#[total]
+pub fn is_fitting(header: GroupHeader<'_>, value: CreditTransfer<'_>) -> bool
+    ensures { result ≡ specs.fitting header value }
+{
+    (header.instructed_agent.is_none() || value.instructed_agent.is_none())
+        && (header.instructing_agent.is_none() || value.instructing_agent.is_none())
+        && (header.payment_type.is_none() || value.payment_type.is_none())
+        && (if header.settlement_date.is_some() {
+            value.settlement_date.is_none()
+        } else {
+            value.settlement_date.is_some()
+        })
+        && match header.total_amount {
+            None => true,
+            Some(total) => is_same_currency(total.currency, value.amount.currency),
+        }
+        && (header.expiry_date_time.is_none()
+            || match value.additional_dates {
+                None => true,
+                Some(dates) => dates.expiry.is_none(),
+            })
+}
+
+/// Whether the group header passes every check that needs nothing outside it.
+#[total]
+pub fn is_valid_header(value: GroupHeader<'_>) -> bool
+    ensures { result ≡ specs.valid_header value }
+{
+    text::is_valid(value.message_identification)
+        && datetime::is_valid(value.creation_date_time)
+        && is_optional_datetime(value.expiry_date_time)
+        && identifiers::is_numeric15(value.number_of_transactions)
+        && is_optional_sum(value.control_sum)
+        && is_optional_money(value.total_amount)
+        && is_optional_date(value.settlement_date)
+        && settlement::is_valid(value.settlement)
+        && is_optional_payment_type(value.payment_type)
+        && agent::is_optional(value.instructing_agent)
+        && agent::is_optional(value.instructed_agent)
+        && (value.total_amount.is_none() || value.settlement_date.is_some())
+}
+
+#[total]
+fn are_transfers(header: GroupHeader<'_>, items: &[CreditTransfer<'_>]) -> bool
+    ensures { result ≡ specs.transfers header true items.now }
+{
+    let mut ok = true;
+    for &item in items {
+        if !(is_valid_transfer(item) && is_fitting(header, item)) {
+            ok = false;
+        }
+    }
+    ok
+}
+
+/// Every check but the two that add up over the transactions.
+#[total]
+fn is_valid_parts(value: Message<'_>) -> bool
+    ensures { result ≡ specs.valid_parts value }
+{
+    is_valid_header(value.header)
+        && value.transfers.len() > 0
+        && are_transfers(value.header, value.transfers)
+}
+
+/// The number that the digits of `s` write, if it fits.
+#[total]
+fn number(s: &[u8]) -> Option<u64>
+    ensures written { (n : ℕ) → result ≡ Some n → n ≡ specs.written_by 0 s.now }
+{
+    let mut n: u64 = 0;
+    for &c in s {
+        if c < b'0' || c > b'9' {
+            return None;
+        }
+        n = n.checked_mul(10)?.checked_add((c - b'0') as u64)?;
+    }
+    Some(n)
+}
+
+/// `NumberOfTransactionsAndCreditTransfersRule`.
+#[total]
+fn count_matches(stated: &[u8], count: usize) -> bool
+    ensures sound { result ≡ true → specs.written_by 0 stated.now ≡ count }
+{
+    match number(stated) {
+        None => false,
+        Some(n) => n == count as u64,
+    }
+}
+
+/// An amount in hundred-thousandths, if it fits. Digits past the fifth after the point are left
+/// out: a valid amount has only zeros there.
+#[total]
+fn scaled(s: &[u8]) -> Option<u128>
+    ensures units { (n : ℕ) → result ≡ Some n → n ≡ specs.in_units 0 false 0 s.now }
+{
+    let mut value: u128 = 0;
+    let mut point = false;
+    let mut places: u8 = 0;
+    for &c in s {
+        if c == b'.' {
+            point = true;
+        } else if c >= b'0' && c <= b'9' && places < 5 {
+            value = value.checked_mul(10)?.checked_add((c - b'0') as u128)?;
+            if point {
+                places += 1;
+            }
+        }
+    }
+    let factor: u128 = match places {
+        0 => 100000,
+        1 => 10000,
+        2 => 1000,
+        3 => 100,
+        4 => 10,
+        _ => 1,
+    };
+    value.checked_mul(factor)
+}
+
+/// `TotalInterbankSettlementAmountAndSumRule`.
+#[total]
+fn sum_matches(total: &[u8], items: &[CreditTransfer<'_>]) -> bool
+    ensures sound {
+        result ≡ true → specs.sum 0 items.now ≡ specs.in_units 0 false 0 total.now
+    }
+{
+    let mut running: u128 = 0;
+    for &item in items {
+        running = match scaled(item.amount.number) {
+            None => return false,
+            Some(part) => match running.checked_add(part) {
+                None => return false,
+                Some(next) => next,
+            },
+        };
+    }
+    match scaled(total) {
+        None => false,
+        Some(stated) => stated == running,
+    }
+}
+
+/// The two rules that add up over the transactions.
+#[total]
+fn totals_match(value: Message<'_>) -> bool
+    ensures sound {
+        result ≡ true
+            → specs.counted value × specs.summed value
+    }
+{
+    count_matches(value.header.number_of_transactions, value.transfers.len())
+        && match value.header.total_amount {
+            None => true,
+            Some(total) => sum_matches(total.number, value.transfers),
+        }
+}
+
+/// Whether the message passes every check.
+#[total]
+pub fn is_valid_message(value: Message<'_>) -> bool
+    ensures sound {
+        result ≡ true
+            → (specs.valid_parts value ≡ true) × specs.counted value × specs.summed value
+    }
+{
+    is_valid_parts(value) && totals_match(value)
+}
+
+/// A group header with its mandatory fields only.
+#[total]
+pub fn header_of<'a>(
+    message_identification: &'a [u8],
+    creation_date_time: &'a [u8],
+    number_of_transactions: &'a [u8],
+    settlement: Settlement<'a>,
+) -> GroupHeader<'a>
+    ensures {
+        (result.message_identification ≡ message_identification)
+            × (result.creation_date_time ≡ creation_date_time)
+            × (result.expiry_date_time ≡ None)
+            × (result.batch_booking ≡ None)
+            × (result.number_of_transactions ≡ number_of_transactions)
+            × (result.control_sum ≡ None)
+            × (result.total_amount ≡ None)
+            × (result.settlement_date ≡ None)
+            × (result.settlement ≡ settlement)
+            × (result.payment_type ≡ None)
+            × (result.instructing_agent ≡ None)
+            × (result.instructed_agent ≡ None)
+    }
+{
+    GroupHeader {
+        message_identification,
+        creation_date_time,
+        expiry_date_time: None,
+        batch_booking: None,
+        number_of_transactions,
+        control_sum: None,
+        total_amount: None,
+        settlement_date: None,
+        settlement,
+        payment_type: None,
+        instructing_agent: None,
+        instructed_agent: None,
+    }
+}
+
+/// A transaction with its mandatory fields only.
+#[total]
+pub fn transfer_of<'a>(
+    identification: PaymentIdentification<'a>,
+    amount: Money<'a>,
+    charge_bearer: &'a [u8],
+    debtor: Party<'a>,
+    debtor_agent: Agent<'a>,
+    creditor_agent: Agent<'a>,
+    creditor: Party<'a>,
+) -> CreditTransfer<'a>
+    ensures {
+        (result.identification ≡ identification)
+            × (result.payment_type ≡ None)
+            × (result.amount ≡ amount)
+            × (result.settlement_date ≡ None)
+            × (result.settlement_priority ≡ None)
+            × (result.time_indication ≡ None)
+            × (result.time_request ≡ None)
+            × (result.additional_dates ≡ None)
+            × (result.instructed_amount ≡ None)
+            × (result.exchange_rate ≡ None)
+            × (result.agreed_rate ≡ None)
+            × (result.charge_bearer ≡ charge_bearer)
+            × (result.charges.now ≡ [])
+            × (result.mandate ≡ None)
+            × (result.signature ≡ None)
+            × (result.previous_instructing_1.agent ≡ None)
+            × (result.previous_instructing_1.account ≡ None)
+            × (result.previous_instructing_2.agent ≡ None)
+            × (result.previous_instructing_2.account ≡ None)
+            × (result.previous_instructing_3.agent ≡ None)
+            × (result.previous_instructing_3.account ≡ None)
+            × (result.instructing_agent ≡ None)
+            × (result.instructed_agent ≡ None)
+            × (result.intermediary_1.agent ≡ None)
+            × (result.intermediary_1.account ≡ None)
+            × (result.intermediary_2.agent ≡ None)
+            × (result.intermediary_2.account ≡ None)
+            × (result.intermediary_3.agent ≡ None)
+            × (result.intermediary_3.account ≡ None)
+            × (result.ultimate_debtor ≡ None)
+            × (result.initiating_party ≡ None)
+            × (result.debtor ≡ debtor)
+            × (result.debtor_account ≡ None)
+            × (result.debtor_agent ≡ debtor_agent)
+            × (result.debtor_agent_account ≡ None)
+            × (result.creditor_agent ≡ creditor_agent)
+            × (result.creditor_agent_account ≡ None)
+            × (result.creditor ≡ creditor)
+            × (result.creditor_account ≡ None)
+            × (result.ultimate_creditor ≡ None)
+            × (result.creditor_agent_instructions.now ≡ [])
+            × (result.next_agent_instructions.now ≡ [])
+            × (result.purpose ≡ None)
+            × (result.regulatory.now ≡ [])
+            × (result.tax ≡ None)
+            × (result.related_remittance.now ≡ [])
+            × (result.remittance ≡ None)
+    }
+{
+    CreditTransfer {
+        identification,
+        payment_type: None,
+        amount,
+        settlement_date: None,
+        settlement_priority: None,
+        time_indication: None,
+        time_request: None,
+        additional_dates: None,
+        instructed_amount: None,
+        exchange_rate: None,
+        agreed_rate: None,
+        charge_bearer,
+        charges: &[],
+        mandate: None,
+        signature: None,
+        previous_instructing_1: Link { agent: None, account: None },
+        previous_instructing_2: Link { agent: None, account: None },
+        previous_instructing_3: Link { agent: None, account: None },
+        instructing_agent: None,
+        instructed_agent: None,
+        intermediary_1: Link { agent: None, account: None },
+        intermediary_2: Link { agent: None, account: None },
+        intermediary_3: Link { agent: None, account: None },
+        ultimate_debtor: None,
+        initiating_party: None,
+        debtor,
+        debtor_account: None,
+        debtor_agent,
+        debtor_agent_account: None,
+        creditor_agent,
+        creditor_agent_account: None,
+        creditor,
+        creditor_account: None,
+        ultimate_creditor: None,
+        creditor_agent_instructions: &[],
+        next_agent_instructions: &[],
+        purpose: None,
+        regulatory: &[],
+        tax: None,
+        related_remittance: &[],
+        remittance: None,
+    }
+}
+
+// Tests. The amounts and BIC are the dictionary's and the registries' examples.
+
+#[cfg(test)]
+fn sample<'a>(number: &'a [u8], currency: &'a [u8]) -> CreditTransfer<'a> {
+    let identification = PaymentIdentification {
+        instruction: None,
+        end_to_end: b"E2E-1",
+        transaction: Some(b"TX-1"),
+        uetr: None,
+        clearing_system_reference: None,
+    };
+    let bank = agent::by_bic(b"DEUTDEFF");
+    let debtor = party::Party { name: Some(b"Debtor"), ..party::no_party() };
+    let creditor = party::Party { name: Some(b"Creditor"), ..party::no_party() };
+    let base = transfer_of(identification, Money { number, currency }, b"SLEV", debtor, bank, bank, creditor);
+    CreditTransfer { settlement_date: Some(b"2023-06-15"), ..base }
+}
+
+#[cfg(test)]
+fn sample_header<'a>(count: &'a [u8]) -> GroupHeader<'a> {
+    let settlement = Settlement {
+        method: b"INDA",
+        account: None,
+        clearing_system: None,
+        instructing_agent: None,
+        instructing_agent_account: None,
+        instructed_agent: None,
+        instructed_agent_account: None,
+        third_agent: None,
+        third_agent_account: None,
+    };
+    header_of(b"MSG-1", b"2023-06-15T09:30:00", count, settlement)
+}
+
+#[test]
+fn a_minimal_message_is_valid() {
+    let items = [sample(b"6284534.12", b"EUR")];
+    assert!(is_valid_message(Message { header: sample_header(b"1"), transfers: &items }));
+    assert!(!is_valid_message(Message { header: sample_header(b"2"), transfers: &items }));
+    assert!(!is_valid_message(Message { header: sample_header(b"1"), transfers: &[] }));
+}
+
+#[test]
+fn the_total_is_the_sum() {
+    let items = [sample(b"6284534.12", b"EUR"), sample(b"0.88", b"EUR")];
+    let with = |total: &'static [u8], currency: &'static [u8]| GroupHeader {
+        total_amount: Some(Money { number: total, currency }),
+        settlement_date: Some(b"2023-06-15"),
+        ..sample_header(b"2")
+    };
+    let items = [
+        CreditTransfer { settlement_date: None, ..items[0] },
+        CreditTransfer { settlement_date: None, ..items[1] },
+    ];
+    assert!(is_valid_message(Message { header: with(b"6284535", b"EUR"), transfers: &items }));
+    assert!(is_valid_message(Message { header: with(b"6284535.00000", b"EUR"), transfers: &items }));
+    assert!(!is_valid_message(Message { header: with(b"6284534.99999", b"EUR"), transfers: &items }));
+    assert!(!is_valid_message(Message { header: with(b"6284535", b"USD"), transfers: &items }));
+}
+
+#[test]
+fn a_settlement_date_stands_at_one_level() {
+    let one = sample(b"1", b"EUR");
+    let without = CreditTransfer { settlement_date: None, ..one };
+    let dated = GroupHeader { settlement_date: Some(b"2023-06-15"), ..sample_header(b"1") };
+    assert!(is_fitting(sample_header(b"1"), one));
+    assert!(!is_fitting(sample_header(b"1"), without));
+    assert!(is_fitting(dated, without));
+    assert!(!is_fitting(dated, one));
+}
+
+#[test]
+fn what_the_header_says_is_not_repeated() {
+    let bank = Some(agent::by_bic(b"DEUTDEFF"));
+    let one = sample(b"1", b"EUR");
+    let header = sample_header(b"1");
+    assert!(!is_fitting(GroupHeader { instructed_agent: bank, ..header }, CreditTransfer { instructed_agent: bank, ..one }));
+    assert!(!is_fitting(GroupHeader { instructing_agent: bank, ..header }, CreditTransfer { instructing_agent: bank, ..one }));
+    assert!(is_fitting(GroupHeader { instructed_agent: bank, ..header }, CreditTransfer { instructing_agent: bank, ..one }));
+    let dates = Some(AdditionalDates { acceptance: None, pooling_adjustment: None, expiry: Some(b"2023-06-20T00:00:00") });
+    assert!(!is_fitting(
+        GroupHeader { expiry_date_time: Some(b"2023-06-20T00:00:00"), ..header },
+        CreditTransfer { additional_dates: dates, ..one }
+    ));
+}
+
+#[test]
+fn an_exchange_rate_goes_with_another_currency() {
+    let one = sample(b"1", b"EUR");
+    let dollars = Some(Money { number: b"1.1", currency: b"USD" });
+    let euros = Some(Money { number: b"1", currency: b"EUR" });
+    assert!(is_valid_transfer(one));
+    assert!(is_valid_transfer(CreditTransfer { instructed_amount: dollars, exchange_rate: Some(b"0.9"), ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { instructed_amount: dollars, ..one }));
+    assert!(is_valid_transfer(CreditTransfer { instructed_amount: euros, ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { instructed_amount: euros, exchange_rate: Some(b"1"), ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { exchange_rate: Some(b"0.9"), ..one }));
+}
+
+#[test]
+fn charges_need_an_instructed_amount_and_cred_needs_charges() {
+    let one = sample(b"1", b"EUR");
+    let charges = [Charge { amount: Money { number: b"0.1", currency: b"EUR" }, agent: agent::by_bic(b"DEUTDEFF"), kind: None }];
+    let euros = Some(Money { number: b"1", currency: b"EUR" });
+    assert!(is_valid_transfer(CreditTransfer { charges: &charges, instructed_amount: euros, ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { charges: &charges, ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { charge_bearer: b"CRED", ..one }));
+    assert!(is_valid_transfer(CreditTransfer { charge_bearer: b"CRED", charges: &charges, instructed_amount: euros, ..one }));
+}
+
+#[test]
+fn chains_start_at_the_first_agent() {
+    let one = sample(b"1", b"EUR");
+    let bank = Link { agent: Some(agent::by_bic(b"DEUTDEFF")), account: None };
+    assert!(is_valid_transfer(CreditTransfer { intermediary_1: bank, intermediary_2: bank, ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { intermediary_2: bank, ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { intermediary_1: bank, intermediary_3: bank, ..one }));
+    assert!(!is_valid_transfer(CreditTransfer { previous_instructing_2: bank, ..one }));
+}
+
+#[test]
+fn a_transaction_needs_an_identification_beside_end_to_end() {
+    let one = sample(b"1", b"EUR");
+    let bare = PaymentIdentification { transaction: None, ..one.identification };
+    assert!(!is_valid_transfer(CreditTransfer { identification: bare, ..one }));
+}
+
+#[test]
+fn signatures_are_hexadecimal() {
+    assert!(is_signature(Signature::Ilpv4(b"0aF9")));
+    assert!(!is_signature(Signature::Ilpv4(b"0g")));
+    assert!(!is_signature(Signature::Ilpv4(b"")));
+    assert!(is_signature(Signature::Sha256(b"9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08")));
+    assert!(!is_signature(Signature::Sha256(b"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08")));
+}
